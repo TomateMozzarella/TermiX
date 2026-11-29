@@ -57,11 +57,21 @@ if artifact is None: raise RuntimeError('Verified installer artifact is missing 
 directory = pathlib.Path('release-assets')
 subprocess.run(['gh', 'run', 'download', str(run['id']), '--name', artifact['name'], '--dir', str(directory)], check=True)
 assets = verify_installers(directory, version, commit, run['id'])
-# Add verified build provenance to the readable, versioned changelog.
+release_url = f'https://github.com/{repo}/releases/download/{tag}'
+asset_names = {pathlib.Path(asset).suffix: pathlib.Path(asset).name for asset in assets}
+download_labels = {'.exe': 'EXE installer', '.zip': 'Portable ZIP', '.msi': 'MSI package'}
+downloads = ' · '.join(f'[{label}]({release_url}/{asset_names[suffix]})'
+                      for suffix, label in download_labels.items() if suffix in asset_names)
+body = notes.read_text(encoding='utf8').splitlines()
 published_notes = pathlib.Path('release-notes.md')
-published_notes.write_text(notes.read_text(encoding='utf8') + '\n\n## Validation & source\n\n' +
-    f'[Exact source]({"https://github.com/" + repo}/commit/{commit}) · [Successful build]({"https://github.com/" + repo}/actions/runs/{run["id"]})\n\n' +
-    'Frontend/browser workflows, Linux metrics and native Windows integration passed before packaging. The build also verifies the installer upgrade and portable isolation. SHA256SUMS and release-manifest.json bind the downloads to this source and build. These checks are not an independent security audit.\n', encoding='utf8')
+published_notes.write_text(
+    '## Downloads · Windows x64\n\n' + downloads + '\n\n'
+    f'[SHA-256 checksums]({release_url}/SHA256SUMS) · [Build receipt]({release_url}/release-manifest.json)\n\n'
+    + '\n'.join(body[1:]).strip() + '\n\n## Validation\n\n'
+    f'[Source commit](https://github.com/{repo}/commit/{commit}) · '
+    f'[Successful checks](https://github.com/{repo}/actions/runs/{run["id"]})\n',
+    encoding='utf8',
+)
 # A draft becomes visible only after all assets and notes have been uploaded.
 subprocess.run(['gh', 'release', 'create', tag, '--target', commit, '--title', notes.read_text(encoding='utf8').splitlines()[0].removeprefix('# ').strip(),
                 '--notes-file', str(published_notes), '--prerelease', '--draft', *assets], check=True)

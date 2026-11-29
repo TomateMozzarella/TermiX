@@ -24,7 +24,10 @@ def verify_installers(directory, version, commit, run_id):
             import zipfile
             if name != 'TermiX_' + version + '_x64-portable.zip': raise RuntimeError('Unexpected portable filename')
             with zipfile.ZipFile(path) as archive:
-                if set(archive.namelist()) != {'TermiX.exe','portable.flag','README.txt','termix-v3.ico','THIRD_PARTY_LICENSES.txt'}: raise RuntimeError('Unexpected portable files or included user data')
+                expected_files = {'TermiX.exe', 'portable.flag', 'README.txt', 'termix-v3.ico', 'THIRD_PARTY_LICENSES.txt'}
+                actual_files = archive.namelist()
+                if len(actual_files) != len(set(actual_files)) or set(actual_files) not in (expected_files, expected_files | {'LICENSE.txt'}):
+                    raise RuntimeError('Unexpected portable files or included user data')
         kinds.add(path.suffix); assets.append(str(path))
     if kinds != expected_kinds: raise RuntimeError('Both installer types are required')
     checksums = directory / 'SHA256SUMS'
