@@ -93,7 +93,7 @@ export default function App() {
   const [batchPicker, setBatchPicker] = useState(false);
   const batchQueue = useRef<Session[]>([]);
   const [sshImport, setSshImport] = useState<{folder?: SessionFolder; format: 'openssh' | 'putty' | 'moba'} | null>(null);
-  const [sshTarget, setSshTarget] = useState<{ session: Session; replaces?: string; temporary?: boolean; showFiles?: boolean } | null>(null);
+  const [sshTarget, setSshTarget] = useState<{ session: Session; replaces?: string; temporary?: boolean; useSavedPassword?: boolean; showFiles?: boolean } | null>(null);
   const visible = preview ?? preferences ?? defaults("powershell"), lang = visible.language, tr = (key: Message) => t(lang, key), theme = resolvedTheme(visible.theme, systemDark);
   const shortcutHandled = useRef(false);
   const workspaceConfirmation = useConfirmation(lang);
@@ -187,9 +187,9 @@ export default function App() {
     }
     if (first) { batchQueue.current = queue; openSession(first); }
   }
-  function openSession(session: Session) {
+  function openSession(session: Session, useSavedPassword = false) {
     setKeyboardTabs(false);
-    if (session.kind === "ssh") { setSshTarget({ session }); return; }
+    if (session.kind === "ssh") { setSshTarget({ session, useSavedPassword }); return; }
     if (session.kind === "rdp") {
       void run(async () => { await invoke("open_rdp_session", { id: session.id }); rememberUse(session.id); });
       return;
@@ -392,7 +392,7 @@ export default function App() {
       <div className="workspace-tools-end"><button className="btn secondary" onClick={() => reopenEditor ? setVisibleEditor(reopenEditor) : setRemoteEditor({id: "", path: ""})}><FileText size={18}/>TermiX Editor</button><button className="btn secondary" disabled={!preferences} onClick={() => setPreferencesMode("settings")} title={tr("settings")}><Settings size={18}/><span>{tr("settings")}</span></button><button className="btn secondary help-button" onClick={() => { setHelpError(""); setHelp(true); }}><HelpCircle size={16}/>{ui("Help", "Hilfe")}</button></div>
     </nav>
     <div className="workspace" style={{ "--sidebar-width": `${sidebarWidth}px` } as React.CSSProperties}><aside className="shared-sidebar" style={{ width: sidebarWidth }}><div className="settings-tabs workspace-sidebar-tabs"><button aria-pressed={!filesOpen && !commandsOpen} onClick={() => {setCommandsOpen(false);setFilesOpen(false);}}>{ui("Sessions", "Sitzungen")}</button><button disabled={!activeTransport} aria-pressed={filesOpen&&!commandsOpen} onClick={() => {setCommandsOpen(false);setFilesOpen(true);}}>SFTP</button><button aria-pressed={commandsOpen} onClick={()=>{setCommandsVisited(true);setCommandsOpen(true);setFilesOpen(false);}}>{ui("Commands", "Befehle")}</button></div>{(commandsVisited || commandsOpen) && <div className="commands-shell" hidden={!commandsOpen}><Suspense fallback={<span>…</span>}><CommandsPane language={lang} captureInput={captureMacroInput} targetId={`${activeTab}:${activeTransport ?? ""}`} target={activeTerminal && readyTabs.includes(activeTab)?`${activeTerminal.title} · ${activeTerminal.connection?.host?`${activeTerminal.connection.username}@${activeTerminal.connection.host}:${activeTerminal.connection.port}`:activeTerminal.profile??activeTerminal.kind}`:""} onRun={(text, focus)=>inputs.current.get(activeTab)?.(text, focus) ?? Promise.resolve(false)}/></Suspense></div>}<div className="sidebar-library" hidden={commandsOpen || (visible.sftpLayout === "shared" && filesOpen && !!activeTransport)}><SessionSidebar catalog={catalog} sessions={filtered} language={lang} view={view} setView={setView} query={query} setQuery={setQuery} configured={configured} busy={busy}
-      hasSsh={!!activeTransport} onFiles={() => {setCommandsOpen(false);setFilesOpen(true);}} onMove={(session, group) => void run(async () => { await saveSession({ ...session, group }); updateCatalog(await getCatalog()); })} onNew={createSession} onOpen={openSession}
+      hasSsh={!!activeTransport} onFiles={() => {setCommandsOpen(false);setFilesOpen(true);}} onMove={(session, group) => void run(async () => { await saveSession({ ...session, group }); updateCatalog(await getCatalog()); })} onNew={createSession} onOpen={session => openSession(session, true)}
       onConnectAs={session => setSshTarget({session: {...session, username: "", authMethod: "agent", keyPath: undefined}, temporary: true})}
       onSftp={session => {
         const existing = tabs.find(tab => tab.sessionId === session.id && !tab.temporary && tab.kind === "ssh" && readyTabs.includes(tab.id));
@@ -593,7 +593,7 @@ export default function App() {
       }}/>
     </Modal>}
     {incoming && <ImportDialog catalog={incoming} language={lang} onClose={() => setIncoming(null)} onConfirm={async () => { updateCatalog(await library(importSessions(incoming))); setIncoming(null); setNotice("importDone"); }}/ >}
-    {sshTarget && <Suspense fallback={<div role="status">{tr("connecting")}</div>}><SshDialog key={sshTarget.session.id} session={sshTarget.session} temporary={sshTarget.temporary} language={lang} onClose={() => { batchQueue.current = []; setSshTarget(null); }} onConnected={connected}/></Suspense>}
+    {sshTarget && <Suspense fallback={<div role="status">{tr("connecting")}</div>}><SshDialog key={sshTarget.session.id} session={sshTarget.session} temporary={sshTarget.temporary} useSavedPassword={sshTarget.useSavedPassword} language={lang} onClose={() => { batchQueue.current = []; setSshTarget(null); }} onConnected={connected}/></Suspense>}
   </div>;
 }
 

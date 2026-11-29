@@ -98,13 +98,27 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, langua
     setActive(result.token);
   }
 
+  async function readRemoteFile(path: string) {
+    const stop = performance.now() + 8500;
+    while (live.current) {
+      try {
+        return await invoke<{token: string; path: string; text: string}>("editor_open", {id, path});
+      } catch (error) {
+        if (String(error) !== "sftp_busy" || performance.now() >= stop) throw error;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    }
+    return null;
+  }
+
   async function load(value: string) {
     setBusy(true);
     setError("");
     try {
       const existing = current.current.find(d => !d.local && d.path === value);
       if (existing) { setActive(existing.token); return; }
-      const result = await invoke<{token: string; path: string; text: string}>("editor_open", {id, path: value});
+      const result = await readRemoteFile(value);
+      if (!result) return;
       const duplicate = current.current.find(d => !d.local && d.path === result.path);
       if (!live.current || duplicate) {
         void invoke("editor_close", {id, token: result.token}).catch(() => {});

@@ -5,11 +5,12 @@ import { sshApi, type HostProbe, type SshAuth } from "./services/ssh";
 import { terminalApi } from "./services/terminal";
 import type { Session } from "./types";
 
-export function SshDialog({ session, language, onClose, onConnected, temporary = false }: { session: Session; temporary?: boolean; language: Language; onClose: () => void; onConnected: (id: string, details: Pick<Session, "username" | "authMethod" | "keyPath">) => void }) {
+export function SshDialog({ session, language, onClose, onConnected, temporary = false, useSavedPassword = false }: { session: Session; useSavedPassword?: boolean; temporary?: boolean; language: Language; onClose: () => void; onConnected: (id: string, details: Pick<Session, "username" | "authMethod" | "keyPath">) => void }) {
   const [probe, setProbe] = useState<HostProbe | null>(null), [approved, setApproved] = useState(false), [confirmation, setConfirmation] = useState("");
   const [stage, setStage] = useState<"host" | "auth">("host"), [busy, setBusy] = useState(true), [error, setError] = useState(""), [note, setNote] = useState("");
   const [username, setUsername] = useState(session.username), [method, setMethod] = useState<SshAuth["method"]>(session.authMethod ?? "agent"), [password, setPassword] = useState(""), [keyPath, setKeyPath] = useState(session.keyPath ?? ""), [passphrase, setPassphrase] = useState(""), [savePassword, setSavePassword] = useState(false);
   const alive = useRef(true), ticket = useRef<string | null>(null), panel = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null);
+  const attemptedStored = useRef(false);
   const tr = (key: Message) => t(language, key);
   const check = async () => {
     setBusy(true); setError(""); setProbe(null); setStage("host"); setApproved(false); setConfirmation("");
@@ -18,7 +19,13 @@ export function SshDialog({ session, language, onClose, onConnected, temporary =
       const value = await sshApi.probe(session.host, session.port);
       if (!alive.current) { await sshApi.cancel(value.ticket); return; }
       ticket.current = value.ticket; setProbe(value);
-      if (value.status === "known") setStage("auth");
+      if (value.status === "known") {
+        setStage("auth");
+        if (useSavedPassword && !temporary && session.authMethod === "stored" && session.username && !attemptedStored.current) {
+          attemptedStored.current = true;
+          await submit(value, {username: session.username, method: "stored", password: "", keyPath: "", passphrase: "", savePassword: false});
+        }
+      }
     } catch (e) { if (alive.current) setError(String(e)); }
     finally { if (alive.current) setBusy(false); }
   };
@@ -29,17 +36,20 @@ export function SshDialog({ session, language, onClose, onConnected, temporary =
   }, []);
   const connect = async () => {
     if (!probe || busy) return;
-    setBusy(true); setError("");
     const auth: SshAuth = { username, method, password, keyPath, passphrase, savePassword: !temporary && method === "password" && savePassword };
+    await submit(probe, auth, confirmation);
+  };
+  async function submit(host: HostProbe, auth: SshAuth, hostConfirmation = "") {
+    setBusy(true); setError("");
     // Clear visible secret fields before crossing IPC. No React state, session
     // metadata or browser storage retains them after the submitted request.
     setPassword(""); setPassphrase("");
-    const request = sshApi.open(probe.ticket, probe.status === "known" ? "known" : probe.status === "unknown" ? "trust" : "replace", confirmation, auth);
+    const request = sshApi.open(host.ticket, host.status === "known" ? "known" : host.status === "unknown" ? "trust" : "replace", hostConfirmation, auth);
     try {
       const id = await request; ticket.current = null;
       if (!alive.current) { await terminalApi.close(id); return; }
-      onConnected(id, { username, authMethod: !temporary && method === "password" && savePassword ? "stored" : method, keyPath: method === "key" ? keyPath : undefined });
-    } catch (e) { if (alive.current) { setError(String(e)); setProbe(null); ticket.current = null; } }
+      onConnected(id, { username: auth.username, authMethod: auth.savePassword ? "stored" : auth.method, keyPath: auth.method === "key" ? auth.keyPath : undefined });
+    } catch (e) { if (alive.current) { setError(String(e)); setProbe(null); ticket.current = null; if (auth.method === "stored") setMethod("password"); } }
     finally { auth.password = ""; auth.passphrase = ""; if (alive.current) setBusy(false); }
   };
   return <div className="preferences-backdrop" onKeyDown={e => {

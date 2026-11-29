@@ -28,7 +28,7 @@ WebView2 Runtime is required. Release pages include checksums and a build receip
 | Tool | What you can do |
 | --- | --- |
 | **Terminals** | Open PowerShell, CMD or SSH. Arrange up to six panes, detach live terminals or send a confirmed command to selected panes. |
-| **Sessions** | Organize connections in folders, import compatible OpenSSH, PuTTY and MobaXterm entries, or launch saved RDP sessions in Windows Remote Desktop. |
+| **Sessions** | Connect with a saved password after host-key verification, organize connections in folders, import compatible OpenSSH, PuTTY and MobaXterm entries, or launch saved RDP sessions in Windows Remote Desktop. |
 | **SFTP** | Browse local and remote files, upload folders, resume verified partial downloads and compare files in the integrated editor. |
 | **Editor** | Find, replace, jump to a line and compare open files. Review local files in read-only tabs and explicitly save remote edits. |
 | **Commands and tunnels** | Record terminal input as an editable macro, import or export saved commands, and manage local and remote SSH forwards. |

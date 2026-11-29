@@ -12,6 +12,7 @@ test('a dropped file waits for confirmation before upload', async ({page}) => {
   data.items.add(new File(['hello'], 'drop.txt'));
   return data;
  });
+ await expect(page.getByRole('textbox', {name: 'Remote directory'})).toHaveValue('/home/test');
  await drop.dispatchEvent('drop', {dataTransfer});
  const dialog = page.getByRole('dialog', {name: 'Confirm file upload'});
  await expect(dialog).toContainText('drop.txt');
@@ -136,6 +137,7 @@ test('retains same-named files from distinct paths and compares either order', a
  await page.getByRole('button', {name: 'Edit: hello.txt', exact: true}).click();
  const dialog = page.getByRole('dialog', {name: 'TermiX Editor'});
  const path = dialog.getByRole('textbox', {name: 'Remote file path'});
+ await page.evaluate(() => { (window as any).editorBusyPath = '/home/db/docker-compose.yaml'; });
  for (const directory of ['app', 'db']) {
   await path.fill(`/home/${directory}/docker-compose.yaml`);
   await path.press('Enter');

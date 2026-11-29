@@ -73,7 +73,9 @@ published_notes.write_text(
     encoding='utf8',
 )
 # A draft becomes visible only after all assets and notes have been uploaded.
+is_prerelease = '-' in version
+release_flags = ['--prerelease'] if is_prerelease else ['--latest']
 subprocess.run(['gh', 'release', 'create', tag, '--target', commit, '--title', notes.read_text(encoding='utf8').splitlines()[0].removeprefix('# ').strip(),
-                '--notes-file', str(published_notes), '--prerelease', '--draft', *assets], check=True)
-subprocess.run(['gh', 'release', 'edit', tag, '--draft=false', '--prerelease'], check=True)
+                '--notes-file', str(published_notes), '--draft', *(['--prerelease'] if is_prerelease else []), *assets], check=True)
+subprocess.run(['gh', 'release', 'edit', tag, '--draft=false', *release_flags], check=True)
 print('Published ' + tag + ' from verified workflow ' + str(run['id']) + ' at ' + commit)

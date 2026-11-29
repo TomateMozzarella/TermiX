@@ -76,7 +76,10 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "export_sessions") { mock.exportedCatalog = structuredClone(mock.catalog); return true; }
       if (command === "read_terminal_clipboard") return mock.clipboardText ?? "";
       if (command === "editor_pick_local") return mock.editorLocal ?? null;
-      if (command === "editor_open") return { token: args.path, path: args.path, text: mock.editorText ?? "original text\n" };
+      if (command === "editor_open") {
+        if (mock.editorBusyPath === args.path) { mock.editorBusyPath = null; throw "sftp_busy"; }
+        return { token: args.path, path: args.path, text: mock.editorText ?? "original text\n" };
+      }
       if (command === "editor_reload") return { token: args.token, path: args.token, text: "server changes" };
       if (command === "editor_save") { if (mock.editorConflict) throw "editor_conflict"; mock.editorSaved = args.text; return; }
       if (command === "editor_reload_external") return "external edit";

@@ -29,3 +29,24 @@ test("password fields clear during authentication, no credentials enter preferen
   await page.getByRole("button", { name: "Cancel", exact: true }).click(); await page.evaluate(() => (window as any).resolveSsh("ssh-late-result"));
   await expect.poll(() => page.evaluate(() => (window as any).testCalls.some((c: any) => c.command === "close_terminal" && c.args.id === "ssh-late-result"))).toBe(true);
 });
+
+for (const status of ['known', 'changed'] as const) {
+  test(`saved password on sidebar click only connects automatically with a ${status} host after verification`, async ({page}) => {
+    await mockDesktop(page, true);
+    await page.addInitScript(status => {
+      const mock = window as any;
+      mock.hostStatus = status;
+      mock.savedSessions = [{id: 'stored-test', name: 'Stored', host: 'example.test', port: 22, username: 'test', kind: 'ssh', group: '', authMethod: 'stored'}];
+    }, status);
+    await page.goto('/');
+    await page.getByRole('button', {name: 'Open session: Stored', exact:true}).click();
+    const calls = () => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === 'ssh_open').map((call: any) => call.args));
+    if (status === 'known') {
+      await expect(page.getByRole('tab', {name:'Stored', exact:true})).toBeVisible();
+      expect(await calls()).toEqual([expect.objectContaining({decision:'known', auth:expect.objectContaining({method:'stored',password:''})})]);
+    } else {
+      await expect(page.getByRole('button', {name: 'Replace trusted key and continue', exact:true})).toBeDisabled();
+      expect(await calls()).toEqual([]);
+    }
+  });
+}
