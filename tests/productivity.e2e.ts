@@ -78,6 +78,11 @@ test('uses the same remembered clipboard consent for right-click and Ctrl+V', as
  await page.getByRole('button', {name: 'New tab', exact: true}).click();
  const terminal = page.locator('.terminal-host');
  const consent = page.getByRole('dialog', {name: 'Allow clipboard access?'});
+ // Linux can emit a paste event on middle-click independently of our shortcuts.
+ await terminal.locator('.xterm-helper-textarea').dispatchEvent('paste');
+ await expect(consent).toBeHidden();
+ expect(await page.evaluate(() => (window as any).testCalls.some((call: any) => call.command === 'read_terminal_clipboard'))).toBe(false);
+
  await terminal.click({button: 'right'});
  await expect(consent).toBeVisible();
  expect(await page.evaluate(() => (window as any).testCalls.some((call: any) => call.command === 'read_terminal_clipboard'))).toBe(false);
