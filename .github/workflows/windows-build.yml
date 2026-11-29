@@ -90,6 +90,7 @@ jobs:
       - name: Fetch locked Rust sources and collect native licenses
         run: |
           cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/collect-licenses.py
       - run: npm run build
       - run: npm run icons
