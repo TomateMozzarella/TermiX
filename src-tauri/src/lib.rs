@@ -133,6 +133,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::open_project_link,
             commands::ui_ready,
+            commands::read_terminal_clipboard,
             commands::get_snippets,
             commands::save_snippets,
             commands::pick_snippet_import,

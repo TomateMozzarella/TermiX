@@ -41,6 +41,8 @@ Connect to your servers, browse remote files and keep your everyday commands clo
 
 ### Workspace updates
 
+[v0.12.3](docs/releases/v0.12.3.md) restores Windows terminal paste through right-click and keyboard shortcuts. [Clipboard consent preview](docs/media/clipboard-dark.png).
+
 [v0.12.2](docs/releases/v0.12.2.md) adds a dedicated search and navigation panel, clearer file comparison, and read-only local file tabs that can be compared with remote files. [See editor search](docs/media/editor-search-dark.png).
 
 [v0.12.1](docs/releases/v0.12.1.md) brings direct terminal macro recording, persistent editor tabs, a larger two-file comparison and a resizable local SFTP list with search.
@@ -65,6 +67,10 @@ In v0.12.0, interrupted downloads can resume after reconnect or restart when the
 3. Complete setup, then add a session or open a local shell.
 
 Keep the portable `data` folder when updating. WebView2 Runtime is required. Downloads are currently unsigned, so Windows may show a reputation warning. Checksums and the source/build receipt accompany each release.
+
+## Development and license
+
+TermiX was developed primarily with AI assistance. The project uses the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use and resale require separate permission. Third-party dependencies have their own licenses.
 
 ## Designed with explicit control
 

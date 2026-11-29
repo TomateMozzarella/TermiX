@@ -20,28 +20,31 @@ export function Modal({ title, closeLabel, onClose, onBackdrop, headerActions, b
 }
 
 export function useConfirmation(language: "de" | "en") {
-  const [request, setRequest] = useState<{message: string; owner: Document; resolve: (accepted: boolean) => void} | null>(null);
+  const [request, setRequest] = useState<{message: string; owner: Document; resolve: (accepted: boolean) => void; consent?: {title: string; allow: string; label: string; remember: () => void}} | null>(null);
+  const [remember, setRemember] = useState(false);
   const pending = useRef<((accepted: boolean) => void) | null>(null);
   useEffect(() => () => { pending.current?.(false); pending.current = null; }, []);
   const de = language === "de";
-  function confirm(message: string, owner = document) {
+  function confirm(message: string, owner = document, consent?: NonNullable<typeof request>["consent"]) {
     if (pending.current) return Promise.resolve(false);
     return new Promise<boolean>(resolve => {
       pending.current = resolve;
-      setRequest({message, owner, resolve});
+      setRemember(false);
+      setRequest({message, owner, resolve, consent});
     });
   }
   function finish(accepted: boolean) {
+    if (accepted && remember) request?.consent?.remember();
     pending.current?.(accepted);
     pending.current = null;
     setRequest(null);
   }
   const dialog = request && createPortal(
-    <Modal title={de ? "Änderungen bestätigen" : "Confirm changes"} closeLabel={de ? "Abbrechen" : "Cancel"}
+    <Modal title={request.consent?.title ?? (de ? "Änderungen bestätigen" : "Confirm changes")} closeLabel={de ? "Abbrechen" : "Cancel"}
       className="confirmation-dialog" onClose={() => finish(false)} footer={<>
         <button className="btn secondary" onClick={() => finish(false)}>{de ? "Abbrechen" : "Cancel"}</button>
-        <button className="btn primary" onClick={() => finish(true)}>{de ? "Bestätigen" : "Confirm"}</button>
-      </>}><p>{request.message}</p></Modal>, request.owner.body);
+        <button className="btn primary" onClick={() => finish(true)}>{request.consent?.allow ?? (de ? "Bestätigen" : "Confirm")}</button>
+      </>}><p>{request.message}</p>{request.consent && <label className="check-field"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/><span>{request.consent.label}</span></label>}</Modal>, request.owner.body);
   return {confirm, dialog, dismiss: () => finish(false)};
 }
 

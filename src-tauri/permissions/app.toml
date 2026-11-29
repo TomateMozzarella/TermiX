@@ -1,7 +1,7 @@
 [[permission]]
 identifier = "local-terminal"
 description = "Manage allowlisted local PTY shell profiles in the main window."
-commands.allow = ["terminal_profiles", "open_rdp_session", "ping_session", "open_terminal", "read_terminal", "write_terminal", "resize_terminal", "close_terminal"]
+commands.allow = ["terminal_profiles", "read_terminal_clipboard", "open_rdp_session", "ping_session", "open_terminal", "read_terminal", "write_terminal", "resize_terminal", "close_terminal"]
 
 [[permission]]
 identifier = "session-storage"

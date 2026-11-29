@@ -35,3 +35,7 @@ Für v0.12.0 kommen der überarbeitete TermiX Editor, die Anzeige externer Datei
 Unter Releases findest du EXE-Installer, MSI und portable ZIP. Für die portable Nutzung das ZIP entpacken und TermiX.exe starten. Beim Aktualisieren den danebenliegenden data-Ordner behalten. WebView2 wird benötigt; die Builds sind derzeit nicht signiert.
 
 Die Bilder und die GIF-Demo zeigen die echte Oberfläche mit Beispieldaten und simulierten Verbindungen. Sie enthalten keine privaten Serverdaten. Weitere technische Angaben stehen in der [englischen Projektübersicht](../README.md) und den [Sicherheitshinweisen](SECURITY.md).
+
+## Entwicklung und Lizenz
+
+TermiX wurde überwiegend mit KI-Unterstützung entwickelt. Für das Projekt gilt die [PolyForm Noncommercial License 1.0.0](../LICENSE). Kommerzielle Nutzung und Weiterverkauf erfordern eine gesonderte Erlaubnis. Drittanbieter-Komponenten behalten ihre eigenen Lizenzen.

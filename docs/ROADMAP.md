@@ -1,5 +1,10 @@
 # TermiX – Product Roadmap and Project Handoff
 
+### Terminal clipboard in v0.12.3
+
+- Right-click, Ctrl+V, Ctrl+Shift+V and Shift+Insert paste using the Windows clipboard. Shift+right-click opens the menu.
+- A TermiX dialog asks before first use and can remember consent. Multi-line pastes still require confirmation.
+
 ### Editor follow-up in v0.12.2
 
 - Use the editor's own search, replace and line-navigation panels. Search supports case, whole words, wrap-around, previous and next, and a match count in the current file.

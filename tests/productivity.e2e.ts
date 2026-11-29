@@ -36,7 +36,7 @@ test('tab menus split, rename and protect pinned tabs during bulk close without 
  expect(await page.evaluate(() => (window as any).testCalls.filter((c:any)=>c.command==='open_terminal').length)).toBe(2); await page.locator('.tab').first().click({button:'right'}); await page.getByRole('menuitem', {name:'Close all unpinned tabs', exact:true}).click(); await expect(page.locator('.tab')).toHaveCount(1); await expect(page.getByRole('tab')).toContainText('Primary');
 });
 test('terminal context search finds output; snippets need explicit identified target confirmation', async ({page}) => {
- await mockDesktop(page,true); await page.addInitScript(()=>{(window as any).terminalOutput='Welcome unique needle\r\n';}); await page.goto('/'); await page.getByRole("button", { name: "New tab", exact: true }).click(); await page.locator('.terminal-host').click({button:'right'}); await page.getByRole('menuitem',{name:'Find',exact:true}).click(); await page.getByLabel('Find in terminal').fill('needle'); await page.getByRole('button',{name:'Next',exact:true}).click(); await expect(page.getByText('No match',{exact:true})).toHaveCount(0);
+ await mockDesktop(page,true); await page.addInitScript(()=>{(window as any).terminalOutput='Welcome unique needle\r\n';}); await page.goto('/'); await page.getByRole("button", { name: "New tab", exact: true }).click(); await page.locator('.terminal-host').click({button:'right', modifiers:['Shift']}); await page.getByRole('menuitem',{name:'Find',exact:true}).click(); await page.getByLabel('Find in terminal').fill('needle'); await page.getByRole('button',{name:'Next',exact:true}).click(); await expect(page.getByText('No match',{exact:true})).toHaveCount(0);
  const inputsBeforePalette = await page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='write_terminal').length); await page.keyboard.press('Control+Shift+P'); await expect(page.getByRole('dialog',{name:'Command palette',exact:true})).toBeVisible(); expect(await page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='write_terminal').length)).toBe(inputsBeforePalette); await page.getByRole('button',{name:'Command snippets',exact:true}).click(); await page.getByRole('button',{name:'New command',exact:true}).click(); await page.getByLabel('Name',{exact:true}).fill('Who am I'); await page.getByLabel('Command',{exact:true}).fill('whoami'); await page.getByRole('button',{name:'Save command',exact:true}).click(); const before=await page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='write_terminal').length);
  expect(await page.getByText('Target: Windows PowerShell',{exact:false}).count()).toBeGreaterThan(0);
  await page.getByRole('button',{name:'Run: Who am I',exact:true}).click(); await expect.poll(()=>page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='write_terminal').length)).toBeGreaterThan(before);await expect(page.locator('.terminal-layer:visible .xterm-helper-textarea')).toBeFocused();
@@ -68,4 +68,31 @@ test('records input from the selected terminal and lets the user edit before sav
 });
 test('workspace restoration retains tab order and widths but never automatically authenticates SSH', async ({page}) => {
  await ssh(page); await page.getByRole("button", { name: "New tab", exact: true }).click(); await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('test-workspace')??'null')?.tabs.length)).toBe(2); await page.reload(); await page.getByRole('button',{name:'Restore workspace',exact:true}).click(); await expect(page.getByRole('tab')).toHaveCount(2); expect(await page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='ssh_open').length)).toBe(0); await page.getByRole('tab', {name: 'Editor host', exact:true}).click(); await expect(page.getByRole('button',{name:/^Reconnect/})).toBeVisible();
+});
+
+test('uses the same remembered clipboard consent for right-click and Ctrl+V', async ({page}) => {
+ await page.emulateMedia({colorScheme: 'dark'});
+ await mockDesktop(page, true);
+ await page.addInitScript(() => { (window as any).clipboardText = 'clipboard example'; });
+ await page.goto('/');
+ await page.getByRole('button', {name: 'New tab', exact: true}).click();
+ const terminal = page.locator('.terminal-host');
+ const consent = page.getByRole('dialog', {name: 'Allow clipboard access?'});
+ await terminal.click({button: 'right'});
+ await expect(consent).toBeVisible();
+ expect(await page.evaluate(() => (window as any).testCalls.some((call: any) => call.command === 'read_terminal_clipboard'))).toBe(false);
+ await preview(page, 'TermiX-Clipboard-Consent');
+ await consent.getByRole('checkbox', {name: 'Always allow for terminal pastes'}).check();
+ await consent.getByRole('button', {name: 'Allow', exact: true}).click();
+ const writes = () => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === 'write_terminal').map((call: any) => new TextDecoder().decode(Uint8Array.from(call.args.data))));
+ await expect.poll(writes).toEqual(['clipboard example']);
+ await page.keyboard.press('Control+v');
+ await expect.poll(writes).toEqual(['clipboard example', 'clipboard example']);
+ await expect(consent).toBeHidden();
+ await page.evaluate(() => { (window as any).clipboardText = 'one\ntwo'; });
+ await page.keyboard.press('Control+Shift+v');
+ const multiline = page.getByRole('dialog', {name: 'Confirm changes'});
+ await expect(multiline).toContainText('Paste multiple lines');
+ await multiline.getByRole('button', {name: 'Cancel', exact: true}).last().click();
+ expect(await writes()).toEqual(['clipboard example', 'clipboard example']);
 });

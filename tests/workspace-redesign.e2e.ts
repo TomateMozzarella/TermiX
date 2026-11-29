@@ -25,7 +25,7 @@ test("tab colour, scoped menus, command import and output viewer are reachable",
   await page.getByLabel("Colour", { exact: true }).fill("#c04577");
   await button("Save changes").click();
   await expect(page.locator(".tab.active")).toHaveCSS("border-top-color", "rgb(192, 69, 119)");
-  await page.locator(".terminal-host").click({ button: "right" });
+  await page.locator(".terminal-host").click({ button: "right", modifiers: ["Shift"] });
   await action("Open output in editor").click();
   const output = page.getByRole("dialog", { name: "Terminal output · Test console" });
   await expect(output).toContainText("Output available in the editor");
@@ -125,7 +125,7 @@ test("workspace controls show the selected layout and route each project link", 
   await expect(button("6 Terminals")).toHaveAttribute("aria-pressed", "true");
   await preview(page, "TermiX-0.11.1-Split-layouts-dark");
   await button("Single terminal").click();
-  await page.locator(".terminal-layer:visible .terminal-host").click({ button: "right" });
+  await page.locator(".terminal-layer:visible .terminal-host").click({ button: "right", modifiers: ["Shift"] });
   await expect(page.getByRole("menu").locator(".menu-section-label").first()).toHaveCSS("border-top-width", "0px");
   await preview(page, "TermiX-0.11.1-Terminal-menu-dark");
   await page.keyboard.press("Escape");

@@ -491,3 +491,16 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   padding: 7px 9px;
 }
 .local-search { margin-bottom: 5px; }
+
+.terminal-notice {
+  align-self: flex-end;
+  max-width: 100%;
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  color: var(--fg);
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font: inherit;
+  cursor: pointer;
+}

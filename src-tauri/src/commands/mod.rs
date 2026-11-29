@@ -1021,3 +1021,57 @@ pub fn open_project_link(page: &str) -> Result<(), String> {
         Ok(())
     }
 }
+
+#[tauri::command]
+pub fn read_terminal_clipboard() -> Result<String, &'static str> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::{
+            DataExchange::{
+                CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+            },
+            Memory::{GlobalLock, GlobalSize, GlobalUnlock},
+            Ole::CF_UNICODETEXT,
+        };
+        const LIMIT: usize = 256 * 1024;
+        // Clipboard and memory handles are valid only until unlocked and closed on this thread.
+        unsafe {
+            if OpenClipboard(std::ptr::null_mut()) == 0 {
+                return Err("clipboard_unavailable");
+            }
+            let result = (|| {
+                if IsClipboardFormatAvailable(CF_UNICODETEXT.into()) == 0 {
+                    return Ok(String::new());
+                }
+                let handle = GetClipboardData(CF_UNICODETEXT.into());
+                if handle.is_null() {
+                    return Err("clipboard_unavailable");
+                }
+                let units = (GlobalSize(handle) / 2).min(LIMIT + 1);
+                if units == 0 {
+                    return Err("clipboard_unavailable");
+                }
+                let pointer = GlobalLock(handle).cast::<u16>();
+                if pointer.is_null() {
+                    return Err("clipboard_unavailable");
+                }
+                let data = std::slice::from_raw_parts(pointer, units);
+                let text = data
+                    .iter()
+                    .position(|&unit| unit == 0)
+                    .ok_or("clipboard_too_large")
+                    .map(|end| String::from_utf16_lossy(&data[..end]));
+                GlobalUnlock(handle);
+                let text = text?;
+                if text.len() > LIMIT {
+                    return Err("clipboard_too_large");
+                }
+                Ok(text)
+            })();
+            CloseClipboard();
+            result
+        }
+    }
+    #[cfg(not(windows))]
+    Err("clipboard_unavailable")
+}
