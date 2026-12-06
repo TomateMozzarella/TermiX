@@ -94,6 +94,23 @@ fn remote_string(value: &Path) -> Result<String, String> {
 pub fn retry<T>(
     terminal: &SshTerminal,
     cancelled: Option<&AtomicBool>,
+    operation: impl FnMut() -> Result<T, ssh2::Error>,
+) -> Result<T, String> {
+    retry_with_sftp_failure(terminal, cancelled, "sftp_failed", operation)
+}
+pub fn retry_replace<T>(
+    terminal: &SshTerminal,
+    operation: impl FnMut() -> Result<T, ssh2::Error>,
+) -> Result<T, String> {
+    // Replacement uses this scoped mapping because SFTP v3 servers may report
+    // a refused overwrite as generic FAILURE (4). Other SFTP operations retain
+    // the established error mapping.
+    retry_with_sftp_failure(terminal, None, "sftp_failure", operation)
+}
+fn retry_with_sftp_failure<T>(
+    terminal: &SshTerminal,
+    cancelled: Option<&AtomicBool>,
+    sftp_failure: &str,
     mut operation: impl FnMut() -> Result<T, ssh2::Error>,
 ) -> Result<T, String> {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -117,7 +134,7 @@ pub fn retry<T>(
             Err(e) if e.code() == ssh2::ErrorCode::Session(-16) => return Err("sftp_eof".into()),
             Err(e) if e.code() == ssh2::ErrorCode::SFTP(2) => return Err("sftp_missing".into()),
             Err(e) if e.code() == ssh2::ErrorCode::SFTP(3) => return Err("sftp_permission".into()),
-            Err(e) if e.code() == ssh2::ErrorCode::SFTP(4) => return Err("sftp_failure".into()),
+            Err(e) if e.code() == ssh2::ErrorCode::SFTP(4) => return Err(sftp_failure.into()),
             Err(e) if e.code() == ssh2::ErrorCode::SFTP(8) => {
                 return Err("sftp_unsupported".into())
             }

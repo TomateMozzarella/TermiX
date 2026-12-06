@@ -1,6 +1,6 @@
 //! Session-bound UTF-8 documents. No frontend-provided local paths or executable arguments.
 use crate::{
-    sftp::{path, retry},
+    sftp::{path, retry, retry_replace},
     ssh::SshTerminal,
 };
 use serde::Serialize;
@@ -309,7 +309,7 @@ pub fn save(terminal: &SshTerminal, token: &str, text: String) -> Result<(), Str
             return Err("editor_conflict".into());
         }
         let new_hash = digest(text.as_bytes());
-        let replace = retry(terminal, None, || {
+        let replace = retry_replace(terminal, || {
             sftp.rename(
                 &temporary,
                 &document.path,
