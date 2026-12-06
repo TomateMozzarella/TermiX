@@ -2,9 +2,11 @@
 
 Under **Settings → Files**, choose the default SFTP starting directory and whether to open SFTP automatically. A saved SSH session can inherit the global directory, use the server's default with a dot, or specify an absolute path. Switching tabs keeps the last directory for the live connection.
 
-Enable **Options → Follow terminal folder** in the SFTP sidebar. A remote shell that emits OSC 7 reports its working directory whenever its prompt returns. If the shell does not report a directory, the sidebar continues to support manual navigation.
+Enable **Follow the terminal folder by default** under **Settings → Files**, or use **Options → Follow terminal folder** in the SFTP sidebar for the current connection.
 
-For Bash without shell integration, you can add this optional example to the remote user's interactive Bash configuration. If you already have prompt hooks, add the function to the existing prompt configuration instead of replacing it.
+A shell that already sends OSC 7 works directly. In Bash without folder reporting, wait for an empty prompt, then click **Set up folder following in Bash** in SFTP and confirm the target. TermiX adds a prompt hook in memory for that shell. It keeps existing prompt hooks and works until you leave the shell or disconnect. A failed `cd` keeps SFTP on the actual working folder.
+
+For a permanent Bash setup across connections, you can add an equivalent prompt hook to your remote Bash configuration.
 
 ~~~bash
 termix_report_folder() {

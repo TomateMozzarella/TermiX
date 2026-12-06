@@ -360,6 +360,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .split-divider:hover, .split-divider:focus-visible { background: var(--accent); opacity: .65; }
 
 .sftp-local { flex-shrink: 0; margin: 8px 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.sftp-follow-setup { display: grid; gap: 5px; padding: 5px 12px 8px; }
+.sftp-follow-setup small { color: var(--muted); }
 .sftp-local > .btn, .sftp-local-toolbar > .btn { width: 100%; }
 .sftp-toolbar { flex-wrap: wrap; }
 .sftp-compact-options label { display: flex; gap: 6px; align-items: center; }

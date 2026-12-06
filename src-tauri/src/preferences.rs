@@ -34,6 +34,8 @@ pub struct Preferences {
     pub sftp_open_on_connect: bool,
     #[serde(default = "default_sftp_script_buttons")]
     pub sftp_script_buttons: bool,
+    #[serde(default)]
+    pub sftp_follow_terminal: bool,
     #[serde(default = "default_terminal_palette")]
     pub terminal_palette: String,
     #[serde(default = "default_reminders")]
@@ -187,6 +189,7 @@ mod tests {
             sftp_start: default_sftp_start(),
             sftp_open_on_connect: true,
             sftp_script_buttons: true,
+            sftp_follow_terminal: false,
             terminal_palette: default_terminal_palette(),
             external_file_reminders: true,
         }
@@ -302,12 +305,15 @@ mod reminder_tests {
         let mut prefs = store.read().unwrap().unwrap();
         assert!(prefs.external_file_reminders);
         assert!(prefs.sftp_open_on_connect);
+        assert!(!prefs.sftp_follow_terminal);
+        prefs.sftp_follow_terminal = true;
         prefs.sftp_open_on_connect = false;
         prefs.external_file_reminders = false;
         store.save(prefs).unwrap();
         let saved = store.read().unwrap().unwrap();
         assert!(!saved.external_file_reminders);
         assert!(!saved.sftp_open_on_connect);
+        assert!(saved.sftp_follow_terminal);
         std::fs::remove_file(path).unwrap();
     }
 }

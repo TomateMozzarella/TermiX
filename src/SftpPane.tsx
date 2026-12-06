@@ -11,7 +11,7 @@ type Listing = { path: string; entries: Entry[] };
 export type SftpViewState = {
   listing?: Listing;
   startPath?: string;
-  follow: boolean;
+  follow?: boolean;
   lastFollowed?: string;
   showHidden: boolean;
 };
@@ -19,13 +19,15 @@ type LocalListing = {path: string; canGoUp: boolean; truncated: boolean; entries
 const DROP_LIMIT = 8 * 1024 * 1024;
 type Progress = { id: string; name: string; direction: string; state: string; bytes: number; total: number; error?: string; skippedLinks?:number };
 export function SftpPane({
-  id, language, initialPath, viewState, terminalFolder, scriptButtons, scriptTarget, onRunScript, onEdit, onClose,
+  id, language, initialPath, viewState, terminalFolder, defaultFollow, onSetupFollow, scriptButtons, scriptTarget, onRunScript, onEdit, onClose,
 }: {
   id: string;
   language: Language;
   initialPath: string;
   viewState: SftpViewState;
   terminalFolder?: string;
+  defaultFollow: boolean;
+  onSetupFollow: () => Promise<boolean>;
   scriptButtons: boolean;
   scriptTarget: string;
   onRunScript: (command: string) => Promise<boolean>;
@@ -40,7 +42,9 @@ export function SftpPane({
   const [listing, setListing] = useState<Listing>(() => viewState.listing ?? { path: initialPath, entries: [] }), [input, setInput] = useState(listing.path), [busy, setBusy] = useState(false), [error, setError] = useState(""), [progress, setProgress] = useState<Progress | null>(null), [overwrite, setOverwrite] = useState(false);
   const [tree, setTree] = useState<Record<string, Entry[]>>({}), [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [showHidden, setShowHidden] = useState(viewState.showHidden);
-  const [follow, setFollow] = useState(viewState.follow);
+  const [followOverride, setFollowOverride] = useState(viewState.follow);
+  const follow = followOverride ?? defaultFollow;
+  const [setupState, setSetupState] = useState<"idle" | "sending" | "waiting" | "no-report" | "unavailable">("idle");
   const [script, setScript] = useState<{ path: string; command: string } | null>(null);
   const [scriptPending, setScriptPending] = useState(false);
   const scriptBusy = useRef(false);
@@ -81,7 +85,7 @@ export function SftpPane({
   useEffect(() => {
     alive.current = true;
     const startChanged = viewState.startPath !== undefined && viewState.startPath !== initialPath;
-    if (startChanged || !(viewState.follow && terminalFolder && viewState.lastFollowed !== terminalFolder)) {
+    if (startChanged || !(follow && terminalFolder && viewState.lastFollowed !== terminalFolder)) {
       void navigate(startChanged ? initialPath : viewState.listing?.path ?? initialPath);
     }
     let timer: ReturnType<typeof setTimeout>;
@@ -126,6 +130,26 @@ export function SftpPane({
     viewState.lastFollowed = terminalFolder;
     if (terminalFolder !== currentPath.current || !viewState.listing) void navigate(terminalFolder);
   }, [follow, terminalFolder, running, busy]);
+
+  useEffect(() => {
+    if (terminalFolder || !follow) { setSetupState("idle"); return; }
+    if (setupState !== "waiting") return;
+    const timeout = setTimeout(() => setSetupState("no-report"), 4000);
+    return () => clearTimeout(timeout);
+  }, [terminalFolder, follow, setupState]);
+
+  async function setupFollow() {
+    const accepted = await confirmation.confirm(
+      ui(
+        `Is ${scriptTarget} at an empty Bash prompt? TermiX will enable folder reporting in this terminal until you disconnect.`,
+        `Zeigt ${scriptTarget} eine leere Bash-Eingabeaufforderung? TermiX richtet die Ordnerverfolgung in diesem Terminal bis zum Trennen der Verbindung ein.`,
+      ),
+    );
+    if (!accepted || !alive.current) return;
+    setSetupState("sending");
+    const sent = await onSetupFollow().catch(() => false);
+    if (alive.current) setSetupState(sent ? "waiting" : "unavailable");
+  }
 
   const eligibleScript = (entry?: Entry) =>
     entry?.regular && !entry.directory && !entry.link
@@ -219,10 +243,15 @@ export function SftpPane({
       }}>{showHidden ? <Eye size={18}/> : <EyeOff size={18}/>}</button>
     </div><details className="sftp-compact-options"><summary>{language==="de"?"Optionen":"Options"}</summary><label><input type="checkbox" checked={follow} onChange={event => {
       viewState.follow = event.target.checked;
-      setFollow(event.target.checked);
+      setFollowOverride(event.target.checked);
     }}/>{ui("Follow terminal folder", "Terminalordner folgen")}</label>
-    {follow && !terminalFolder && <p>{ui("Waiting for the shell to report its folder (OSC 7).", "Warte auf die Ordnerangabe der Shell (OSC 7).")}</p>}
     <label title={tr("pickerHint")}><input type="checkbox" checked={overwrite} disabled={busy||running} onChange={e=>setOverwrite(e.target.checked)}/>{language==="de"?"Dateien ersetzen":"Replace existing files"}</label></details>
+    {follow && !terminalFolder && <div className="sftp-follow-setup">
+      <button className="btn secondary" disabled={setupState === "sending" || setupState === "waiting"} onClick={() => void setupFollow()}>{ui("Set up folder following in Bash", "Ordnerverfolgung für Bash einrichten")}</button>
+      {setupState === "waiting" && <small role="status">{ui("Waiting for Bash to report its folder…", "Warte auf die Ordnerangabe von Bash …")}</small>}
+      {setupState === "no-report" && <small role="status">{ui("No folder reported yet. Check that the terminal is at a Bash prompt.", "Noch kein Ordner gemeldet. Prüfe, ob das Terminal eine Bash-Eingabeaufforderung zeigt.")}</small>}
+      {setupState === "unavailable" && <small role="alert">{message("sftp_script_unavailable")}</small>}
+    </div>}
     {(error || progress?.error) && <p className="sftp-error" role="alert">{message(error || progress!.error!)}</p>}
     <div className="sftp-list" aria-busy={busy} onContextMenu={e => { e.preventDefault(); if (!busy && !running) setContext({ x: e.clientX, y: e.clientY }); }}>{visibleRows.map(({entry, depth}) => <div className={`sftp-row ${selected?.path===entry.path?"selected":""}`} onClick={()=>setSelected(entry)} style={{ paddingLeft: depth * 16 }} key={entry.path} onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!busy && !running) setContext({ x: e.clientX, y: e.clientY, entry }); }} draggable={!entry.directory && !entry.link && !running} onDragStart={e => { e.dataTransfer.setData("application/x-termix-remote", JSON.stringify({ id, path: entry.path })); }}>
       {entry.directory && !entry.link && <button className="icon-button" disabled={busy || running || depth >= 12} aria-label={`${language === "de" ? "Ordner aufklappen" : "Expand folder"}: ${entry.name}`} aria-expanded={!!expanded[entry.path]} onClick={() => void expand(entry)}>{expanded[entry.path] ? "▾" : "▸"}</button>}<button className="sftp-entry" disabled={busy || running || entry.link} title={entry.path} onClick={() => entry.directory ? void navigate(entry.path) : setSelected(entry)} onDoubleClick={()=>{if(!entry.directory)onEdit(entry.path);}} onKeyDown={e=>{if(e.key==="Enter"&&!entry.directory){e.preventDefault();onEdit(entry.path);}}}>{entry.directory ? <Folder size={18}/> : <File size={17}/>}<span>{entry.name}{entry.link ? " ↗" : ""}</span><small>{entry.directory ? "" : entry.size?.toLocaleString(language)} {entry.directory ? "" : "B"}</small></button>{!entry.directory && !entry.link && <button className="icon-button" disabled={busy || running} aria-label={`${language === "de" ? "Bearbeiten" : "Edit"}: ${entry.name}`} onClick={() => onEdit(entry.path)}><Pencil size={16}/></button>}{!entry.directory && !entry.link && <button className="icon-button" disabled={busy || running} aria-label={`${tr("download")}: ${entry.name}`} onClick={() => void download(entry.path)}><Download size={16}/></button>}

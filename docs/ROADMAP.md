@@ -2,9 +2,9 @@
 
 Last reviewed: 2026-12-06
 
-## Current published baseline: v0.12.6
+## Current published baseline: v0.12.7
 
-[v0.12.6](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.6) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/47647305597) passed for source commit `52decc5b29a03d9095c194c819945954d2efefc6`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
+[v0.12.7](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.7) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/47663906061) passed for source commit `1363364bfbc3990ffd2b1c20288368ab36b76d0b`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
 
 - A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
 - The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
@@ -22,6 +22,11 @@ Last reviewed: 2026-12-06
 - Add a clearly labeled “Show hidden files and folders” toggle to the remote SFTP toolbar next to refresh and the file actions. Apply it to the current directory and expanded folders so dotfiles such as `.env` can be shown again when needed.
 - Recognize supported remote script files, initially shell scripts such as `.sh`. Offer “Run script” in the file context menu and an optional Play button in the file row that can be hidden in Settings. Both controls should show the exact remote path and target session for confirmation before running in the terminal linked to that verified SSH connection. Opening, selecting or downloading a script must never run it.
 - Fix terminal copy on Windows. Ctrl+C copies when terminal text is selected and sends the usual interrupt otherwise. Right-click on selected text copies it, right-click without a selection pastes, and Shift+right-click opens the menu. Verify that copying works with the native Windows clipboard in both workspace and detached terminals.
+
+## Theme and folder-following improvements in v0.12.8
+
+- Use the same segmented controls for application and terminal themes.
+- Expose the default SFTP follow preference under Settings → Files and offer confirmed, session-only Bash setup in the SFTP sidebar.
 
 ## What remains open
 

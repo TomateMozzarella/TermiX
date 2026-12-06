@@ -16,7 +16,32 @@ export function parseTerminalFolder(value: string): string | undefined {
   }
 }
 
+function shellQuote(value: string): string {
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
+// Keep Bash-only syntax inside the guard. The evaluated code is fixed and
+// never contains a path, server response, or other interpolated input.
+const bashFolderSetup = [
+  "__termix_report_folder() {",
+  " local status=$? path=\"$PWD\";",
+  " case \"$path\" in *[[:cntrl:]]*) return \"$status\";; esac;",
+  " path=\"${path//%/%25}\"; path=\"${path//#/%23}\"; path=\"${path//\\?/%3F}\";",
+  " printf '\\033]7;file://%s\\007' \"$path\"; return \"$status\";",
+  "};",
+  "__termix_enable_folder_reports() {",
+  " local hook; for hook in \"${PROMPT_COMMAND[@]}\"; do",
+  " if [[ \"$hook\" == __termix_report_folder ]]; then return; fi; done;",
+  " PROMPT_COMMAND=(__termix_report_folder \"${PROMPT_COMMAND[@]}\");",
+  "};",
+  "__termix_enable_folder_reports; unset -f __termix_enable_folder_reports; __termix_report_folder",
+].join(" ");
+
+export const bashFolderSetupCommand =
+  'if [ -n "${BASH_VERSION-}" ] && [ -n "${PS1-}" ]; then eval ' + shellQuote(bashFolderSetup)
+  + "; else printf '%s\\n' 'TermiX: folder setup requires an interactive Bash prompt.'; fi";
+
 export function shellScriptCommand(path: string): string | undefined {
   if (!safeAbsolutePath(path) || !path.toLowerCase().endsWith(".sh")) return;
-  return "sh '" + path.replace(/'/g, "'\\''") + "'";
+  return "sh " + shellQuote(path);
 }
