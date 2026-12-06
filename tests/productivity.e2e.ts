@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { mockDesktop, preview } from "./desktop";
-async function ssh(page: import('@playwright/test').Page, external = false) {
- await mockDesktop(page, true); await page.addInitScript(({external}) => { const w = window as any; w.hostStatus = 'known'; w.savedSessions = [{id:'e1', name:'Editor host', host:'example.test', port:22, username:'test', kind:'ssh', group:'Production'}]; w.sftpListings = {'/home/test/docs': {path:'/home/test/docs', entries:[{name:'docs-cycle', path:'/home/test/docs', directory:true, link:false}, {name:'nested.txt', path:'/home/test/docs/nested.txt', directory:false, link:false, size:12}, {name:'nested-duplicate', path:'/home/test/docs/nested.txt', directory:false, link:false, size:12}]}}; if (external) localStorage.setItem('test-preferences', JSON.stringify({schemaVersion:2, setupVersion:2, setupComplete:true, defaultShell:'powershell', fontSize:15, language:'en', theme:'dark', accent:'#71c9bd', editor:'notepad++', editorPath:'C:\\Tools\\notepad++.exe', editorOpenMode:'external', uiScale:100})); }, {external});
+async function ssh(page: import('@playwright/test').Page, external = false, sftpOpenOnConnect = false) {
+ await mockDesktop(page, true, false, sftpOpenOnConnect); await page.addInitScript(({external}) => { const w = window as any; w.hostStatus = 'known'; w.savedSessions = [{id:'e1', name:'Editor host', host:'example.test', port:22, username:'test', kind:'ssh', group:'Production'}]; w.sftpListings = {'/home/test/docs': {path:'/home/test/docs', entries:[{name:'docs-cycle', path:'/home/test/docs', directory:true, link:false}, {name:'nested.txt', path:'/home/test/docs/nested.txt', directory:false, link:false, size:12}, {name:'nested-duplicate', path:'/home/test/docs/nested.txt', directory:false, link:false, size:12}]}}; if (external) localStorage.setItem('test-preferences', JSON.stringify({schemaVersion:2, setupVersion:2, setupComplete:true, defaultShell:'powershell', fontSize:15, language:'en', theme:'dark', accent:'#71c9bd', editor:'notepad++', editorPath:'C:\\Tools\\notepad++.exe', editorOpenMode:'external', uiScale:100})); }, {external});
  await page.goto('/'); await page.getByRole('button', {name:'Open session: Editor host', exact:true}).click(); await page.getByRole('button', {name:'Connect', exact:true}).click();
 }
 test('shared SFTP replaces the library, expandable directories do not change the current path', async ({page}) => {
@@ -46,13 +46,24 @@ test('records input from the selected terminal and lets the user edit before sav
  await page.goto('/');
  await page.getByRole('button', {name: 'New tab', exact: true}).click();
  await page.getByRole('button', {name: 'Commands', exact: true}).click();
- await page.getByRole('button', {name: 'Record macro', exact: true}).click();
+ const record = page.getByRole('button', {name: 'Record macro', exact: true});
+ await expect(record).toBeEnabled();
+ const search = page.getByRole('textbox', {name: 'Search commands'});
+ expect(Math.abs((await record.boundingBox())!.width - (await search.boundingBox())!.width)).toBeLessThan(2);
+ await expect(page.locator('.command-target')).toHaveCount(0);
+ await record.click();
  await expect(page.locator('.terminal-layer:visible .xterm-helper-textarea')).toBeFocused();
  await page.keyboard.type('echo first');
  await page.keyboard.press('Enter');
  await page.keyboard.type('echo second');
  await expect(page.getByLabel('Recorded input')).toContainText('echo first ⏎');
- await page.getByRole('button', {name: 'Stop and review'}).click();
+ const stop = page.getByRole('button', {name: 'Stop and review'});
+ const discard = page.getByRole('button', {name: 'Discard recording'});
+ const actions = page.locator('.macro-recording-actions');
+ expect((await stop.boundingBox())!.width).toBe((await actions.boundingBox())!.width);
+ expect((await discard.boundingBox())!.width).toBe((await actions.boundingBox())!.width);
+ await preview(page, 'TermiX-0.12.6-Macro-recording');
+ await stop.click();
  const command = page.getByRole('textbox', {name: 'Command', exact: true});
  await expect(command).toHaveValue('echo first\necho second');
  await command.fill('echo first\necho second\necho added');
@@ -65,6 +76,30 @@ test('records input from the selected terminal and lets the user edit before sav
   const writes = (window as any).testCalls.filter((call: any) => call.command === 'write_terminal');
   return new TextDecoder().decode(Uint8Array.from(writes.at(-1).args.data));
  })).toBe('echo first\recho second\recho added');
+});
+test('opens SFTP after SSH connection and remembers when disabled', async ({page}) => {
+ await ssh(page, false, true);
+ const sftp = page.getByRole('button', {name: 'SFTP', exact: true});
+ await expect(sftp).toHaveAttribute('aria-pressed', 'true');
+ await expect(page.getByRole('button', {name: 'Edit: hello.txt', exact: true})).toBeVisible();
+
+ await page.getByRole('button', {name: 'Settings', exact: true}).click();
+ const dialog = page.getByRole('dialog');
+ await dialog.getByRole('tab', {name: 'Files', exact: true}).click();
+ const automatic = dialog.getByLabel('Open SFTP after connecting via SSH');
+ await expect(automatic).toBeChecked();
+ await preview(page, 'TermiX-0.12.6-SFTP-settings');
+ await automatic.uncheck();
+ await dialog.getByRole('button', {name: 'Save changes', exact: true}).click();
+ await expect(dialog).toHaveCount(0);
+
+ await page.reload();
+ await page.getByRole('button', {name: 'Open session: Editor host', exact: true}).click();
+ await page.getByRole('button', {name: 'Connect', exact: true}).click();
+ await expect(sftp).toBeEnabled();
+ await expect(sftp).toHaveAttribute('aria-pressed', 'false');
+ await sftp.click();
+ await expect(page.getByRole('button', {name: 'Edit: hello.txt', exact: true})).toBeVisible();
 });
 test('workspace restoration retains tab order and widths but never automatically authenticates SSH', async ({page}) => {
  await ssh(page); await page.getByRole("button", { name: "New tab", exact: true }).click(); await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('test-workspace')??'null')?.tabs.length)).toBe(2); await page.reload(); await page.getByRole('button',{name:'Restore workspace',exact:true}).click(); await expect(page.getByRole('tab')).toHaveCount(2); expect(await page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='ssh_open').length)).toBe(0); await page.getByRole('tab', {name: 'Editor host', exact:true}).click(); await expect(page.getByRole('button',{name:/^Reconnect/})).toBeVisible();

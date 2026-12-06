@@ -222,7 +222,7 @@ export default function App() {
       void saveSession({ ...current, ...details }).then(() => touchSession(snapshot.id)).then(updateCatalog).catch(e => setStatus(String(e)));
     }
     setTabs(old => replaces ? old.map(t => t.id === replaces ? tab : t) : [...old, tab]); setActiveTab(tab.id);
-    if (sshTarget.showFiles) { setCommandsOpen(false); setFilesOpen(true); }
+    if (sshTarget.showFiles || preferences?.sftpOpenOnConnect !== false) { setCommandsOpen(false); setFilesOpen(true); }
     const next = batchQueue.current.shift();
     setSshTarget(next ? {session: next} : null);
   }

@@ -30,12 +30,17 @@ pub struct Preferences {
     pub sftp_side: String,
     #[serde(default = "default_sftp_start")]
     pub sftp_start: String,
+    #[serde(default = "default_sftp_open_on_connect")]
+    pub sftp_open_on_connect: bool,
     #[serde(default = "default_terminal_palette")]
     pub terminal_palette: String,
     #[serde(default = "default_reminders")]
     pub external_file_reminders: bool,
 }
 
+fn default_sftp_open_on_connect() -> bool {
+    true
+}
 fn default_reminders() -> bool {
     true
 }
@@ -175,6 +180,7 @@ mod tests {
             ui_scale: 100,
             sftp_side: default_sftp_side(),
             sftp_start: default_sftp_start(),
+            sftp_open_on_connect: true,
             terminal_palette: default_terminal_palette(),
             external_file_reminders: true,
         }
@@ -282,16 +288,20 @@ mod tests {
 #[cfg(test)]
 mod reminder_tests {
     #[test]
-    fn old_preferences_default_to_reminders_and_false_survives_save() {
+    fn old_preferences_enable_reminders_and_auto_sftp_and_save_opt_out() {
         let path =
             std::env::temp_dir().join(format!("termix-reminders-{}.json", uuid::Uuid::new_v4()));
         std::fs::write(&path,r#"{"schemaVersion":2,"setupComplete":false,"defaultShell":"powershell","fontSize":15}"#).unwrap();
         let store = super::PreferencesStore::new(path.clone());
         let mut prefs = store.read().unwrap().unwrap();
         assert!(prefs.external_file_reminders);
+        assert!(prefs.sftp_open_on_connect);
+        prefs.sftp_open_on_connect = false;
         prefs.external_file_reminders = false;
         store.save(prefs).unwrap();
-        assert!(!store.read().unwrap().unwrap().external_file_reminders);
+        let saved = store.read().unwrap().unwrap();
+        assert!(!saved.external_file_reminders);
+        assert!(!saved.sftp_open_on_connect);
         std::fs::remove_file(path).unwrap();
     }
 }

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-export async function mockDesktop(page: Page, configured = false, legacy = false) {
-  await page.addInitScript(({ configured, legacy }) => {
+export async function mockDesktop(page: Page, configured = false, legacy = false, sftpOpenOnConnect = false) {
+  await page.addInitScript(({ configured, legacy, sftpOpenOnConnect }) => {
     const mock = window as any;
     mock.callbacks={};mock.listeners={};mock.callbackId=0;mock.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:(event:string,id:number)=>{delete mock.listeners[id];}};
     mock.testCalls = []; mock.failSave = false; mock.failLibrary = false; mock.hostStatus = "unknown"; mock.sshDelay = false;
@@ -41,7 +41,7 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "save_workspace") { localStorage.setItem("test-workspace", JSON.stringify(args.workspace)); return; }
       if (command === "get_preferences") {
         const stored = localStorage.getItem("test-preferences");
-        return stored ? JSON.parse(stored) : legacy ? { schemaVersion: 1, setupComplete: true, defaultShell: "cmd", fontSize: 18 } : configured ? { schemaVersion: 2, setupVersion: 2, setupComplete: true, defaultShell: "powershell", fontSize: 15, language: "en", theme: "system", accent: "#71c9bd", editor: "integrated", editorPath: "", uiScale: 100 } : null;
+        return stored ? JSON.parse(stored) : legacy ? { schemaVersion: 1, setupComplete: true, defaultShell: "cmd", fontSize: 18 } : configured ? { schemaVersion: 2, setupVersion: 2, setupComplete: true, defaultShell: "powershell", fontSize: 15, language: "en", theme: "system", accent: "#71c9bd", editor: "integrated", editorPath: "", uiScale: 100, sftpOpenOnConnect } : null;
       }
       if (command === "save_preferences") { if (mock.failSave) throw "preferences_save_failed"; localStorage.setItem("test-preferences", JSON.stringify(args.preferences)); return structuredClone(args.preferences); }
       if (command === "detect_editor") return mock.detectedEditorPath ?? null;
@@ -100,6 +100,6 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "ssh_open") return mock.sshDelay ? new Promise(resolve => { mock.resolveSsh = resolve; }) : "ssh-test-connection";
       return undefined;
     } };
-  }, { configured, legacy });
+  }, { configured, legacy, sftpOpenOnConnect });
 }
 export async function preview(page: Page, name: string) { if (process.env.TERMIX_PREVIEW_DIR) await page.screenshot({ path: `${process.env.TERMIX_PREVIEW_DIR}/${name}.png`, animations: "disabled" }); }
