@@ -66,7 +66,9 @@ class Files(paramiko.SFTPServerInterface):
     lstat = stat
     def chattr(self, value, attr):
         try: paramiko.SFTPServer.set_file_attr(str(self.local(value)), attr); return paramiko.SFTP_OK
-        except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
+        except OSError as e:
+            print('fixture SFTP attribute update failed:', repr(e), file=sys.stderr, flush=True)
+            return paramiko.SFTPServer.convert_errno(e.errno)
     def open(self, value, flags, attr):
         try:
             fd = os.open(self.local(value), flags, 0o600)
