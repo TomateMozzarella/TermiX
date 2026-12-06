@@ -1,0 +1,75 @@
+import { test, expect } from "@playwright/test";
+import { mockDesktop, preview } from "./desktop";
+
+test("SFTP retries busy listings, remembers its folder and follows shell reports", async ({page}) => {
+  await mockDesktop(page, true, false, true);
+  await page.addInitScript(() => {
+    const mock = window as any;
+    mock.hostStatus = "known";
+    mock.savedSessions = [{id: "ssh", name: "Example", host: "example.test", port: 22, username: "test", kind: "ssh", group: "", sftpStart: "/srv"}];
+    mock.sftpBusyCount = 2;
+    mock.sftpListings = {
+      "/srv": {path: "/srv", entries: [
+        {name: "project", path: "/srv/project", directory: true, link: false},
+        {name: ".env", path: "/srv/.env", directory: false, link: false, size: 12},
+      ]},
+      "/srv/project": {path: "/srv/project", entries: [
+        {name: "hello.sh", path: "/srv/project/hello.sh", regular: true, directory: false, link: false, size: 10},
+      ]},
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Open session: Example"}).click();
+  await page.getByRole("button", {name: "Connect", exact: true}).click();
+  const files = page.getByRole("region", {name: "Files", exact: true});
+  await expect(files.getByRole("button", {name: "project", exact: true})).toBeVisible();
+  const hidden = files.getByRole("button", {name: "Show hidden files and folders"});
+  await hidden.click();
+  await expect(files.getByText(".env", {exact: true})).toHaveCount(0);
+  await hidden.click();
+  await expect(files.getByText(".env", {exact: true})).toBeVisible();
+  await files.getByRole("button", {name: "project", exact: true}).click();
+
+  const play = files.getByRole("button", {name: "Run script: hello.sh"});
+  await play.click();
+  const confirm = page.getByRole("dialog", {name: "Run script", exact: true});
+  await expect(confirm).toContainText("/srv/project/hello.sh");
+  await expect(confirm).toContainText("test@example.test");
+  await preview(page, "TermiX-0.12.7-SFTP-script");
+  await confirm.getByRole("button", {name: "Run script", exact: true}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).testCalls
+    .filter((call: any) => call.command === "write_terminal")
+    .map((call: any) => new TextDecoder().decode(Uint8Array.from(call.args.data))))).toContain("sh '/srv/project/hello.sh'\r");
+
+  await page.getByRole("button", {name: "Commands", exact: true}).click();
+  await page.getByRole("button", {name: "SFTP", exact: true}).click();
+  await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv/project");
+  await expect(play).toBeVisible();
+
+  await files.getByText("Options", {exact: true}).click();
+  await files.getByLabel("Follow terminal folder").check();
+  await page.evaluate(() => { (window as any).terminalOutput = "\x1b]7;file://example.test/srv\x07"; });
+  await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv");
+});
+
+test("terminal selection copies via Ctrl+C and right-click", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.addInitScript(() => { (window as any).terminalOutput = "selected text\r\n"; });
+  await page.goto("/");
+  await page.getByRole("button", {name: "New tab", exact: true}).click();
+  const terminal = page.locator(".terminal-host:visible");
+  async function selectAll() {
+    await terminal.click({button: "right", modifiers: ["Shift"]});
+    await page.getByRole("menuitem", {name: "Select all", exact: true}).click();
+    await terminal.locator("textarea").focus();
+  }
+  await selectAll();
+  await page.keyboard.press("Control+c");
+  const copies = () => page.evaluate(() => (window as any).testCalls
+    .filter((call: any) => call.command === "write_terminal_clipboard")
+    .map((call: any) => call.args.text));
+  await expect.poll(copies).toEqual([expect.stringContaining("selected text")]);
+  await selectAll();
+  await terminal.click({button: "right"});
+  await expect.poll(copies).toEqual([expect.stringContaining("selected text"), expect.stringContaining("selected text")]);
+});

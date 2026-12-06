@@ -1023,6 +1023,64 @@ pub fn open_project_link(page: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn write_terminal_clipboard(window: tauri::WebviewWindow, text: String) -> Result<(), &'static str> {
+    const LIMIT: usize = 8 * 1024 * 1024;
+    if text.len() > LIMIT {
+        return Err("clipboard_too_large");
+    }
+    if text.contains('\0') {
+        return Err("clipboard_unavailable");
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{
+            Foundation::GlobalFree,
+            System::{
+                DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData},
+                Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE},
+                Ole::CF_UNICODETEXT,
+            },
+        };
+
+        let owner = window.hwnd().map_err(|_| "clipboard_unavailable")?.0;
+        let units: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        // Allocate and fill the movable buffer before opening the clipboard.
+        // On success the clipboard owns it; otherwise this function frees it.
+        unsafe {
+            let buffer = GlobalAlloc(GMEM_MOVEABLE, units.len() * size_of::<u16>());
+            if buffer.is_null() {
+                return Err("clipboard_unavailable");
+            }
+            let pointer = GlobalLock(buffer).cast::<u16>();
+            if pointer.is_null() {
+                GlobalFree(buffer);
+                return Err("clipboard_unavailable");
+            }
+            std::ptr::copy_nonoverlapping(units.as_ptr(), pointer, units.len());
+            GlobalUnlock(buffer);
+            if OpenClipboard(owner as windows_sys::Win32::Foundation::HWND) == 0 {
+                GlobalFree(buffer);
+                return Err("clipboard_unavailable");
+            }
+            let written = EmptyClipboard() != 0
+                && !SetClipboardData(CF_UNICODETEXT.into(), buffer).is_null();
+            CloseClipboard();
+            if written {
+                Ok(())
+            } else {
+                GlobalFree(buffer);
+                Err("clipboard_unavailable")
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        Err("clipboard_unavailable")
+    }
+}
+
+#[tauri::command]
 pub fn read_terminal_clipboard() -> Result<String, &'static str> {
     #[cfg(windows)]
     {

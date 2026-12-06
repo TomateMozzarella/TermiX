@@ -2,9 +2,9 @@
 
 Last reviewed: 2026-12-06
 
-## Current published baseline: v0.12.4
+## Current published baseline: v0.12.6
 
-[v0.12.4](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.4) is the latest published Windows x64 release (2026-11-29). The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/46285809196) passed for source commit `4c5d199d049734c6114c3ed14b47b9f83fcc9496`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
+[v0.12.6](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.6) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/47647305597) passed for source commit `52decc5b29a03d9095c194c819945954d2efefc6`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
 
 - A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
 - The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
@@ -12,8 +12,20 @@ Last reviewed: 2026-12-06
 - [v0.11.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.11.0) shipped Multi-Execute: preview the targets and confirm before sending a command to at least two ready terminals in the visible split (up to six panes).
 - [v0.12.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.0) shipped detached live terminals, adjustable and remembered split layouts, third-party session import, read-only monitoring on additional host OSes, and saved RDP sessions that launch Windows Remote Desktop. RDP is not embedded.
 
+## SFTP and terminal follow-up in v0.12.7
+
+- Keep the last successfully loaded directory and listing per SSH connection when switching between Sessions, Commands and SFTP, or between terminal tabs. Returning to SFTP should neither reset the directory nor require manual refresh.
+- Investigate the initial listing and tab-return failures reporting `sftp_busy`. Reproduce with monitoring enabled, preserve the last successful listing, and retry temporary contention automatically. Show the empty-directory message only after a successful listing with no entries.
+- Add an optional “Follow terminal folder” control for the corresponding SSH session. Follow the shell's confirmed working directory after commands such as `cd`, while keeping manual SFTP browsing available when following is off.
+- Extend the existing global SFTP starting-directory setting with an optional per-session override. Inherit the global value by default. Allow an explicit server default (`.`) or absolute path per session. The Docker root-login screenshot shows an initial `sftp_busy` failure, so verify how the server resolves `.` after a successful listing and show a useful error if the configured path cannot be opened.
+- Make “Local files” and “Choose folder…” use the available width of the SFTP sidebar and align with the rest of the panel.
+- Add a clearly labeled “Show hidden files and folders” toggle to the remote SFTP toolbar next to refresh and the file actions. Apply it to the current directory and expanded folders so dotfiles such as `.env` can be shown again when needed.
+- Recognize supported remote script files, initially shell scripts such as `.sh`. Offer “Run script” in the file context menu and an optional Play button in the file row that can be hidden in Settings. Both controls should show the exact remote path and target session for confirmation before running in the terminal linked to that verified SSH connection. Opening, selecting or downloading a script must never run it.
+- Fix terminal copy on Windows. Ctrl+C copies when terminal text is selected and sends the usual interrupt otherwise. Right-click on selected text copies it, right-click without a selection pastes, and Shift+right-click opens the menu. Verify that copying works with the native Windows clipboard in both workspace and detached terminals.
+
 ## What remains open
 
+- Verify the SFTP starting path and tab switches on the reported Pi and Docker hosts, shell reporting with a configured interactive Bash prompt, and clipboard writes in the installed Windows app including detached terminals.
 - Manually validate representative installed Windows workflows and real remote hosts/editors beyond CI coverage. Keep the independent security review separate from a successful build.
 - Embedded RDP, serial and X11 are future feasibility work, not shipped features or committed milestones. Non-Windows desktop delivery remains future work; monitoring a non-Windows host does not make the desktop app cross-platform.
 - Before picking the next milestone, read the latest user request and check the current release and source. Do not treat historical plans as unshipped work or CI success as proof of manual interoperability or an independent security audit.

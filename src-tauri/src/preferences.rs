@@ -32,6 +32,8 @@ pub struct Preferences {
     pub sftp_start: String,
     #[serde(default = "default_sftp_open_on_connect")]
     pub sftp_open_on_connect: bool,
+    #[serde(default = "default_sftp_script_buttons")]
+    pub sftp_script_buttons: bool,
     #[serde(default = "default_terminal_palette")]
     pub terminal_palette: String,
     #[serde(default = "default_reminders")]
@@ -39,6 +41,9 @@ pub struct Preferences {
 }
 
 fn default_sftp_open_on_connect() -> bool {
+    true
+}
+fn default_sftp_script_buttons() -> bool {
     true
 }
 fn default_reminders() -> bool {
@@ -181,6 +186,7 @@ mod tests {
             sftp_side: default_sftp_side(),
             sftp_start: default_sftp_start(),
             sftp_open_on_connect: true,
+            sftp_script_buttons: true,
             terminal_palette: default_terminal_palette(),
             external_file_reminders: true,
         }

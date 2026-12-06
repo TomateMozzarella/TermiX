@@ -14,6 +14,7 @@ export interface Session {
   lastUsed?: number;
   shellProfile?: string;
   fontSize?: number;
+  sftpStart?: string;
 }
 
 export interface SessionFolder { id: string; name: string }

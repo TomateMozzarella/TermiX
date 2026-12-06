@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, Copy, CopyCheck, Eraser, FileText, RotateCcw, ScanText, Search, ZoomIn, ZoomOut } from "lucide-react";
 import { Terminal } from "@xterm/xterm";
+import { parseTerminalFolder } from "./sftpShell";
 import { terminalHighlights } from "./terminalHighlights";
 import { SearchAddon } from "@xterm/addon-search";
 import { useConfirmation } from "./Modal";
@@ -14,11 +15,12 @@ import { errorText, t, type Language } from "./i18n";
 
 export type TerminalWriter = (value: string, requestFocus?: boolean) => Promise<boolean>;
 
-export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, accent, language, onReconnect, onInputReady, onOpenOutput, onUserInput }: { tab: TerminalTab; active: boolean; focusOnActivate: boolean; fontSize: number; theme: ResolvedTheme; accent: string; language: Language; onReconnect: () => void; onOpenOutput: (text: string) => void; onUserInput?: (text: string) => void; onInputReady?: (write: TerminalWriter | null) => void }) {
+export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, accent, language, onReconnect, onInputReady, onOpenOutput, onUserInput, onWorkingDirectory }: { tab: TerminalTab; active: boolean; focusOnActivate: boolean; fontSize: number; theme: ResolvedTheme; accent: string; language: Language; onReconnect: () => void; onOpenOutput: (text: string) => void; onUserInput?: (text: string) => void; onWorkingDirectory?: (path: string) => void; onInputReady?: (write: TerminalWriter | null) => void }) {
   const confirmation = useConfirmation(language);
   const tr = (en: string, de: string) => language === "de" ? de : en;
   const [context, setContext] = useState<{x: number; y: number} | null>(null), [searchOpen, setSearchOpen] = useState(false), [query, setQuery] = useState(""), [found, setFound] = useState(true), [notice, setNotice] = useState(""), [sizeOffset, setSizeOffset] = useState(0);
   const userInput = useRef(onUserInput); userInput.current = onUserInput;
+  const workingDirectory = useRef(onWorkingDirectory); workingDirectory.current = onWorkingDirectory;
   const controls = useRef<{ terminal: Terminal; search: SearchAddon }>();
   const pasteBusy = useRef(false), inputReady = useRef(false);
   const [ended, setEnded] = useState(false);
@@ -43,6 +45,11 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
       return () => { appearance.current = () => {}; highlights.dispose();terminal.dispose(); };
     }
     if(tab.kind==="ssh"&&tab.connection){const c=tab.connection;const clean=(s:string)=>s.replace(/[\x00-\x1f\x7f]/g,"").slice(0,200);terminal.writeln("\x1b[1;36mTermiX · SSH\x1b[0m");terminal.writeln("\x1b[32m"+clean(c.username)+"@"+clean(c.host)+":"+c.port+"\x1b[0m · "+(visual.current.language==="de"?"Hostschlüssel geprüft":"Host key verified"));terminal.writeln(visual.current.language==="de"?"Dateien bei Bedarf über SFTP öffnen.\r\n":"Open files through SFTP when needed.\r\n");}
+    const folderHandler = terminal.parser.registerOscHandler(7, value => {
+      const folder = tab.transportId && parseTerminalFolder(value);
+      if (folder) workingDirectory.current?.(folder);
+      return true;
+    });
     setEnded(false);
     let alive = true;
     const api = tab.transportId ? { ...terminalApi, open: async () => tab.transportId! } : terminalApi;
@@ -68,7 +75,7 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
       inputReady.current = false; onInputReady?.(null); alive = false; controls.current = undefined; focus.current = () => {};
       appearance.current = () => {};
       element.removeEventListener("termix-terminal-moved", moved);
-      observer.disconnect(); input.dispose(); resized.dispose(); connection.dispose(); terminal.dispose();
+      observer.disconnect(); folderHandler.dispose(); input.dispose(); resized.dispose(); connection.dispose(); terminal.dispose();
     };
   }, [tab.id, tab.kind, tab.profile, tab.transportId]);
   useEffect(() => { if (active) focus.current(focusOnActivate); }, [active, focusOnActivate]);
@@ -77,7 +84,19 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
     const buffer = terminal.buffer.active;
     return Array.from({length: buffer.length}, (_, index) => buffer.getLine(index)?.translateToString(true) ?? "").join("\n");
   }
-  async function copy(all = false) { try { const terminal = controls.current?.terminal; if (!terminal) return; const value = all ? scrollback(terminal) : terminal.getSelection(); await navigator.clipboard.writeText(value); } catch { setNotice(tr("Clipboard unavailable; use the keyboard shortcut.", "Zwischenablage nicht verfügbar; verwende die Tastenkombination.")); } }
+  async function copy(all = false) {
+    const terminal = controls.current?.terminal;
+    if (!terminal) return;
+    const value = all ? scrollback(terminal) : terminal.getSelection();
+    if (!value) return;
+    try {
+      await invoke("write_terminal_clipboard", { text: value });
+    } catch (error) {
+      setNotice(String(error).includes("clipboard_too_large")
+        ? tr("Select less text to copy.", "Wähle weniger Text zum Kopieren aus.")
+        : tr("Cannot write to the Windows clipboard.", "Schreiben in die Windows-Zwischenablage fehlgeschlagen."));
+    }
+  }
   async function paste() {
     const terminal = controls.current?.terminal;
     const owner = host.current?.ownerDocument;
@@ -138,6 +157,12 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
     const terminal = controls.current?.terminal;
     if (terminal) onOpenOutput(scrollback(terminal));
   }}, {icon: Eraser, label: tr("Clear scrollback", "Scrollback leeren"), action: async () => { if (await confirmation.confirm(tr("Clear this terminal's visible scrollback?", "Sichtbaren Scrollback dieses Terminals leeren?"), host.current?.ownerDocument)) controls.current?.terminal.clear(); }}]}/>} {tab.kind === "ssh" && (ended || !tab.transportId) && <div className="terminal-reconnect"><button className="btn secondary" onClick={onReconnect} aria-keyshortcuts="R">{t(language, "reconnect")} <kbd aria-hidden="true">R</kbd></button></div>}<div ref={host} className="terminal-host" onPasteCapture={event => { event.preventDefault(); event.stopPropagation(); }} onKeyDownCapture={e => {
+    if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "c" && controls.current?.terminal.hasSelection()) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) void copy();
+      return;
+    }
     if ((e.ctrlKey && !e.altKey && e.key.toLowerCase() === "v") || (e.shiftKey && e.key === "Insert")) {
       e.preventDefault();
       e.stopPropagation();
@@ -146,7 +171,10 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
     }
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); e.stopPropagation(); setSearchOpen(true); } }} onContextMenu={e => {
     e.preventDefault();
-    if (e.button === 2 && !e.shiftKey && inputReady.current) { void paste(); return; }
+    if (e.button === 2 && !e.shiftKey) {
+      if (controls.current?.terminal.hasSelection()) { void copy(); return; }
+      if (inputReady.current) { void paste(); return; }
+    }
     setContext({ x: e.clientX, y: e.clientY });
   }} /></>;
 }

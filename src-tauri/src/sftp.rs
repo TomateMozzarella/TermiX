@@ -65,6 +65,7 @@ pub struct Entry {
     pub path: String,
     pub directory: bool,
     pub link: bool,
+    pub regular: bool,
     pub size: Option<u64>,
     pub modified: Option<u64>,
 }
@@ -185,6 +186,7 @@ pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
             path: remote_string(&canonical.join(name))?,
             directory: kind == 0o040000,
             link: kind == 0o120000,
+            regular: kind == 0o100000,
             size: stat.size,
             modified: stat.mtime,
         });

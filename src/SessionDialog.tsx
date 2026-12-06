@@ -16,7 +16,7 @@ export function SessionDialog({ initial, editing, folders, profiles, language, o
     try {
       const normalized = network ? normalizeAddress(draft.host, Number(port)) : { host: "", port: 22 };
       if (draft.kind === "ssh" && !draft.username.trim()) throw "invalid_username";
-      await onSave({ ...draft, ...normalized, name: draft.name.trim() || normalized.host || tr("localTerminal"), username: draft.kind === "rdp" ? "" : draft.username.trim(), authMethod: draft.kind === "rdp" ? undefined : draft.authMethod, keyPath: draft.kind === "rdp" ? undefined : draft.keyPath });
+      await onSave({ ...draft, ...normalized, name: draft.name.trim() || normalized.host || tr("localTerminal"), username: draft.kind === "rdp" ? "" : draft.username.trim(), authMethod: draft.kind === "rdp" ? undefined : draft.authMethod, keyPath: draft.kind === "rdp" ? undefined : draft.keyPath, sftpStart: draft.kind === "ssh" ? draft.sftpStart?.trim() || undefined : undefined });
     } catch (e) { setError(String(e)); setBusy(false); }
   };
   return <Modal title={tr(editing ? "editSession" : "newConnection")} closeLabel={tr("closeDialog")} onClose={onClose} busy={busy} footer={<div className="modal-actions"><button className="btn secondary" disabled={busy} onClick={onClose}>{tr("cancel")}</button><button className="btn primary" disabled={busy} onClick={() => void save()}>{tr(busy ? "saving" : "saveSession")}</button></div>}>
@@ -29,6 +29,8 @@ export function SessionDialog({ initial, editing, folders, profiles, language, o
     </>}
     {draft.kind === "ssh" && <>
       <label className="field"><span>{tr("username")}</span><input disabled={busy} value={draft.username} onChange={e => edit({ username: e.target.value })} autoComplete="username" maxLength={256}/></label>
+      <label className="field"><span>{language === "de" ? "SFTP-Startverzeichnis" : "SFTP starting directory"}</span><input disabled={busy} value={draft.sftpStart ?? ""} maxLength={1024} placeholder={tr("useDefault")} onChange={e => edit({ sftpStart: e.target.value })}/></label>
+      <p className="preferences-note">{language === "de" ? "Leer übernimmt den globalen Wert. Ein Punkt verwendet den Serverstandard. Alternativ gib einen absoluten Pfad an." : "Leave blank to inherit the global setting. Use a dot for the server default or enter an absolute path."}</p>
       <label className="field"><span>{tr("authentication")}</span><select aria-label={tr("authentication")} disabled={busy} value={draft.authMethod ?? "agent"} onChange={e => edit({ authMethod: e.target.value as Session["authMethod"] })}><option value="agent">{tr("agent")}</option><option value="password">{tr("password")}</option><option value="key">{tr("keyFile")}</option><option value="stored">{tr("savedPassword")}</option></select></label>
       {draft.authMethod === "key" && <label className="field"><span>{tr("keyPath")}</span><input disabled={busy} value={draft.keyPath ?? ""} onChange={e => edit({ keyPath: e.target.value })}/></label>}{draft.authMethod === "stored" && <p className="preferences-note">{tr("credentialReference")}</p>}
     </>}

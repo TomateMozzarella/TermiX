@@ -31,6 +31,8 @@ pub struct Session {
     pub shell_profile: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_size: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sftp_start: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -74,5 +76,6 @@ mod tests {
         let legacy: super::Session = serde_json::from_str(r#"{"id":"one","name":"local","kind":"local","host":"","port":22,"username":"","group":"General"}"#).unwrap();
         assert!(legacy.auth_method.is_none());
         assert!(legacy.key_path.is_none());
+        assert!(legacy.sftp_start.is_none());
     }
 }

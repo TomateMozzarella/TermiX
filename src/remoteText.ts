@@ -8,6 +8,7 @@ editor_type: ["Only regular UTF-8 text files up to 2 MiB can be edited.", "Nur r
   sftp_pause_expired: ["The transfer was paused for five minutes. Start a new transfer to try again.", "Die Übertragung war fünf Minuten pausiert. Starte sie erneut."],
   sftp_partial_saved: ["The download was interrupted. Reconnect if needed and download the same file to the same local path to continue.", "Der Download wurde unterbrochen. Verbinde dich bei Bedarf neu und lade dieselbe Datei an denselben lokalen Pfad herunter, um fortzufahren."],
   sftp_partial_mismatch: ["The partial download does not match the server file. Choose a different local filename to start over.", "Die Teildatei passt nicht zur Serverdatei. Wähle für einen neuen Download einen anderen lokalen Dateinamen."],
+  sftp_script_unavailable: ["The associated terminal is no longer available.", "Das zugehörige Terminal ist nicht mehr verfügbar."],
   sftp_drop_size: ["Files dropped here must be 8 MiB or smaller. Use the upload button for larger files.", "Hier abgelegte Dateien dürfen höchstens 8 MiB groß sein. Verwende für größere Dateien die Upload-Schaltfläche."],
   sftp_drop_single: ["Drop one file, or use the folder upload button for folders.", "Lege eine einzelne Datei ab. Für Ordner gibt es eine eigene Upload-Schaltfläche."],
   sftp_local_scope: ["Use Choose folder to browse outside the selected local folder.", "Wähle einen Ordner über Ordner wählen, um außerhalb des ausgewählten Ordners zu suchen."],

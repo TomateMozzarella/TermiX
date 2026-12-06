@@ -269,6 +269,14 @@ fn normalize_session(session: &mut Session) -> Result<(), AppError> {
     {
         return Err(invalid("invalid_profile"));
     }
+    if session.sftp_start.as_deref().is_some_and(|path| {
+        session.kind != SessionKind::Ssh
+            || !text(path, 1024, false)
+            || (path != "." && !path.starts_with('/'))
+            || crate::sftp::path(path).is_err()
+    }) {
+        return Err(invalid("sftp_path"));
+    }
     if session.font_size.is_some_and(|n| !(11..=22).contains(&n)) {
         return Err(invalid("invalid_font"));
     }
@@ -329,6 +337,7 @@ fn decode(value: serde_json::Value, strict_import: bool) -> Result<Catalog, AppE
             "lastUsed",
             "shellProfile",
             "fontSize",
+            "sftpStart",
         ];
         for session in sessions {
             if session
