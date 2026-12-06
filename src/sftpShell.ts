@@ -29,12 +29,12 @@ const bashFolderSetup = [
   " path=\"${path//%/%25}\"; path=\"${path//#/%23}\"; path=\"${path//\\?/%3F}\";",
   " printf '\\033]7;file://%s\\007' \"$path\"; return \"$status\";",
   "};",
-  "__termix_enable_folder_reports() {",
-  " local hook; for hook in \"${PROMPT_COMMAND[@]}\"; do",
-  " if [[ \"$hook\" == __termix_report_folder ]]; then return; fi; done;",
-  " PROMPT_COMMAND=(__termix_report_folder \"${PROMPT_COMMAND[@]}\");",
-  "};",
-  "__termix_enable_folder_reports; unset -f __termix_enable_folder_reports; __termix_report_folder",
+  // Older Bash evaluates only the first entry. Prefix it, keep later entries,
+  // and return the original status from our hook to the existing prompt code.
+  "case \"${PROMPT_COMMAND[0]-}\" in",
+  " __termix_report_folder|__termix_report_folder$'\\n'*) ;;",
+  " *) PROMPT_COMMAND[0]=$'__termix_report_folder\\n'\"${PROMPT_COMMAND[0]-}\";; esac;",
+  "__termix_report_folder",
 ].join(" ");
 
 export const bashFolderSetupCommand =
