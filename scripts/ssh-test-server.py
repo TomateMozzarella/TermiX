@@ -90,12 +90,16 @@ class Files(paramiko.SFTPServerInterface):
         except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
     def rename(self, source, target):
         try:
-            if self.local(target).exists(): return paramiko.SFTP_FAILURE
+            if self.local(target).exists():
+                print('fixture SFTP rename rejected existing destination', file=sys.stderr, flush=True)
+                return paramiko.SFTP_FAILURE
             self.local(source).rename(self.local(target)); return paramiko.SFTP_OK
         except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
     def posix_rename(self, source, target):
         try: os.replace(self.local(source), self.local(target)); return paramiko.SFTP_OK
-        except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
+        except OSError as e:
+            print('fixture SFTP atomic replacement failed:', repr(e), file=sys.stderr, flush=True)
+            return paramiko.SFTPServer.convert_errno(e.errno)
 
 class Server(paramiko.ServerInterface):
     def __init__(self): self.ready = threading.Event(); self.channel = None; self.direct={}; self.listeners={}
