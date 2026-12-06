@@ -1,5 +1,24 @@
 # TermiX – Product Roadmap and Project Handoff
 
+Last reviewed: 2026-12-06
+
+## Current published baseline: v0.12.4
+
+[v0.12.4](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.4) is the latest published Windows x64 release (2026-11-29). The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/46285809196) passed for source commit `4c5d199d049734c6114c3ed14b47b9f83fcc9496`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
+
+- A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
+- The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
+- [v0.11.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.11.0) shipped Multi-Execute: preview the targets and confirm before sending a command to at least two ready terminals in the visible split (up to six panes).
+- [v0.12.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.0) shipped detached live terminals, adjustable and remembered split layouts, third-party session import, read-only monitoring on additional host OSes, and saved RDP sessions that launch Windows Remote Desktop. RDP is not embedded.
+
+## What remains open
+
+- Manually validate representative installed Windows workflows and real remote hosts/editors beyond CI coverage. Keep the independent security review separate from a successful build.
+- Embedded RDP, serial and X11 are future feasibility work, not shipped features or committed milestones. Non-Windows desktop delivery remains future work; monitoring a non-Windows host does not make the desktop app cross-platform.
+- Before picking the next milestone, read the latest user request and check the current release and source. Do not treat historical plans as unshipped work or CI success as proof of manual interoperability or an independent security audit.
+
+## Recent releases and historical milestones
+
 ### Terminal clipboard in v0.12.3
 
 - Right-click, Ctrl+V, Ctrl+Shift+V and Shift+Insert paste using the Windows clipboard. Shift+right-click opens the menu.
@@ -19,13 +38,11 @@
 - The local SFTP list is resizable and filterable. Enter a path within the selected tree or choose a different root with the Windows folder picker.
 
 ### v0.12.0 release
-- Detachable terminals retain the live process and scrollback. Window appearance and labels follow workspace settings.
+- Detachable terminals retain the live process and scrollback. Split dividers are adjustable and split/collapse state is remembered. Window appearance and labels follow workspace settings.
 - SFTP downloads verify a saved local prefix when the same source and destination are chosen again. Uploads retain in-session pause and resume. Following a disconnect, retrying a folder verifies completed files and skips identical ones; the interrupted file starts again in a new exclusive staging file.
 - Third-party import reviews supported OpenSSH, PuTTY and MobaXterm entries. Entries without a saved SSH username are skipped.
 - FreeBSD, macOS and Windows have read-only SSH monitoring collectors. The release workflow requires native Windows, browser and Linux collector checks. Broader live remote-host interoperability remains manual.
-
-Last updated: 2026-11-08
-Status: v0.10.0 implemented, tested, integrated into main and published on 2026-11-08. SSH tunnels, recursive folder upload and post-v0.9 UI improvements are delivered. Only main remains; future work stays on main. The v0.11 workspace redesign and Multi-Execute await native release validation.
+- Saved RDP sessions open in Windows Remote Desktop. Local SFTP browsing and confirmed uploads from Windows Explorer are available.
 Repository: https://github.com/TomateMozzarella/TermiX
 
 The user resumed v0.4 implementation/main/release work on 2026-11-03, revoking the preceding feedback-turn pause. That milestone is complete. SQLite is deferred: the existing JSON library was upgraded to a versioned catalog with atomic writes, OS writer locking, stale-snapshot checks and a legacy backup, covering the folder/session scope without a database migration dependency.
@@ -37,14 +54,14 @@ The initial documentation-only pause was revoked by the user's subsequent instru
 3. Clicking Play on a saved command/macro should run it directly in the selected terminal, without another confirmation dialog. This explicitly supersedes the earlier confirmation requirement for that single-target Play action. Keep the active target clear; this does not decide the separate planned Multi-Execute workflow.
 4. Make informational reminders about files still being edited optional in settings. Aggregate multiple open external files into one compact indicator/count with an expandable list, rather than accumulating per-file messages or a permanently expanded overlay. The attached dark-mode screenshot illustrates the current external-file status area. Hiding reminders does not imply automatic transfer or discarding edits.
 
-## Workspace redesign before RDP
+## Workspace redesign before RDP (shipped in v0.11.0)
 
-Local implementation adds an empty initial workspace, collapsed session folders with global search during a query, direct tools for split layouts and SSH tunnels, grouped context actions, an about/help dialog, and an R shortcut for a focused disconnected SSH terminal. Reconnect goes through the existing verification and authentication flow. Multi-Execute previews and confirms the command for all connected terminals in the visible split with at least two recipients. RDP remains a later step.
+The v0.11 release added an empty initial workspace, collapsed session folders with global search, direct tools for split layouts and SSH tunnels, grouped context actions, Help, and an R shortcut for a focused disconnected SSH terminal. Reconnect goes through the existing verification and authentication flow. Saved RDP sessions followed in v0.12.0.
 
 ## Vision
 Build a polished, modern, cross-platform MobaXterm-style terminal and remote-connection manager, initially optimized for Windows 11, with Linux support later. The user prefers downloadable GitHub Actions installers and does not want to compile locally. Keep a compact desktop interface with automatic/dark/light appearance and customizable accents.
 
-## Verified current state
+## Early verified baselines (historical)
 - v0.2.0: user confirmed “funktioniert” and supplied a screenshot of an interactive PowerShell terminal on 2026-11-01. This confirms basic installed-app operation, not every manual edge case.
 - All five frontend lifecycle tests, six real Windows PTY tests, and both Windows installers passed [Actions run 41341535773](https://github.com/TomateMozzarella/TermiX/actions/runs/41341535773).
 - Tauri 2 + Rust backend; React + TypeScript + Vite frontend; xterm.js terminal rendering; lucide-react icons.
@@ -53,9 +70,9 @@ Build a polished, modern, cross-platform MobaXterm-style terminal and remote-con
 - The user installed and opened the Windows build successfully and provided a screenshot. The UI runs.
 - GitHub Actions Windows installer build SUCCESS: https://github.com/TomateMozzarella/TermiX/actions/runs/41336575518
 - The previous packaging issue was a missing Windows .ico bundle icon. Preserve bundle.icon = ["icons/icon.ico", "icons/icon.png"] in src-tauri/tauri.conf.json. v0.2.1 generates these from the shared public/termix.svg with the Tauri icon CLI, replacing the temporary TX artwork.
-- Historical v0.1 baseline had placeholder output. Real local terminals arrived in v0.2 and SSH in v0.3. SFTP arrived in v0.5, editing in v0.6 and tunnels in v0.10; RDP, serial and X11 remain planned.
+- Historical v0.1 had placeholder output. Local terminals arrived in v0.2, SSH in v0.3, SFTP in v0.5, editing in v0.6 and tunnels in v0.10. See the current baseline for later releases.
 - Windows build artifacts are uploaded as TermiX-Windows-Installer by .github/workflows/windows-build.yml.
-- v0.3.0 adds a working SSH engine to the local-terminal baseline. It remains a test build with manual failure-path checks and independent security review outstanding.
+- v0.3.0 added a working SSH engine to the local-terminal baseline. Its test-build validation did not cover all manual failure paths or constitute an independent security review.
 
 ## Technology decisions
 - KEEP Tauri 2 / Rust / React / TypeScript / xterm.js. Tauri is the desktop framework, not the design system; frontend appearance is independently customizable.
@@ -65,7 +82,7 @@ Build a polished, modern, cross-platform MobaXterm-style terminal and remote-con
 - On Windows use ConPTY via a maintained Rust PTY abstraction (evaluate portable-pty) for local interactive terminals; xterm.js is the renderer, not a shell.
 - Default local shell: Windows PowerShell; support CMD, PowerShell 7, WSL distributions and optionally Git Bash with user-selectable profiles. MobaXterm's local Unix-like environment is Cygwin-based; TermiX intentionally uses native shell profiles instead of pretending xterm.js provides Unix commands.
 
-## Milestones (in order)
+## Milestone history
 ### v0.2.0 – Real local terminal [IMPLEMENTED; BASIC INSTALLED USE CONFIRMED]
 Implementation update (2026-11-01):
 - Added portable-pty 0.9.0 with native ConPTY, allowlisted Windows PowerShell/CMD profiles and a future-portable /bin/sh profile.
@@ -132,8 +149,8 @@ User feedback from the installed v0.2.0 screenshot (2026-11-01): the terminal wo
 - SFTP browser on the existing verified SSH connection: remote path navigation, bounded directory listing, streamed uploads/downloads, progress/cancellation and explicit replacement control. Native Windows Open/Save dialogs provide local navigation and grant the specific local file, rather than exposing arbitrary frontend filesystem access. Internal remote-file drag-to-download is included; OS Explorer drag/drop, a dual-pane local browser, recursive folders and resumable transfers remain follow-ups.
 - 2026-11-03 user feedback: drag saved sessions into folders/unassigned, resize sidebar and file-browser panel, collapse Connections/Folders/Saved Sessions, reorder terminal tabs by drag and drop and close tabs with the middle mouse button. Include these in v0.5 without restarting active terminals. The native window is already resizable; split terminal panes remain v0.7.
 - Transfers use exclusive sibling partial files and commit only after successful completion; never truncate the destination at start. Report permissions, existing targets, changed source/destination, unsupported SFTP/atomic replacement and cancellation. Best-effort partial cleanup; a lost connection may leave a clearly named .termix-UUID.part file. No automatic resume.
-- SSH monitoring requested: show CPU usage, RAM used/total, disk used/total and connected SSH users. Originally scheduled before v0.6; still pending after the user advanced to editors, initially Linux with capability detection, opt-in low-frequency bounded polling, separate channel, no credentials/sudo, pause when hidden, explicit unsupported/unavailable states. Count SSH sessions separately from distinct users; do not claim who(1) entries are all SSH connections. Windows/BSD need platform-specific support. This is recorded, not implemented by the SFTP release.
-- Secure path handling and permission/error reporting are implemented. Failed transfers clean their partial files when possible; automatic recovery/resume remains planned.
+- SSH monitoring requested: show CPU usage, RAM used/total, disk used/total and connected SSH users. Originally scheduled before v0.6; still pending after the user advanced to editors, initially Linux with capability detection, opt-in low-frequency bounded polling, separate channel, no credentials/sudo, pause when hidden, explicit unsupported/unavailable states. Count SSH sessions separately from distinct users; do not claim who(1) entries are all SSH connections. Windows/BSD need platform-specific support. This was not implemented by the SFTP release; Linux monitoring shipped in v0.9 and additional collectors in v0.12.0.
+- Secure path handling and permission/error reporting are implemented. Failed transfers clean their partial files when possible; automatic recovery/resume was not part of v0.5. See v0.12.0 for later transfer recovery.
 - Integrate SFTP browsing with SSH sessions.
 
 ### v0.6.0 – Editors and installed Windows fixes [IMPLEMENTED; WINDOWS PRERELEASE PUBLISHED]
@@ -179,7 +196,7 @@ User feedback from the installed v0.2.0 screenshot (2026-11-01): the terminal wo
 ### v0.9.0 – Rendering, monitoring and daily workspace [DELIVERED; WINDOWS CLOSE AND LINUX COLLECTOR VERIFIED]
 - 2026-11-08 installed screenshots exposed missing xterm runtime styles/cursor and overlapping Monaco lines after v0.8 added hashed startup CSS. Add explicit style-element/attribute policy while preserving self-only scripts/workers and all script hashing; production browser tests must include Tauri-style hashes.
 - Fix native close with the main-window destroy capability and one coordinated unsaved-work guard. Cancel must keep all transports alive; accepted close performs normal native cleanup.
-- Linux monitoring: bounded read-only fixed command over the existing verified SSH transport, separate channel, five-second foreground sampling, CPU deltas, RAM, root-filesystem usage, network rates, uptime, visible sshd session processes and logged-in user count. No sudo or remote installation. Unsupported/missing tools, namespaces and server permissions can limit values; do not show stale data as current. Other operating systems remain planned.
+- Linux monitoring: bounded read-only fixed command over the existing verified SSH transport, separate channel, five-second foreground sampling, CPU deltas, RAM, root-filesystem usage, network rates, uptime, visible sshd session processes and logged-in user count. No sudo or remote installation. Unsupported/missing tools, namespaces and server permissions can limit values; do not show stale data as current. Other host operating systems were not included in v0.9; see v0.12.0.
 - Compact named commands; hover/edit reveals text, right-click run/edit/delete and confirmed double-click execution. SFTP mouse back traverses successful visited directories without navigating/reloading the application.
 - External editors still require a local copy; preserve safe original filenames in unique temporary folders. No direct remote-path claim, automatic upload or relaxed conflict checking.
 - Keep settings a stable viewport-bounded size across categories; scroll content while navigation/footer stay visible. Standardize calm rounded controls/panels/menus without styling xterm/Monaco internals globally.
@@ -199,27 +216,33 @@ Application/tag commit `ce50cc0bb73cda73573aeed3a880bc6f80affe19`; [build 424899
 - Local and remote port forwarding, lifecycle UI, explicit binding configuration, secure defaults and errors.
 - Review security implications of exposing listening ports.
 
-### v0.11.0 – Workspace redesign
+### v0.11.0 – Workspace redesign [PUBLISHED]
+
+See the [v0.11.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.11.0) release notes.
 
 - Toolbar shortcuts, grouped context menus, searchable collapsed session folders, empty startup and SSH reconnect with R.
 - Up to six visible terminals with explicit Multi-Execute confirmation for two or more ready panes.
 
-### Following milestone – Additional protocols
-- RDP, serial connections and X11 support, each evaluated for platform dependencies, security and feasibility.
-- These are PLANNED, not promised as trivial built-in implementations.
-- v0.12.0 adds saved RDP connections and launches the Windows Remote Desktop client with a validated host and port. Native launch testing is pending. Embedded RDP needs a separate feasibility check.
+### Additional protocols: shipped versus open
+- v0.12.0 shipped saved RDP sessions that launch Windows Remote Desktop with a validated host and port. Windows handles sign-in and certificate prompts.
+- Embedded RDP, serial connections and X11 still require separate feasibility and security evaluation.
+- Do not conflate the shipped RDP launcher with validation against specific installed Windows/RDP environments.
 
-### v0.11.2 — Sessions, saved commands and terminal output
+### v0.11.2 — Sessions, saved commands and terminal output [PUBLISHED]
+
+See the [v0.11.2](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.11.2) release notes.
 
 - Choose a custom tab colour alongside the four presets.
 - Import and export saved commands as local JSON. Preview imports and retain existing commands.
 - Give sessions and folders their own context menus with scoped import/export and management actions. Alternate SSH login uses the normal host verification flow and leaves the saved login unchanged.
 - Open a read-only snapshot of terminal scrollback in the integrated editor.
-- Track desktop shortcuts, session defaults, host ping, third-party imports and bulk connect as separate workflow requests. Folder nesting and team sharing need a separate evaluation.
+- Desktop shortcuts, session defaults, host ping, third-party imports and bulk connect followed in v0.12.0. Folder nesting and team sharing remain separate evaluation items.
 
-### v0.11.1 — Visual follow-up [IN DEVELOPMENT]
+### v0.11.1 — Visual follow-up [PUBLISHED]
 
-Feedback from the installed Windows build on 2026-11-14. The interface changes are in local review. Native link verification and release validation are pending. Retain every existing action and ask the user before removing any feature.
+See the [v0.11.1](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.11.1) release notes.
+
+These are the original feedback and acceptance notes from 2026-11-14, not a list of unfinished release work. Retain every existing action and ask the user before removing any feature.
 
 - Context menus: remove the stray rule above the first terminal menu group and use one separator between groups, including around the tab colour swatches. Keep named swatches, icons and direct access to actions.
 - Toolbar and Help: group Settings and Help at the right edge, with Help last and consistent icon, spacing and hover/focus states. Keep Help in its own app dialog. Verify Project, Changelog, Updates and Documentation by actually opening each destination from the installed Windows build and checking logged-in access.
@@ -230,8 +253,9 @@ Feedback from the installed Windows build on 2026-11-14. The interface changes a
 - Additional differences from the concept: give split panes their own visible session headers and clear focus treatment, strengthen the primary New Connection action, and review whether Multi-Execute's recipient list makes each target easy to identify at a glance. Keep the approved separate dialogs for Settings, New Connection and Help.
 - Compare the installed app with the approved concept in light and dark themes, at normal and narrow widths, with one and six terminal panes. Include screenshots of each affected surface in the review.
 
-### Editor follow-up after v0.11.2 [IN DEVELOPMENT]
+### Editor follow-up after v0.11.2 (historical acceptance notes)
 
+This is the original editor brief. See [v0.12.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.0) and [v0.12.2](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.2) for shipped behavior and the current baseline for later fixes. Keep installed-app checks separate from feature delivery.
 - Fix the missing icons in Monaco's Find and Replace controls. The current production assets do not include the Codicon font. Verify the packaged Windows build in both themes with the existing content security policy.
 - Investigate the yellow tint in the editor. Distinguish syntax colours from search matches, selections and the active line. Use TermiX theme colours with readable contrast for each state.
 - Separate hiding the editor from closing a file. Keep open files, unsaved edits and the chosen comparison in memory when switching back to the terminal or SFTP. Provide a clear way to reopen the editor and an explicit close action with the existing unsaved-edits protection.
@@ -254,9 +278,9 @@ Feedback from the installed Windows build on 2026-11-14. The interface changes a
 7. Do not mark security work complete without targeted tests and review.
 
 ## Release and quality workflow
-- Work incrementally by milestone, use small reviewable commits/PRs, keep documentation updated.
-- User feedback (2026-11-02): prefer integrating completed, tested development milestones into main and publishing versioned GitHub Releases with downloadable installer assets and release notes, rather than indefinitely keeping everything in a draft branch/Actions artifacts. Use prereleases for experimental development builds and identify remaining limitations honestly. Retain checks and short-lived branches for unfinished work; avoid publishing every intermediate commit as a release.
-- Current delivered state: PR #4 is merged, main contains v0.7 and GitHub prerelease v0.7.0 is published; earlier releases remain unchanged. The earlier planning-only restriction applied to the feedback turn and was revoked by the user's subsequent implementation request. Future work starts from main; verify a complete PR build at its exact head before fast-forward integration. Existing same-version releases remain immutable across documentation follow-ups.
+- Work incrementally by milestone; use small, reviewable commits and keep documentation updated.
+- Publish completed, tested milestones through GitHub Releases with downloadable Windows installers and notes. Label experimental builds as prereleases; do not publish every intermediate commit.
+- Deliver directly on main. Build and test the exact application source and publish only after the required CI jobs and source/hash receipt pass. Docs-only follow-ups leave versions, tags and assets unchanged.
 - GitHub Actions must produce a working Windows installer artifact; do not ask the user to compile locally.
 - Build success is not functional correctness: test new functionality, not only compilation.
 - Keep Rust, TypeScript, Tauri and Windows bundle paths consistent. Preserve .ico bundling fix.
@@ -265,11 +289,11 @@ Feedback from the installed Windows build on 2026-11-14. The interface changes a
 - Update this roadmap's status after each milestone.
 
 ## Open implementation choices
-- Current transports are portable-pty 0.9.0 and ssh2/libssh2/OpenSSL; Windows saved passwords use Credential Manager. Remaining choices include non-Windows credential storage, migration to SQLite, exact UI component library, SFTP sync strategy, optional WSL/Git Bash detection and protocol backends for RDP/X11.
+- Current transports are portable-pty and ssh2/libssh2/OpenSSL; Windows saved passwords use Credential Manager. SQLite remains deferred in favour of the versioned JSON catalog. Unsettled choices include non-Windows credential storage, UI component changes, SFTP sync semantics, optional shell detection, and embedded RDP/serial/X11 feasibility.
 - Decide these during implementation with tests and threat-model awareness rather than presenting them as already settled.
 
 ## User preferences / decisions from discussions
-- 2026-11-03/04: the user requested folder drag/drop, adjustable areas, collapsible groups, tab reorder/middle-click and SSH monitoring, then resumed completion on 2026-11-04. Initial workspace items shipped in v0.5; the installed drag issue and additional requests were fixed in v0.6. Monitoring remains pending.
+- 2026-11-03/04: the user requested drag/drop, adjustable areas, collapsible groups, tab reorder/middle-click and SSH monitoring. Initial workspace items shipped in v0.5/v0.6. Read-only Linux monitoring shipped in v0.9; v0.12.0 added collectors for FreeBSD, macOS and Windows SSH hosts.
 - 2026-11-02 feedback: editing sessions, folder assignment, readable/scalable UI, editor EXE detection plus manual override, friendly URL-to-SSH-host input, macros, clearer terminal/editor/file-browser milestone communication, and tested main integration/GitHub Releases are recorded above. No application code was requested in this feedback turn.
 - User approved milestone order above.
 - Wants strong security for SSH passwords and keys.
@@ -283,7 +307,7 @@ Feedback from the installed Windows build on 2026-11-14. The interface changes a
 - 2026-11-04 installed v0.5 feedback and v0.6 delivery: drag interception, SFTP upload alignment/side/start directory, terminal contrast, context menus, GitHub EXE assets and tested upgrade preservation are recorded in the v0.6 section. Terminal prompt/true-colour output still depends on the remote shell/application; no remote startup files are modified automatically.
 
 ### Recursive SFTP folder upload (2026-11-08)
-Added to v0.10: native folder selection, nested files and empty directories, aggregate byte progress and cancellation. Replacement remains opt-in. Links and special files are skipped and counted; traversal is bounded to 10,000 entries and 32 levels. Completed files/directories remain after cancellation; the current partial file is cleaned up. No automatic resume or Explorer folder drag/drop. Native Windows protocol integration passed; interactive folder-picker coverage remains manual.
+Added to v0.10: native folder selection, nested files and empty directories, aggregate byte progress and cancellation. Replacement remains opt-in. Links and special files are skipped and counted; traversal is bounded to 10,000 entries and 32 levels. Completed files/directories remain after cancellation; the current partial file is cleaned up. That release did not include Explorer drag/drop or resume; see v0.12.0 above for later transfer behavior. Native Windows protocol integration passed; interactive folder-picker coverage remains separate.
 
 2026-11-08 workflow decision: user explicitly requests working directly on main and retiring old version branches. This supersedes PR-only work. Build the exact main commit and publish only after all required CI jobs and the source/hash receipt pass. Immutable tags/releases remain. Cleanup only expected old tips already contained in main. A redesigned README/project showcase with real UI captures and a labelled demonstration GIF is requested.
 Release presentation decision (2026-11-08): every new release gets a concise highlight, clear EXE/MSI/portable downloads, grouped New/Improved/Fixed changes, upgrade notes, known limits and verified-source/checksum assets. Use actual screenshots when useful; do not claim planned work or unverified tests as delivered. Preserve already-published assets/tags.
