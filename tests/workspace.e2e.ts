@@ -46,7 +46,10 @@ test("detaches and returns the live terminal without reopening its process", asy
   await page.getByRole("button", {name: "Save changes", exact: true}).click();
   await expect(popup).toHaveTitle("Detached shell · TermiX");
   await popup.getByRole("button", {name: "Return to workspace"}).click();
+  await expect.poll(() => popup.isClosed()).toBe(true);
   await expect(page.locator(".xterm-rows")).toContainText("preserved output");
+  await page.getByRole("textbox", {name: "Terminal input"}).press("y");
+  await expect.poll(() => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === "write_terminal").length)).toBeGreaterThan(1);
   expect(await page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === "open_terminal").length)).toBe(1);
 });
 

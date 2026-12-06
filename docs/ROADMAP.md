@@ -8,6 +8,7 @@ Last reviewed: 2026-12-06
 
 - A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
 - The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
+- v0.12.5 fixes returning detached terminals without reopening the live xterm instance, and retries editor saves briefly while the SFTP channel is busy. Remote saves retain server-change checks and atomic staging-file replacement.
 - [v0.11.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.11.0) shipped Multi-Execute: preview the targets and confirm before sending a command to at least two ready terminals in the visible split (up to six panes).
 - [v0.12.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.0) shipped detached live terminals, adjustable and remembered split layouts, third-party session import, read-only monitoring on additional host OSes, and saved RDP sessions that launch Windows Remote Desktop. RDP is not embedded.
 

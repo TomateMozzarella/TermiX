@@ -202,17 +202,22 @@ pub fn save(terminal: &SshTerminal, token: &str, text: String) -> Result<(), Str
             }
             offset += n;
         }
-        retry(terminal, None, || {
-            handle.setstat(ssh2::FileStat {
-                size: None,
-                uid: None,
-                gid: None,
-                perm: Some(document.mode as u32),
-                atime: None,
-                mtime: None,
-            })
-        })?;
         retry(terminal, None, || handle.close())?;
+        // Set permissions by path after closing the handle. Some SFTP servers
+        // reject FSETSTAT on an open staging file, while SETSTAT is supported.
+        retry(terminal, None, || {
+            sftp.setstat(
+                &temporary,
+                ssh2::FileStat {
+                    size: None,
+                    uid: None,
+                    gid: None,
+                    perm: Some(document.mode as u32),
+                    atime: None,
+                    mtime: None,
+                },
+            )
+        })?;
         let (now, now_mode) = read(terminal, sftp, &document.path)?;
         if digest(&now) != document.hash || now_mode != document.mode {
             return Err("editor_conflict".into());

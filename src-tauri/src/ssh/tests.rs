@@ -552,19 +552,8 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     std::fs::remove_file(local_folder.join("keep.txt")).unwrap();
     crate::sftp::file_action(&terminal, &format!("/{folder}"), "delete").unwrap();
     assert!(!local_folder.exists());
-    let saved = crate::document::save(&terminal, &doc.token, "updated\r\n".into());
-    if saved.is_ok() {
-        assert_eq!(
-            std::fs::read_to_string(&fixture_file).unwrap(),
-            "updated\r\n"
-        );
-    } else {
-        assert_eq!(saved.unwrap_err(), "sftp_failed");
-        assert_eq!(
-            std::fs::read_to_string(&fixture_file).unwrap(),
-            "original ö\r\n"
-        );
-    }
+    crate::document::save(&terminal, &doc.token, "updated\r\n".into()).unwrap();
+    assert_eq!(std::fs::read_to_string(&fixture_file).unwrap(), "updated\r\n");
 
     if let Some(executable) = std::env::var_os("TERMIX_EDITOR_TEST_EXE") {
         crate::document::external(

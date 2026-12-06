@@ -111,6 +111,19 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, langua
     return null;
   }
 
+  async function saveRemoteFile(document: Document, text: string) {
+    const stop = performance.now() + 8500;
+    while (live.current) {
+      try {
+        await invoke("editor_save", { id, token: document.token, text });
+        return;
+      } catch (error) {
+        if (String(error) !== "sftp_busy" || performance.now() >= stop) throw error;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    }
+  }
+
   async function load(value: string) {
     setBusy(true);
     setError("");
@@ -160,7 +173,7 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, langua
   useEffect(() => { if (visible) { editor.current?.layout(); editor.current?.focus(); } }, [visible]);
   useEffect(() => { for (const doc of docs) doc.model?.updateOptions({ tabSize: indent }); }, [indent, docs.length]);
   const document = docs.find(d => d.token === active);
-  async function save() { if (!document || document.local || busy || compare) return; setBusy(true); setError(""); const text = document.text; setNote(""); try { await invoke("editor_save", { id, token: document.token, text }); if (live.current) { setDocs(old => old.map(d => d.token === document.token ? { ...d, saved: text } : d)); setNote(tr("Saved to server", "Auf dem Server gespeichert")); } } catch (e) { setError(String(e)); } finally { if (live.current) setBusy(false); } }
+  async function save() { if (!document || document.local || busy || compare) return; setBusy(true); setError(""); const text = document.text; setNote(""); try { await saveRemoteFile(document, text); if (live.current) { setDocs(old => old.map(d => d.token === document.token ? { ...d, saved: text } : d)); setNote(tr("Saved to server", "Auf dem Server gespeichert")); } } catch (e) { setError(String(e)); } finally { if (live.current) setBusy(false); } }
   saveAction.current = () => void save();
   async function reloadServer() { if (!document || busy || (dirty(document) && !await confirmation.confirm(tr("Discard this buffer and reload the current server file?", "Diesen Inhalt verwerfen und die aktuelle Serverdatei neu laden?")))) return; setBusy(true); setError(""); setNote(""); try { const fresh = await invoke<{token: string; path: string; text: string}>("editor_reload", { id, token: document.token }); document.model?.setValue(fresh.text); setDocs(old => old.map(d => d.token === document.token ? { ...d, text: document.model!.getValue(undefined, true), saved: document.model!.getValue(undefined, true) } : d)); } catch (e) { setError(String(e)); } finally { if (live.current) setBusy(false); } }
   async function closeDocument(token: string) { const doc = docs.find(d => d.token === token); if (!doc || busy || ((dirty(doc) || doc.external) && !await confirmation.confirm(tr("Discard unsaved changes and remove the external working copy?", "Ungespeicherte Änderungen verwerfen und externe Arbeitskopie entfernen?")))) return; doc.model?.dispose(); if (!doc.local) void invoke("editor_close", { id, token }).catch(() => {}); const remaining = docs.filter(d => d.token !== token); setDocs(remaining); setCompare(false); if (active === token) setActive(remaining[remaining.length - 1]?.token ?? ""); }

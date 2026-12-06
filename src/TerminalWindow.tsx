@@ -44,7 +44,13 @@ export function TerminalWindow({children, popup, title, returnLabel, onReturn, a
       button.type = "button";
       button.className = "btn secondary terminal-popup-return";
       button.textContent = returnLabel;
-      button.onclick = onReturn;
+      button.onclick = () => {
+        // Move the existing xterm DOM synchronously before React closes the
+        // popup. Reopening an already mounted xterm instance breaks its input.
+        move(home);
+        onReturn();
+        window.focus();
+      };
       returnButton.current = button;
       target.body.append(button);
       move(target.body);

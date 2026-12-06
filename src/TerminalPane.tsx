@@ -61,7 +61,7 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
     });
     const resized = terminal.onResize(({ cols, rows }) => connection.resize(cols, rows));
     const observer = new ResizeObserver(fitVisible); observer.observe(element);
-    const moved = () => { confirmation.dismiss(); terminal.open(element); fitVisible(); terminal.focus(); };
+    const moved = () => { confirmation.dismiss(); fitVisible(); terminal.refresh(0, terminal.rows - 1); terminal.focus(); };
     element.addEventListener("termix-terminal-moved", moved);
     focus.current = requestFocus => { fitVisible(); if (requestFocus) terminal.focus(); };
     return () => {

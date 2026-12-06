@@ -19,6 +19,8 @@ Choose the newest published version on [GitHub Releases](https://github.com/Toma
 
 WebView2 Runtime is required. Release pages include checksums and a build receipt. Windows may warn about unsigned downloads.
 
+Latest patch updates and grouped change notes are published on the [GitHub Releases page](https://github.com/TomateMozzarella/TermiX/releases); the versioned notes are also kept in [`docs/releases`](docs/releases).
+
 ## Workspace tour
 
 ![Demo showing the transition from SSH terminal to SFTP and the integrated editor](docs/media/walkthrough.gif)

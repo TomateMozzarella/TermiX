@@ -132,6 +132,15 @@ test('Monaco editing saves explicitly and a server conflict preserves the dirty 
  await dialog.getByRole('button', { name: 'Reload server file', exact: true }).click(); await page.getByRole('button', {name:'Confirm',exact:true}).click(); await expect(dialog.getByRole('button', { name: 'Save to server', exact: true })).toBeDisabled(); await expect(dialog.getByRole('tab')).not.toContainText('•');
 });
 
+test('editor save retries briefly while another SFTP operation owns the connection', async ({ page }) => {
+ await connected(page); await page.getByRole('button', { name: 'Edit: hello.txt', exact: true }).click(); const dialog = page.getByRole('dialog', { name: 'TermiX Editor', exact: true });
+ const editor = dialog.locator('.monaco-editor textarea').first(); await editor.focus(); await page.keyboard.press('Control+A'); await page.keyboard.type('saved after SFTP clears');
+ await page.evaluate(() => { (window as any).editorBusyCount = 2; });
+ await dialog.getByRole('button', { name: 'Save to server', exact: true }).click();
+ await expect.poll(() => page.evaluate(() => (window as any).editorSaved)).toBe('saved after SFTP clears');
+ await expect(dialog.getByRole('button', { name: 'Save to server', exact: true })).toBeDisabled();
+});
+
 test('retains same-named files from distinct paths and compares either order', async ({page}) => {
  await connected(page);
  await page.getByRole('button', {name: 'Edit: hello.txt', exact: true}).click();
