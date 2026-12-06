@@ -10,6 +10,7 @@ type Entry = { name: string; path: string; directory: boolean; link: boolean; re
 type Listing = { path: string; entries: Entry[] };
 export type SftpViewState = {
   listing?: Listing;
+  startPath?: string;
   follow: boolean;
   lastFollowed?: string;
   showHidden: boolean;
@@ -64,6 +65,7 @@ export function SftpPane({
         }
         returning.current = false;
         viewState.listing = result;
+        viewState.startPath = initialPath;
         setSelected(null);
         setTree({});
         setExpanded({});
@@ -76,10 +78,18 @@ export function SftpPane({
     catch (e) { if (epoch.current === request) failure(e); }
     finally { if (alive.current && epoch.current === request) setBusy(false); }
   }
-  useEffect(() => { alive.current = true; if (!(viewState.follow && terminalFolder && viewState.lastFollowed !== terminalFolder)) void navigate(viewState.listing?.path ?? initialPath); let timer: ReturnType<typeof setTimeout>; let previous = "";
-    const poll = async () => { try { const value = await invoke<Progress | null>("sftp_progress", { id }); if (!alive.current) return; setProgress(value); if (value && !["running", "paused"].includes(value.state) && ["running", "paused"].includes(previous)) void navigate(currentPath.current); previous = value?.state ?? ""; } catch (e) { failure(e); } if (alive.current) timer = setTimeout(poll, 600); };
-    void poll(); return () => { alive.current = false; ++epoch.current; clearTimeout(timer); };
-  }, [id]);
+  useEffect(() => {
+    alive.current = true;
+    const startChanged = viewState.startPath !== undefined && viewState.startPath !== initialPath;
+    if (startChanged || !(viewState.follow && terminalFolder && viewState.lastFollowed !== terminalFolder)) {
+      void navigate(startChanged ? initialPath : viewState.listing?.path ?? initialPath);
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    let previous = "";
+    let polling = true;
+    const poll = async () => { try { const value = await invoke<Progress | null>("sftp_progress", { id }); if (!polling) return; setProgress(value); if (value && !["running", "paused"].includes(value.state) && ["running", "paused"].includes(previous)) void navigate(currentPath.current); previous = value?.state ?? ""; } catch (e) { if (polling) failure(e); } if (polling) timer = setTimeout(poll, 600); };
+    void poll(); return () => { polling = false; alive.current = false; ++epoch.current; clearTimeout(timer); };
+  }, [id, initialPath]);
   useEffect(()=>{const back=(event:MouseEvent)=>{if(event.button===3){event.preventDefault();const previous=history.current.pop();if(previous){returning.current=true;void navigate(previous);}}};window.addEventListener("mouseup",back);const block=(e:MouseEvent)=>{if(e.button===3)e.preventDefault();};window.addEventListener("mousedown",block);window.addEventListener("auxclick",block);return()=>{window.removeEventListener("mouseup",back);window.removeEventListener("mousedown",block);window.removeEventListener("auxclick",block);};},[id]);
   const [localOpen, setLocalOpen] = useState(false);
   const [local, setLocal] = useState<LocalListing | null>(null);

@@ -45,6 +45,15 @@ test("SFTP retries busy listings, remembers its folder and follows shell reports
   await page.getByRole("button", {name: "SFTP", exact: true}).click();
   await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv/project");
   await expect(play).toBeVisible();
+  await page.getByRole("button", {name: "Settings", exact: true}).click();
+  const settings = page.getByRole("dialog");
+  await settings.getByRole("tab", {name: "Files", exact: true}).click();
+  await settings.getByLabel("Show Run script buttons in SFTP file rows").uncheck();
+  await settings.getByRole("button", {name: "Save changes", exact: true}).click();
+  await expect(play).toHaveCount(0);
+  await files.getByText("hello.sh", {exact: true}).click({button: "right"});
+  await expect(page.getByRole("menuitem", {name: "Run script", exact: true})).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await files.getByText("Options", {exact: true}).click();
   await files.getByLabel("Follow terminal folder").check();
