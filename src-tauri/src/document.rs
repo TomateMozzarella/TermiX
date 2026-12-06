@@ -321,7 +321,11 @@ pub fn save(terminal: &SshTerminal, token: &str, text: String) -> Result<(), Str
             )
         });
         if let Err(error) = replace {
-            if error != "sftp_unsupported" {
+            // Some SFTP v3 servers report a refused overwrite as generic
+            // FAILURE (4), rather than OP_UNSUPPORTED (8). Only enter the
+            // verified backup path after the existing content and staged
+            // content have both been re-read and matched below.
+            if !matches!(error.as_str(), "sftp_unsupported" | "sftp_failure") {
                 return Err(error);
             }
             let (current, current_mode) = read(terminal, sftp, &document.path)?;

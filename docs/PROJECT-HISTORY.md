@@ -1,6 +1,6 @@
 # Current v0.12.5 implementation
 
-The v0.12.5 patch fixes detached-terminal return so the existing xterm DOM moves back before the popup closes, preserving input and the live shell. Remote editor saves now retry brief SFTP contention, set permissions on the closed staging path and retain conflict checks. When atomic overwrite is explicitly unsupported, saves use verified same-folder backup and non-overwriting renames, restore the original on failure, and retain recovery copies if the remote state is ambiguous. CI verification and release publication follow the push.
+The v0.12.5 patch fixes detached-terminal return so the existing xterm DOM moves back before the popup closes, preserving input and the live shell. Remote editor saves now retry brief SFTP contention, set permissions on the closed staging path and retain conflict checks. When atomic overwrite is unsupported or the server refuses it with a generic SFTP failure, saves use verified same-folder backup and non-overwriting renames, restore the original on failure, and retain recovery copies if the remote state is ambiguous. CI verification and release publication follow the push.
 
 # Current v0.10 verified delivery
 

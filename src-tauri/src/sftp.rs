@@ -117,6 +117,7 @@ pub fn retry<T>(
             Err(e) if e.code() == ssh2::ErrorCode::Session(-16) => return Err("sftp_eof".into()),
             Err(e) if e.code() == ssh2::ErrorCode::SFTP(2) => return Err("sftp_missing".into()),
             Err(e) if e.code() == ssh2::ErrorCode::SFTP(3) => return Err("sftp_permission".into()),
+            Err(e) if e.code() == ssh2::ErrorCode::SFTP(4) => return Err("sftp_failure".into()),
             Err(e) if e.code() == ssh2::ErrorCode::SFTP(8) => {
                 return Err("sftp_unsupported".into())
             }
