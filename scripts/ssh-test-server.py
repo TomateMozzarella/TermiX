@@ -64,6 +64,9 @@ class Files(paramiko.SFTPServerInterface):
         try: return paramiko.SFTPAttributes.from_stat(self.local(value).stat())
         except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
     lstat = stat
+    def setstat(self, value, attr):
+        try: paramiko.SFTPServer.set_file_attr(str(self.local(value)), attr); return paramiko.SFTP_OK
+        except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
     def open(self, value, flags, attr):
         try:
             fd = os.open(self.local(value), flags, 0o600)
