@@ -25,6 +25,7 @@ export interface TerminalTab {
   pinned?: boolean;
   color?: string;
   transportId?: string;
+  hostFingerprint?: string;
   profile?: string;
   fontSize?: number;
   connection?: Session;

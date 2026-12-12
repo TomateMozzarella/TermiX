@@ -1,22 +1,11 @@
 # SFTP navigation
 
-Under **Settings → Files**, choose the default SFTP starting directory and whether to open SFTP automatically. A saved SSH session can inherit the global directory, use the server's default with a dot, or specify an absolute path. Switching tabs keeps the last directory for the live connection.
+Under **Settings → Files**, choose the default SFTP starting directory and whether to open SFTP automatically. A saved SSH session can inherit the global directory, use the server's default with a dot, or specify an absolute path. Switching tabs keeps the last directory for the live connection. Right-click the file list and choose **Open SFTP start folder** to return to the effective start path.
 
-Enable **Follow the terminal folder by default** under **Settings → Files**, or use **Options → Follow terminal folder** in the SFTP sidebar for the current connection.
+Enable **Follow the terminal folder by default** under **Settings → Files**. Under **Active SSH session**, you can override that choice for the current connection.
 
-A shell that already sends OSC 7 works directly. In Bash without folder reporting, wait for an empty prompt, then click **Set up folder following in Bash** in SFTP and confirm the target. TermiX adds a prompt hook in memory for that shell. It keeps existing prompt hooks and works until you leave the shell or disconnect. A failed `cd` keeps SFTP on the actual working folder.
+A shell that already sends OSC 7 works directly. When a Bash shell has not reported its folder, **Enable for this Bash session** is available in the active session settings. Confirm only at an empty Bash prompt. The command keeps existing prompt hooks and enables reporting until you leave the shell or disconnect. It needs no package or configuration file changes. After an unsuccessful directory change, the reported path remains the current working directory.
 
-For a permanent Bash setup across connections, you can add an equivalent prompt hook to your remote Bash configuration.
+The SFTP toolbar eye button toggles dotfiles and preserves the choice across app restarts. To run a regular `.sh` file, use **Run script** on the file and confirm the path and session when that terminal is at an empty POSIX shell prompt. The shortcut in the file row can be hidden under **Settings → Files**.
 
-~~~bash
-termix_report_folder() {
-    local path="$PWD"
-    path="${path//%/%25}"
-    path="${path//#/%23}"
-    path="${path//\?/%3F}"
-    printf '\033]7;file://%s\007' "$path"
-}
-PROMPT_COMMAND+=(termix_report_folder)
-~~~
-
-The SFTP toolbar eye button toggles dotfiles. To run a regular `.sh` file, use **Run script** on the file and confirm the path and session when that terminal is at an empty POSIX shell prompt. The shortcut in the file row can be hidden under **Settings → Files**.
+Uploads ask when a regular file already exists. Replace, skip or cancel from the dialog. You can remember the file rule for the current host key and account. Reset it in **Settings → Files → Active SSH session → Ask again on upload conflicts**. An existing folder has a separate merge confirmation. Files unique to either folder stay in place.

@@ -3,7 +3,7 @@
 use crate::ssh::SshTerminal;
 use serde::Serialize;
 use std::{
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -44,6 +44,7 @@ impl Drop for Handle<'_> {
 }
 pub struct Transfer {
     cancel: AtomicBool,
+    conflict_policy: Option<UploadConflictPolicy>,
     status: Mutex<Progress>,
 }
 #[derive(Clone, Serialize)]
@@ -57,6 +58,32 @@ pub struct Progress {
     pub state: String,
     pub error: Option<String>,
     pub skipped_links: u32,
+    pub conflict: Option<UploadConflict>,
+    #[serde(skip)]
+    conflict_decision: Option<bool>,
+}
+#[derive(Clone, Serialize)]
+pub struct UploadConflict {
+    pub id: String,
+    pub path: String,
+    pub directory: bool,
+}
+#[derive(Clone, Copy)]
+pub enum UploadConflictPolicy {
+    Ask,
+    Replace,
+    Skip,
+}
+impl UploadConflictPolicy {
+    pub fn parse(value: Option<&str>) -> Result<Option<Self>, String> {
+        match value {
+            None => Ok(None),
+            Some("ask") => Ok(Some(Self::Ask)),
+            Some("replace") => Ok(Some(Self::Replace)),
+            Some("skip") => Ok(Some(Self::Skip)),
+            _ => Err("sftp_failed".into()),
+        }
+    }
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -233,6 +260,49 @@ pub fn set_transfer_paused(terminal: &SshTerminal, id: &str, paused: bool) -> Re
     Ok(())
 }
 
+pub fn resolve_upload_conflict(
+    terminal: &SshTerminal, transfer: &str, conflict: &str, replace: bool,
+) -> Result<(), String> {
+    let slot = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
+    let task = slot.as_ref().ok_or("sftp_missing")?;
+    let mut status = task.status.lock().map_err(|_| "ssh_state")?;
+    if status.id != transfer || status.state != "running"
+        || task.cancel.load(Ordering::Acquire)
+        || status.conflict.as_ref().is_none_or(|item| item.id != conflict)
+        || status.conflict_decision.is_some()
+    {
+        return Err("sftp_busy".into());
+    }
+    status.conflict_decision = Some(replace);
+    Ok(())
+}
+
+fn ask_upload_conflict(terminal: &SshTerminal, task: &Transfer, remote: &Path, directory: bool) -> Result<bool, String> {
+    let conflict = UploadConflict {
+        id: uuid::Uuid::new_v4().to_string(),
+        path: remote_string(remote)?,
+        directory,
+    };
+    task.status.lock().map_err(|_| "ssh_state")?.conflict = Some(conflict);
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        if terminal.is_closed() || task.cancel.load(Ordering::Acquire) {
+            return Err("sftp_cancelled".into());
+        }
+        {
+            let mut status = task.status.lock().map_err(|_| "ssh_state")?;
+            if let Some(decision) = status.conflict_decision.take() {
+                status.conflict = None;
+                return Ok(decision);
+            }
+        }
+        if Instant::now() >= deadline {
+            return Err("sftp_conflict_expired".into());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 fn wait_for_transfer(terminal: &SshTerminal, task: &Transfer) -> Result<bool, String> {
     let deadline = Instant::now() + Duration::from_secs(300);
     let mut paused = false;
@@ -264,13 +334,21 @@ pub fn start(
     upload: bool,
     overwrite: bool,
 ) -> Result<String, String> {
-    start_inner(terminal, remote, local, upload, overwrite, None)
+    start_inner(terminal, remote, local, upload, overwrite, None, None)
 }
+pub fn start_upload(
+    terminal: Arc<SshTerminal>, remote: String, local: PathBuf, overwrite: bool,
+    policy: Option<UploadConflictPolicy>,
+) -> Result<String, String> {
+    start_inner(terminal, remote, local, true, overwrite, None, policy)
+}
+
 pub fn start_local_upload(
     terminal: Arc<SshTerminal>,
     remote: String,
     file: std::fs::File,
     overwrite: bool,
+    policy: Option<UploadConflictPolicy>,
 ) -> Result<String, String> {
     start_inner(
         terminal,
@@ -279,6 +357,7 @@ pub fn start_local_upload(
         true,
         overwrite,
         Some(LocalTransfer::UploadFile(file)),
+        policy,
     )
 }
 pub fn start_dropped_upload(
@@ -286,6 +365,7 @@ pub fn start_dropped_upload(
     remote: String,
     bytes: Vec<u8>,
     overwrite: bool,
+    policy: Option<UploadConflictPolicy>,
 ) -> Result<String, String> {
     start_inner(
         terminal,
@@ -294,6 +374,7 @@ pub fn start_dropped_upload(
         true,
         overwrite,
         Some(LocalTransfer::UploadBytes(bytes)),
+        policy,
     )
 }
 fn start_inner(
@@ -303,6 +384,7 @@ fn start_inner(
     upload: bool,
     overwrite: bool,
     source: Option<LocalTransfer<'static>>,
+    policy: Option<UploadConflictPolicy>,
 ) -> Result<String, String> {
     let remote = path(&remote)?;
     let mut slot = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
@@ -323,6 +405,7 @@ fn start_inner(
         .to_owned();
     let task = Arc::new(Transfer {
         cancel: AtomicBool::new(false),
+        conflict_policy: policy,
         status: Mutex::new(Progress {
             id: id.clone(),
             name,
@@ -332,6 +415,8 @@ fn start_inner(
             state: "running".into(),
             error: None,
             skipped_links: 0,
+            conflict: None,
+            conflict_decision: None,
         }),
     });
     *slot = Some(Arc::clone(&task));
@@ -353,6 +438,8 @@ fn start_inner(
                 "failed"
             }
             .into();
+            p.conflict = None;
+            p.conflict_decision = None;
             p.error = result.err();
         }
     });
@@ -486,35 +573,43 @@ fn transfer(
             Err(e) if e == "sftp_missing" => None,
             Err(e) => return Err(e),
         };
-        if let Some(stat) = before.as_ref().filter(|_| !overwrite) {
-            // Folder retries may encounter files already delivered by the previous attempt.
-            if !aggregate
-                || stat.size != Some(size)
-                || stat.perm.unwrap_or(0) & 0o170000 != 0o100000
-            {
+        let mut overwrite = overwrite;
+        if let Some(stat) = before.as_ref() {
+            if stat.perm.unwrap_or(0) & 0o170000 != 0o100000 {
+                return Err("sftp_type".into());
+            }
+            // A folder retry keeps files already delivered by the previous attempt.
+            if aggregate && !overwrite && stat.size == Some(size) {
+                let file = file.as_mut().ok_or("sftp_local")?;
+                let mut existing = Handle {
+                    file: retry(terminal, cancelled, || sftp.open(remote))?,
+                    terminal,
+                };
+                if matching_prefix(terminal, task, &mut existing, file, size, &mut buffer)? {
+                    verify_upload_file(Some(file), original.as_ref())?;
+                    let after = retry(terminal, cancelled, || sftp.lstat(remote))?;
+                    if (stat.size, stat.mtime, stat.perm) != (after.size, after.mtime, after.perm) {
+                        return Err("sftp_changed".into());
+                    }
+                    task.status.lock().map_err(|_| "ssh_state")?.bytes += size;
+                    return Ok(());
+                }
+                file.seek(SeekFrom::Start(0)).map_err(|_| "sftp_local")?;
+            }
+            if let Some(policy) = task.conflict_policy {
+                overwrite = match policy {
+                    UploadConflictPolicy::Ask => ask_upload_conflict(terminal, task, remote, false)?,
+                    UploadConflictPolicy::Replace => true,
+                    UploadConflictPolicy::Skip => false,
+                };
+                if !overwrite {
+                    let mut status = task.status.lock().map_err(|_| "ssh_state")?;
+                    status.total = status.total.checked_sub(size).ok_or("sftp_changed")?;
+                    return Ok(());
+                }
+            } else if !overwrite {
                 return Err("sftp_exists".into());
             }
-            let file = file.as_mut().ok_or("sftp_local")?;
-            let mut existing = Handle {
-                file: retry(terminal, cancelled, || sftp.open(remote))?,
-                terminal,
-            };
-            if !matching_prefix(terminal, task, &mut existing, file, size, &mut buffer)? {
-                return Err("sftp_exists".into());
-            }
-            verify_upload_file(Some(file), original.as_ref())?;
-            let after = retry(terminal, cancelled, || sftp.lstat(remote))?;
-            if (stat.size, stat.mtime, stat.perm) != (after.size, after.mtime, after.perm) {
-                return Err("sftp_changed".into());
-            }
-            task.status.lock().map_err(|_| "ssh_state")?.bytes += size;
-            return Ok(());
-        }
-        if before
-            .as_ref()
-            .is_some_and(|s| s.perm.unwrap_or(0) & 0o170000 != 0o100000)
-        {
-            return Err("sftp_type".into());
         }
         // SFTP cannot prove that a prior path still identifies the file we created.
         // Write only through a fresh exclusive handle and never reopen a partial for writing.
@@ -879,7 +974,14 @@ fn folder_transfer(
             }
             if item.directory {
                 match retry(terminal, Some(&task.cancel), || sftp.lstat(&remote)) {
-                    Ok(stat) if stat.perm.unwrap_or(0) & 0o170000 == 0o040000 => {}
+                    Ok(stat) if stat.perm.unwrap_or(0) & 0o170000 == 0o040000 => {
+                        if task.conflict_policy.is_some() && item.relative.as_os_str().is_empty()
+                            && !ask_upload_conflict(terminal, task, &remote, true)?
+                        {
+                            task.status.lock().map_err(|_| "ssh_state")?.total = 0;
+                            return Ok(());
+                        }
+                    }
                     Ok(_) => return Err("sftp_type".into()),
                     Err(e) if e == "sftp_missing" => {
                         retry(terminal, Some(&task.cancel), || sftp.mkdir(&remote, 0o700))?;
@@ -905,7 +1007,8 @@ fn folder_transfer(
             )?;
         }
     }
-    if task.status.lock().map_err(|_| "ssh_state")?.bytes != total {
+    let status = task.status.lock().map_err(|_| "ssh_state")?;
+    if status.bytes != status.total {
         return Err("sftp_changed".into());
     }
     Ok(())
@@ -916,16 +1019,18 @@ pub fn start_folder(
     local: PathBuf,
     overwrite: bool,
 ) -> Result<String, String> {
-    start_folder_inner(terminal, directory, local, overwrite, false)
+    start_folder_inner(terminal, directory, local, overwrite, false, None)
 }
 
-pub fn start_local_folder(
+pub fn start_managed_folder(
     terminal: Arc<SshTerminal>,
     directory: String,
     local: PathBuf,
     overwrite: bool,
+    strict_path: bool,
+    policy: Option<UploadConflictPolicy>,
 ) -> Result<String, String> {
-    start_folder_inner(terminal, directory, local, overwrite, true)
+    start_folder_inner(terminal, directory, local, overwrite, strict_path, policy)
 }
 
 fn start_folder_inner(
@@ -934,6 +1039,7 @@ fn start_folder_inner(
     local: PathBuf,
     overwrite: bool,
     strict_path: bool,
+    policy: Option<UploadConflictPolicy>,
 ) -> Result<String, String> {
     let name = local
         .file_name()
@@ -953,6 +1059,7 @@ fn start_folder_inner(
     let id = uuid::Uuid::new_v4().to_string();
     let task = Arc::new(Transfer {
         cancel: AtomicBool::new(false),
+        conflict_policy: policy,
         status: Mutex::new(Progress {
             id: id.clone(),
             name: name.into(),
@@ -962,6 +1069,8 @@ fn start_folder_inner(
             state: "running".into(),
             error: None,
             skipped_links: 0,
+            conflict: None,
+            conflict_decision: None,
         }),
     });
     *slot = Some(task.clone());
@@ -978,6 +1087,8 @@ fn start_folder_inner(
                 "failed"
             }
             .into();
+            status.conflict = None;
+            status.conflict_decision = None;
             status.error = result.err();
         }
     });

@@ -133,6 +133,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::open_project_link,
             commands::ui_ready,
+            commands::set_title_bar_appearance,
             commands::read_terminal_clipboard,
             commands::write_terminal_clipboard,
             commands::get_snippets,
@@ -193,6 +194,7 @@ pub fn run() {
             commands::sftp_progress,
             commands::sftp_cancel,
             commands::sftp_pause_transfer,
+            commands::sftp_resolve_upload_conflict,
             commands::ssh_probe,
             commands::ssh_cancel,
             commands::ssh_open,

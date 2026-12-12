@@ -509,10 +509,12 @@ pub async fn sftp_local_upload(
     token: String,
     directory: String,
     overwrite: bool,
+    conflict_policy: Option<String>,
     folder: Option<bool>,
 ) -> Result<String, String> {
     let terminal = state.get(&id)?;
     let remote = crate::sftp::path(&directory)?;
+    let policy = crate::sftp::UploadConflictPolicy::parse(conflict_policy.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         if terminal.is_closed() {
             return Err("ssh_closed".into());
@@ -526,7 +528,7 @@ pub async fn sftp_local_upload(
                 .as_ref()
                 .ok_or("sftp_local")?
                 .upload_folder(&token)?;
-            return crate::sftp::start_local_folder(terminal, directory, local, overwrite);
+            return crate::sftp::start_managed_folder(terminal, directory, local, overwrite, true, policy);
         }
         let (name, file) = terminal
             .remote
@@ -538,7 +540,7 @@ pub async fn sftp_local_upload(
             .upload_file(&token)?;
         let destination = remote.join(name);
         let destination = destination.to_str().ok_or("sftp_path")?.replace('\\', "/");
-        crate::sftp::start_local_upload(terminal, destination, file, overwrite)
+        crate::sftp::start_local_upload(terminal, destination, file, overwrite, policy)
     })
     .await
     .map_err(|_| "sftp_local".to_owned())?
@@ -552,8 +554,10 @@ pub async fn sftp_dropped_upload(
     name: String,
     encoded: String,
     overwrite: bool,
+    conflict_policy: Option<String>,
 ) -> Result<String, String> {
     use base64::Engine;
+    let policy = crate::sftp::UploadConflictPolicy::parse(conflict_policy.as_deref())?;
     const LIMIT: usize = 8 * 1024 * 1024;
     if encoded.len() > LIMIT.div_ceil(3) * 4 {
         return Err("sftp_drop_size".into());
@@ -577,7 +581,7 @@ pub async fn sftp_dropped_upload(
         if bytes.len() > LIMIT {
             return Err("sftp_drop_size".into());
         }
-        crate::sftp::start_dropped_upload(terminal, destination, bytes, overwrite)
+        crate::sftp::start_dropped_upload(terminal, destination, bytes, overwrite, policy)
     })
     .await
     .map_err(|_| "sftp_local".to_owned())?
@@ -614,6 +618,18 @@ pub fn sftp_pause_transfer(
 }
 
 #[tauri::command]
+pub fn sftp_resolve_upload_conflict(
+    state: State<'_, crate::ssh::SshManager>,
+    id: String,
+    transfer: String,
+    conflict: String,
+    replace: bool,
+) -> Result<(), String> {
+    let terminal = state.get(&id)?;
+    crate::sftp::resolve_upload_conflict(&terminal, &transfer, &conflict, replace)
+}
+
+#[tauri::command]
 pub fn sftp_cancel(
     state: State<'_, crate::ssh::SshManager>,
     id: String,
@@ -630,7 +646,9 @@ pub async fn sftp_upload(
     id: String,
     directory: String,
     overwrite: bool,
+    conflict_policy: Option<String>,
 ) -> Result<Option<String>, String> {
+    let policy = crate::sftp::UploadConflictPolicy::parse(conflict_policy.as_deref())?;
     let terminal = state.get(&id)?;
     let remote = crate::sftp::path(&directory)?;
     let Some(local) = crate::files::choose(window, crate::files::Choice::Upload).await? else {
@@ -645,7 +663,7 @@ pub async fn sftp_upload(
         .to_str()
         .ok_or("sftp_path")?
         .replace('\\', "/");
-    crate::sftp::start(terminal, destination, local, true, overwrite).map(Some)
+    crate::sftp::start_upload(terminal, destination, local, overwrite, policy).map(Some)
 }
 #[tauri::command]
 pub async fn sftp_download(
@@ -848,6 +866,38 @@ pub fn save_workspace(
     )
 }
 #[tauri::command]
+pub fn set_title_bar_appearance(window: tauri::WebviewWindow, dark: bool, custom: bool) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
+        };
+        let Ok(hwnd) = window.hwnd() else { return };
+        // COLORREF packs colours as 0x00BBGGRR. Keep the native window frame.
+        let (caption, text): (u32, u32) = if !custom {
+            (u32::MAX, u32::MAX) // Use the system colours in high contrast.
+        } else if dark {
+            (0x002b1d14, 0x00efe3db)
+        } else {
+            (0x00ffffff, 0x00473023)
+        };
+        for (attribute, colour) in [(DWMWA_CAPTION_COLOR, caption), (DWMWA_TEXT_COLOR, text)] {
+            // Older Windows versions ignore unsupported caption attributes.
+            unsafe {
+                DwmSetWindowAttribute(
+                    hwnd.0 as _,
+                    attribute as u32,
+                    (&colour as *const u32).cast(),
+                    size_of::<u32>() as u32,
+                );
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (window, dark, custom);
+}
+
+#[tauri::command]
 pub fn ui_ready(window: tauri::WebviewWindow) -> Result<(), String> {
     window.show().map_err(|_| "window_unavailable".into())
 }
@@ -981,14 +1031,16 @@ pub async fn sftp_upload_folder(
     id: String,
     directory: String,
     overwrite: bool,
+    conflict_policy: Option<String>,
 ) -> Result<Option<String>, String> {
+    let policy = crate::sftp::UploadConflictPolicy::parse(conflict_policy.as_deref())?;
     let terminal = state.get(&id)?;
     crate::sftp::path(&directory)?;
     let Some(local) = crate::files::choose(window, crate::files::Choice::UploadFolder).await?
     else {
         return Ok(None);
     };
-    crate::sftp::start_folder(terminal, directory, local, overwrite).map(Some)
+    crate::sftp::start_managed_folder(terminal, directory, local, overwrite, false, policy).map(Some)
 }
 
 #[tauri::command]

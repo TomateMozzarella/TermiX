@@ -415,6 +415,29 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     )
     .unwrap();
     assert_eq!(finish(&terminal).error.as_deref(), Some("sftp_exists"));
+    let interactive_id = crate::sftp::start_upload(
+        Arc::clone(&terminal),
+        remote.clone(),
+        upload.clone(),
+        false,
+        Some(crate::sftp::UploadConflictPolicy::Ask),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let conflict = loop {
+        if let Some(conflict) = crate::sftp::progress(&terminal).unwrap().unwrap().conflict {
+            break conflict;
+        }
+        assert!(Instant::now() < deadline, "Missing upload conflict");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(conflict.path, remote);
+    assert!(!conflict.directory);
+    assert!(crate::sftp::resolve_upload_conflict(&terminal, &interactive_id, "stale", true).is_err());
+    crate::sftp::resolve_upload_conflict(&terminal, &interactive_id, &conflict.id, false).unwrap();
+    assert_eq!(finish(&terminal).state, "done");
+    assert_eq!(std::fs::read(_fixture.join("remote-files").join(remote.trim_start_matches('/'))).unwrap(), b"new bytes");
+
     std::fs::write(&upload, b"replacement").unwrap();
     crate::sftp::start(
         Arc::clone(&terminal),

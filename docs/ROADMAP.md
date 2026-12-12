@@ -2,9 +2,9 @@
 
 Last reviewed: 2026-12-06
 
-## Current published baseline: v0.12.7
+## Current published baseline: v0.12.8
 
-[v0.12.7](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.7) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/47663906061) passed for source commit `1363364bfbc3990ffd2b1c20288368ab36b76d0b`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
+[v0.12.8](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.8) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/47668610444) passed for source commit `101d65c34841a00d140afc09c8ba6389ce48fd83`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
 
 - A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
 - The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
@@ -28,8 +28,16 @@ Last reviewed: 2026-12-06
 - Use the same segmented controls for application and terminal themes.
 - Expose the default SFTP follow preference under Settings → Files and offer confirmed, session-only Bash setup in the SFTP sidebar.
 
+## v0.12.9 release candidate
+
+- Move the SFTP follow settings and reset for remembered upload choices to Settings → Files. Keep the start-folder action in the file list context menu and remember hidden-file visibility across restarts.
+- Follow directories reported by the shell. Offer confirmed, session-only Bash reporting in Settings without installing packages or changing shell profiles.
+- Ask about file conflicts and folder merges at upload time. A remembered file choice applies to the verified host and account.
+- Use consistent checkboxes and switches. Match the Windows title bar to the selected TermiX theme while keeping native controls.
+
 ## What remains open
 
+- Verify the native Windows title bar and upload-conflict fixtures before publishing v0.12.9.
 - Verify the SFTP starting path and tab switches on the reported Pi and Docker hosts, shell reporting with a configured interactive Bash prompt, and clipboard writes in the installed Windows app including detached terminals.
 - Manually validate representative installed Windows workflows and real remote hosts/editors beyond CI coverage. Keep the independent security review separate from a successful build.
 - Embedded RDP, serial and X11 are future feasibility work, not shipped features or committed milestones. Non-Windows desktop delivery remains future work; monitoring a non-Windows host does not make the desktop app cross-platform.

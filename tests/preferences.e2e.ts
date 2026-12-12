@@ -73,6 +73,8 @@ test("appearance and language apply without respawning terminals, cancellation r
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
   expect(await page.evaluate(() => (window as any).testCalls.filter((c: any) => c.command === "open_terminal").length)).toBe(count);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect.poll(() => page.evaluate(() => (window as any).testCalls
+    .filter((call: any) => call.command === "set_title_bar_appearance").at(-1)?.args)).toEqual({ dark: false, custom: true });
   await page.getByRole("button", { name: "Neuer Tab", exact: true }).click(); await expect(page.getByRole("tab", { name: /^CMD/ })).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as any).testCalls.filter((c: any) => c.command === "open_terminal").at(-1)?.args.profile)).toBe("cmd");
   await page.getByRole("button", { name: "Einstellungen", exact: true }).click(); await page.getByRole("tab", { name: "Darstellung", exact: true }).click(); await page.getByRole("group", { name: "Design", exact: true }).getByRole("button", { name: "Dunkel", exact: true }).click(); await page.getByRole("button", { name: "English", exact: true }).click();

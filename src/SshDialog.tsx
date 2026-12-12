@@ -5,7 +5,7 @@ import { sshApi, type HostProbe, type SshAuth } from "./services/ssh";
 import { terminalApi } from "./services/terminal";
 import type { Session } from "./types";
 
-export function SshDialog({ session, language, onClose, onConnected, temporary = false, useSavedPassword = false }: { session: Session; useSavedPassword?: boolean; temporary?: boolean; language: Language; onClose: () => void; onConnected: (id: string, details: Pick<Session, "username" | "authMethod" | "keyPath">) => void }) {
+export function SshDialog({ session, language, onClose, onConnected, temporary = false, useSavedPassword = false }: { session: Session; useSavedPassword?: boolean; temporary?: boolean; language: Language; onClose: () => void; onConnected: (id: string, details: Pick<Session, "username" | "authMethod" | "keyPath">, hostFingerprint: string) => void }) {
   const [probe, setProbe] = useState<HostProbe | null>(null), [approved, setApproved] = useState(false), [confirmation, setConfirmation] = useState("");
   const [stage, setStage] = useState<"host" | "auth">("host"), [busy, setBusy] = useState(true), [error, setError] = useState(""), [note, setNote] = useState("");
   const [username, setUsername] = useState(session.username), [method, setMethod] = useState<SshAuth["method"]>(session.authMethod ?? "agent"), [password, setPassword] = useState(""), [keyPath, setKeyPath] = useState(session.keyPath ?? ""), [passphrase, setPassphrase] = useState(""), [savePassword, setSavePassword] = useState(false);
@@ -48,7 +48,7 @@ export function SshDialog({ session, language, onClose, onConnected, temporary =
     try {
       const id = await request; ticket.current = null;
       if (!alive.current) { await terminalApi.close(id); return; }
-      onConnected(id, { username: auth.username, authMethod: auth.savePassword ? "stored" : auth.method, keyPath: auth.method === "key" ? auth.keyPath : undefined });
+      onConnected(id, { username: auth.username, authMethod: auth.savePassword ? "stored" : auth.method, keyPath: auth.method === "key" ? auth.keyPath : undefined }, host.fingerprint);
     } catch (e) { if (alive.current) { setError(String(e)); setProbe(null); ticket.current = null; if (auth.method === "stored") setMethod("password"); } }
     finally { auth.password = ""; auth.passphrase = ""; if (alive.current) setBusy(false); }
   };
