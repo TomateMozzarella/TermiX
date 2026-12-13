@@ -449,10 +449,11 @@ pub fn reload_external(terminal: &SshTerminal, token: &str) -> Result<String, St
         .ok_or("editor_closed")?;
     let mut bytes = Vec::new();
     #[cfg(windows)]
-    let input = crate::local_files::open_editor_copy(file)?;
+    let mut input = crate::local_files::open_editor_copy(file)?;
     #[cfg(not(windows))]
-    let input = crate::local_files::open_verified_file(file)?;
-    input.take(MAX as u64 + 1)
+    let mut input = crate::local_files::open_verified_file(file)?;
+    let metadata = input.metadata().map_err(|_| "sftp_local")?;
+    Read::by_ref(&mut input).take(MAX as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| "sftp_local")?;
     if bytes.len() > MAX || bytes.contains(&0) {
@@ -462,7 +463,7 @@ pub fn reload_external(terminal: &SshTerminal, token: &str) -> Result<String, St
     if metadata.len() != after.len()
         || metadata.modified().ok() != after.modified().ok()
         || !after.is_file()
-        || after.file_type().is_symlink()
+        || crate::local_files::is_link(&after)
     {
         return Err("editor_local_changed".into());
     }

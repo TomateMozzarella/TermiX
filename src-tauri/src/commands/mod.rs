@@ -1058,7 +1058,7 @@ pub async fn open_project_link(app: tauri::AppHandle, page: String) -> Result<()
     {
         use windows_sys::Win32::{
             System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE},
-            UI::Shell::ShellExecuteW,
+            UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW},
         };
         let (sender, receiver) = tokio::sync::oneshot::channel();
         app.run_on_main_thread(move || {
@@ -1070,18 +1070,15 @@ pub async fn open_project_link(app: tauri::AppHandle, page: String) -> Result<()
                     if initialized < 0 {
                         return Err("open_project_link_failed".to_string());
                     }
-                    let result = ShellExecuteW(
-                        std::ptr::null_mut(),
-                        std::ptr::null(),
-                        target.as_ptr(),
-                        std::ptr::null(),
-                        std::ptr::null(),
-                        1, // SW_SHOWNORMAL
-                    );
+                    let mut launch: SHELLEXECUTEINFOW = std::mem::zeroed();
+                    launch.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+                    launch.lpFile = target.as_ptr();
+                    launch.nShow = 1; // SW_SHOWNORMAL
+                    let result = ShellExecuteExW(&mut launch);
                     CoUninitialize();
                     result
                 };
-                if result as isize <= 32 {
+                if result == 0 {
                     Err("open_project_link_failed".into())
                 } else {
                     Ok(())
