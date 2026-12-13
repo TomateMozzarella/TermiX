@@ -177,7 +177,26 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, langua
   saveAction.current = () => void save();
   async function reloadServer() { if (!document || busy || (dirty(document) && !await confirmation.confirm(tr("Discard this buffer and reload the current server file?", "Diesen Inhalt verwerfen und die aktuelle Serverdatei neu laden?")))) return; setBusy(true); setError(""); setNote(""); try { const fresh = await invoke<{token: string; path: string; text: string}>("editor_reload", { id, token: document.token }); document.model?.setValue(fresh.text); setDocs(old => old.map(d => d.token === document.token ? { ...d, text: document.model!.getValue(undefined, true), saved: document.model!.getValue(undefined, true) } : d)); } catch (e) { setError(String(e)); } finally { if (live.current) setBusy(false); } }
   async function closeDocument(token: string) { const doc = docs.find(d => d.token === token); if (!doc || busy || ((dirty(doc) || doc.external) && !await confirmation.confirm(tr("Discard unsaved changes and remove the external working copy?", "Ungespeicherte Änderungen verwerfen und externe Arbeitskopie entfernen?")))) return; doc.model?.dispose(); if (!doc.local) void invoke("editor_close", { id, token, discardExternal: doc.external === true }).catch(() => {}); const remaining = docs.filter(d => d.token !== token); setDocs(remaining); setCompare(false); if (active === token) setActive(remaining[remaining.length - 1]?.token ?? ""); }
-  async function external(reload: boolean) { if (!document || busy) return; if ((dirty(document) || (reload && document.external)) && !await confirmation.confirm(tr("Replace the integrated buffer with the external/server copy?", "Inhalt des integrierten Editors durch externe/Server-Kopie ersetzen?"))) return; setBusy(true); setError(""); try { if (reload) { const text = await invoke<string>("editor_reload_external", { id, token: document.token }); document.model?.setValue(text); } else { await invoke("editor_external", { id, token: document.token }); setDocs(old => old.map(d => d.token === document.token ? { ...d, external: true } : d)); } setNote(tr("External edits require Reload external file, then Save to server. Working copies can remain in your user temp directory after a crash.", "Externe Änderungen mit Externe Datei neu laden übernehmen und danach Auf Server speichern. Nach einem Absturz können Arbeitskopien im temporären Benutzerordner verbleiben.")); } catch (e) { setError(String(e)); } finally { if (live.current) setBusy(false); } }
+  async function external(reload: boolean) {
+    if (!document || busy) return;
+    if ((dirty(document) || (reload && document.external)) && !await confirmation.confirm(tr(
+      "Replace the integrated buffer with the external/server copy?",
+      "Inhalt des integrierten Editors durch externe/Server-Kopie ersetzen?",
+    ))) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (reload) {
+        const text = await invoke<string>("editor_reload_external", { id, token: document.token });
+        document.model?.setValue(text);
+      } else {
+        const {localPath} = await invoke<{localPath:string}>("editor_external", { id, token: document.token });
+        setDocs(old => old.map(d => d.token === document.token ? { ...d, external: true } : d));
+        setNote(tr("Local working copy: ", "Lokale Arbeitskopie: ") + localPath);
+      }
+    } catch (e) { setError(String(e)); }
+    finally { if (live.current) setBusy(false); }
+  }
   function showSearch(mode: SearchMode) {
     setCompare(false);
     setSearch(mode);

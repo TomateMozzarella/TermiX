@@ -18,7 +18,12 @@ test('external opening is nonmodal; unchanged return stays in terminal and chang
  await page.evaluate(()=>{(window as any).externalText='external edit';(window as any).externalVersion='changed-1';window.dispatchEvent(new Event('focus'));});
  const dialog=page.getByRole('dialog',{name:'Transfer external changes?',exact:true});await expect(dialog).toBeVisible();expect(await page.evaluate(()=>(window as any).editorSaved)).toBeUndefined();
  await dialog.getByRole('button',{name:'Later',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
- await page.getByRole('button',{name:/^External files/}).click();await page.getByRole('button',{name:'Review changes',exact:true}).click();await page.getByRole('button',{name:'Transfer to server',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).editorSaved)).toBe('external edit');await expect(page.getByRole('dialog')).toHaveCount(0);
+ await page.getByRole('button',{name:/^External files/}).click();
+ await page.getByRole('button',{name:'Local copy',exact:true}).click();
+ const localCopy=page.getByRole('dialog',{name:'Local working copy',exact:true});
+ await expect(localCopy.getByLabel('Local file path')).toHaveValue("C:\\Temp\\TermiX\\hello.txt");
+ await localCopy.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Review changes',exact:true}).click();await page.getByRole('button',{name:'Transfer to server',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).editorSaved)).toBe('external edit');await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.getByRole('button',{name:'Finish editing',exact:true}).click();
  const finish=page.getByRole('dialog',{name:'Confirm changes',exact:true});
  await finish.getByRole('button',{name:'Cancel',exact:true}).last().click();

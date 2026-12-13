@@ -63,6 +63,13 @@ Last reviewed: 2026-12-13
 - **File details view.** Implemented for the next release. The optional details view shows owner/group IDs, permissions and modification time with placeholders for unavailable server metadata. Resolving account names remains open.
 - **Terminal output shifts while resizing SFTP.** Widening the sidebar narrows the terminal, and the screenshot shows Docker Compose duration values wrapping onto separate lines. Previously, the resize observer refit xterm and forwarded dimensions to SSH during dragging. The dividers now show a guide during dragging and commit the width on release. The browser test checks that SSH receives one resize after release. Verify live Compose output on the installed Windows app.
 
+### Review follow-up before release
+
+- A transfer reserves its SFTP gate before starting and keeps it until the worker finishes, including between items in a folder transfer. A file handle is closed once, with retries only while the SSH library marks the close as pending.
+- Monitoring retries a pending channel close before creating another channel. An established tunnel channel timing out during close no longer shuts down the SSH transport. A control timeout during channel or listener creation still closes the transport when libssh2 has no handle to cancel safely.
+- External editor views show the local working copy path. A disconnected copy can be recovered from that path. Automatic removal of abandoned copies after a process crash is still open; a changed file can outlive the SSH session safely.
+- Unix CI exercises the production local file-open policy separately from the desktop application. Read and save errors for preferences are localized.
+
 ## External v0.12.9 review intake
 
 These items are open for verification and remediation. A visible code pattern alone does not establish a reproducible security impact.

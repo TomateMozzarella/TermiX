@@ -125,6 +125,7 @@ fn read(
     let mut handle = crate::sftp::Handle {
         file: retry(terminal, None, || sftp.open(remote))?,
         terminal,
+        closed: false,
     };
     let mut bytes = Vec::new();
     let mut buffer = vec![0; 32768];
@@ -298,6 +299,7 @@ pub fn save(terminal: &SshTerminal, token: &str, text: String) -> Result<(), Str
             )
         })?,
         terminal,
+        closed: false,
     };
     let result = (|| -> Result<(), String> {
         let mut offset = 0;
@@ -388,7 +390,14 @@ pub fn close(terminal: &SshTerminal, token: &str, discard_external: bool) -> Res
     docs.remove(token);
     Ok(())
 }
-pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Result<String, String> {
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalCopy {
+    pub digest: String,
+    pub local_path: String,
+}
+
+pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Result<ExternalCopy, String> {
     let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
     crate::editors::validate_path(&executable, true)?;
     let mut docs = terminal.documents.0.lock().map_err(|_| "ssh_state")?;
@@ -442,7 +451,7 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
     });
     cleanup.0 = None;
     doc.local = Some(verified);
-    Ok(doc.hash.clone())
+    Ok(ExternalCopy { digest: doc.hash.clone(), local_path: local.to_string_lossy().into_owned() })
 }
 pub fn reload_external(terminal: &SshTerminal, token: &str) -> Result<String, String> {
     let docs = terminal.documents.0.lock().map_err(|_| "ssh_state")?;

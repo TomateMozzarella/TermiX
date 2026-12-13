@@ -126,7 +126,7 @@ pub fn get_preferences(
     state
         .preferences
         .lock()
-        .map_err(|_| "Einstellungen sind nicht verfügbar.")?
+        .map_err(|_| "preferences_read_failed")?
         .read()
 }
 
@@ -159,7 +159,7 @@ pub fn save_preferences(
     state
         .preferences
         .lock()
-        .map_err(|_| "Einstellungen sind nicht verfügbar.")?
+        .map_err(|_| "preferences_save_failed")?
         .save(preferences)
 }
 
@@ -782,7 +782,7 @@ pub async fn editor_external(
     app: tauri::AppHandle,
     id: String,
     token: String,
-) -> Result<String, String> {
+) -> Result<crate::document::ExternalCopy, String> {
     let terminal = state.get(&id)?;
     use tauri::Manager;
     let preferences = app

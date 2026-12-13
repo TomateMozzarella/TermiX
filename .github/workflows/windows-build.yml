@@ -23,7 +23,7 @@ permissions:
 jobs:
   linux-metrics:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +31,8 @@ jobs:
           persist-credentials: false
       - name: Verify exact collector on Linux
         run: python3 scripts/test-monitor-linux.py
+      - name: Verify Unix local file safeguards
+        run: python3 scripts/test-unix-files.py
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 10

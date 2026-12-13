@@ -58,7 +58,7 @@ fn validate(c: &mut Config) -> Result<IpAddr, String> {
     }
     Ok(ip)
 }
-fn ssh_retry<T>(
+fn open_ssh_resource<T>(
     terminal: &SshTerminal,
     mut operation: impl FnMut() -> Result<T, ssh2::Error>,
 ) -> Result<T, String> {
@@ -73,6 +73,9 @@ fn ssh_retry<T>(
                 thread::sleep(Duration::from_millis(10))
             }
             Err(e) if e.code() == ssh2::ErrorCode::Session(-37) => {
+                // libssh2 is still negotiating a channel/listener. There is
+                // no owned handle to close, and abandoning the pending
+                // request could attach a later attempt to the wrong peer.
                 terminal.close();
                 return Err("tunnel_timeout".into());
             }
@@ -128,7 +131,7 @@ impl Tunnels {
             Bound::Local(listener)
         } else {
             let _gate = terminal.remote.gate.try_lock().map_err(|_| "tunnel_busy")?;
-            let (listener, port) = ssh_retry(&terminal, || {
+            let (listener, port) = open_ssh_resource(&terminal, || {
                 terminal.ssh_session().channel_forward_listen(
                     config.bind_port,
                     Some(&config.bind_ip),
@@ -216,7 +219,7 @@ fn listen(t: Arc<Tunnel>, mut listener: Bound) {
         };
         let pair = match &mut listener {
             Bound::Local(l) => match l.accept() {
-                Ok((tcp, source)) => match ssh_retry(&t.terminal, || {
+                Ok((tcp, source)) => match open_ssh_resource(&t.terminal, || {
                     t.terminal.ssh_session().channel_direct_tcpip(
                         &config.target_host,
                         config.target_port,
@@ -285,9 +288,7 @@ fn listen(t: Arc<Tunnel>, mut listener: Bound) {
     // disconnect also releases it; cancellation acknowledgement is server-owned.
 }
 fn close_channel(terminal: &SshTerminal, channel: &mut ssh2::Channel) {
-    if ssh_retry(terminal, || channel.close()).is_ok() {
-        let _ = ssh_retry(terminal, || channel.wait_close());
-    }
+    let _ = terminal.finish_channel(channel, Instant::now() + Duration::from_secs(5));
 }
 fn bridge(t: &Tunnel, mut tcp: TcpStream, mut channel: ssh2::Channel) {
     #[cfg(test)]

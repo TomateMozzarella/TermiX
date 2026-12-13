@@ -154,6 +154,9 @@ fn real_ssh_password_unicode_interactive_input_resize_exit_and_reconnect() {
     let terminal = manager.get(&id).unwrap();
     receive(&terminal, "ö");
     let metrics = crate::monitor::sample(&terminal).unwrap();
+    let next_metrics = crate::monitor::sample(&terminal).unwrap();
+    assert_eq!(next_metrics.windows, metrics.windows);
+    assert!(!terminal.is_closed());
     assert_eq!(metrics.ssh_sessions, Some(3));
     assert_eq!(metrics.memory_used, 1536 * 1024);
     terminal.write(b"after-monitor\r").unwrap();
@@ -433,6 +436,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     };
     assert_eq!(conflict.path, remote);
     assert!(!conflict.directory);
+    assert!(matches!(crate::sftp::list(&terminal, "/"), Err(error) if error == "sftp_busy"));
     assert!(crate::sftp::resolve_upload_conflict(&terminal, &interactive_id, "stale", true).is_err());
     crate::sftp::resolve_upload_conflict(&terminal, &interactive_id, &conflict.id, false).unwrap();
     assert_eq!(finish(&terminal).state, "done");

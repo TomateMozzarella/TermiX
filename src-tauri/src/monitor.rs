@@ -235,6 +235,13 @@ pub fn sample(terminal: &SshTerminal) -> Result<Sample, String> {
 }
 
 fn collect(terminal: &SshTerminal, command: &str, deadline: Instant) -> Result<String, String> {
+    let mut pending = terminal.remote.monitor_cleanup.lock().map_err(|_| "monitor_busy")?;
+    if let Some(channel) = pending.as_mut() {
+        if !terminal.finish_channel(channel, Instant::now() + Duration::from_millis(250)) {
+            return Err("monitor_busy".into());
+        }
+        *pending = None;
+    }
     let retry = |op: &mut dyn FnMut() -> Result<ssh2::Channel, ssh2::Error>| loop {
         match op() {
             Ok(v) => return Ok(v),
@@ -279,7 +286,10 @@ fn collect(terminal: &SshTerminal, command: &str, deadline: Instant) -> Result<S
         }
         String::from_utf8(data).map_err(|_| "monitor_unavailable".into())
     })();
-    let _ = channel.close();
+    if !terminal.finish_channel(&mut channel, Instant::now() + Duration::from_millis(250)) {
+        // Keep ownership and finish this close before opening another channel.
+        *pending = Some(channel);
+    }
     result
 }
 #[cfg(test)]

@@ -511,6 +511,24 @@ impl SshTerminal {
     pub fn ssh_session(&self) -> &ssh2::Session {
         &self.session
     }
+    /// Finish an established channel without closing the shared SSH transport.
+    /// Returns false when a close acknowledgement is still pending.
+    pub(crate) fn finish_channel(&self, channel: &mut ssh2::Channel, deadline: Instant) -> bool {
+        while !self.is_closed() {
+            match channel.close().and_then(|_| channel.wait_close()) {
+                Err(error) if error.code() == ssh2::ErrorCode::Session(-37) => {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        return false;
+                    }
+                    std::thread::sleep(remaining.min(Duration::from_millis(10)));
+                }
+                _ => return true,
+            }
+        }
+        true
+    }
+
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
     }

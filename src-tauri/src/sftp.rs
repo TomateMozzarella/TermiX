@@ -14,7 +14,8 @@ use std::{
 
 #[derive(Default)]
 pub struct Remote {
-    pub gate: Mutex<()>,
+    pub gate: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) monitor_cleanup: Mutex<Option<ssh2::Channel>>,
     pub(crate) monitor_platform: Mutex<Option<crate::monitor::Platform>>,
     pub local_browser: Mutex<Option<crate::local_files::Browser>>,
     pub(crate) subsystem: Mutex<Option<ssh2::Sftp>>,
@@ -25,6 +26,7 @@ pub struct Remote {
 pub(crate) struct Handle<'a> {
     pub(crate) file: ssh2::File,
     pub(crate) terminal: &'a SshTerminal,
+    pub(crate) closed: bool,
 }
 impl std::ops::Deref for Handle<'_> {
     type Target = ssh2::File;
@@ -37,9 +39,23 @@ impl std::ops::DerefMut for Handle<'_> {
         &mut self.file
     }
 }
+impl Handle<'_> {
+    pub(crate) fn close(&mut self) -> Result<(), ssh2::Error> {
+        if self.closed {
+            return Ok(());
+        }
+        let result = self.file.close();
+        // ssh2 consumes the handle on success or a definitive error.
+        self.closed = !matches!(&result, Err(error) if error.code() == ssh2::ErrorCode::Session(-37));
+        result
+    }
+}
 impl Drop for Handle<'_> {
     fn drop(&mut self) {
-        let _ = retry(self.terminal, None, || self.file.close());
+        if !self.closed {
+            let terminal = self.terminal;
+            let _ = retry(terminal, None, || self.close());
+        }
     }
 }
 pub struct Transfer {
@@ -191,6 +207,7 @@ pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
     let mut directory = Handle {
         file: retry(terminal, None, || sftp.opendir(&canonical))?,
         terminal,
+        closed: false,
     };
     let mut entries = Vec::new();
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -409,7 +426,7 @@ fn start_inner(
         return Err("sftp_busy".into());
     }
     // Acquire the gate before creating a task: no orphaned 'running' state.
-    let gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
+    let gate = terminal.remote.gate.clone().try_lock_owned().map_err(|_| "sftp_busy")?;
     let id = uuid::Uuid::new_v4().to_string();
     let name = remote
         .file_name()
@@ -432,10 +449,9 @@ fn start_inner(
             conflict_decision: None,
         }),
     });
-    *slot = Some(Arc::clone(&task));
-    drop(slot);
-    drop(gate);
-    std::thread::spawn(move || {
+    let published = Arc::clone(&task);
+    std::thread::Builder::new().spawn(move || {
+        let _gate = gate;
         let local = match source {
             Some(source) => source,
             None if upload => LocalTransfer::UploadPath(&local),
@@ -455,7 +471,8 @@ fn start_inner(
             p.conflict_decision = None;
             p.error = result.err();
         }
-    });
+    }).map_err(|_| "sftp_failed")?;
+    *slot = Some(published);
     Ok(id)
 }
 pub(crate) fn io_retry<T>(
@@ -537,7 +554,6 @@ fn transfer(
     overwrite: bool,
     aggregate: bool,
 ) -> Result<(), String> {
-    let _gate = terminal.remote.gate.lock().map_err(|_| "ssh_state")?;
     let cancelled = Some(&task.cancel);
     let mut subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
     if subsystem.is_none() {
@@ -600,6 +616,7 @@ fn transfer(
                 let mut existing = Handle {
                     file: retry(terminal, cancelled, || sftp.open(remote))?,
                     terminal,
+                    closed: false,
                 };
                 if matching_prefix(terminal, task, &mut existing, file, size, &mut buffer)? {
                     verify_upload_file(Some(file), original.as_ref())?;
@@ -645,6 +662,7 @@ fn transfer(
                 )
             })?,
             terminal,
+            closed: false,
         };
         let result = (|| -> Result<(), String> {
             let verify_upload = || -> Result<(), String> {
@@ -729,6 +747,7 @@ fn transfer(
         let mut source = Handle {
             file: retry(terminal, cancelled, || sftp.open(remote))?,
             terminal,
+            closed: false,
         };
         task.status.lock().map_err(|_| "ssh_state")?.total = stat.size.unwrap_or(0);
         let parent = local.parent().ok_or("sftp_local")?;
@@ -877,6 +896,7 @@ pub fn file_action(terminal: &SshTerminal, value: &str, action: &str) -> Result<
                     )
                 })?,
                 terminal,
+                closed: false,
             };
             drop(handle);
             Ok(())
@@ -977,7 +997,6 @@ fn folder_transfer(
         wait_for_transfer(terminal, task)?;
         let remote = destination.join(&item.relative);
         {
-            let _gate = terminal.remote.gate.lock().map_err(|_| "ssh_state")?;
             let mut subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
             if subsystem.is_none() {
                 *subsystem = Some(retry(terminal, Some(&task.cancel), || {
@@ -1081,7 +1100,7 @@ fn start_folder_inner(
     }) {
         return Err("sftp_busy".into());
     }
-    let gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
+    let gate = terminal.remote.gate.clone().try_lock_owned().map_err(|_| "sftp_busy")?;
     let id = uuid::Uuid::new_v4().to_string();
     let task = Arc::new(Transfer {
         cancel: AtomicBool::new(false),
@@ -1099,10 +1118,9 @@ fn start_folder_inner(
             conflict_decision: None,
         }),
     });
-    *slot = Some(task.clone());
-    drop(slot);
-    drop(gate);
-    std::thread::spawn(move || {
+    let published = Arc::clone(&task);
+    std::thread::Builder::new().spawn(move || {
+        let _gate = gate;
         let result = folder_transfer(&terminal, &task, &remote, &local, overwrite, strict_path);
         if let Ok(mut status) = task.status.lock() {
             status.state = if result.is_ok() {
@@ -1117,7 +1135,8 @@ fn start_folder_inner(
             status.conflict_decision = None;
             status.error = result.err();
         }
-    });
+    }).map_err(|_| "sftp_failed")?;
+    *slot = Some(published);
     Ok(id)
 }
 #[cfg(test)]
