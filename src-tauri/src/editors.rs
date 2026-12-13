@@ -14,6 +14,14 @@ pub fn validate_path(path: &str, require_file: bool) -> Result<(), String> {
     {
         return Err("editor_file_missing".into());
     }
+    #[cfg(unix)]
+    if require_file {
+        use std::os::unix::fs::PermissionsExt;
+        let metadata = std::fs::metadata(path).map_err(|_| "editor_file_missing")?;
+        if metadata.permissions().mode() & 0o111 == 0 {
+            return Err("editor_file_missing".into());
+        }
+    }
     Ok(())
 }
 
@@ -89,7 +97,11 @@ fn registered_path(executable: &str) -> Option<PathBuf> {
             if result == 0 {
                 if let Some(length) = value.iter().position(|c| *c == 0) {
                     if let Ok(value) = String::from_utf16(&value[..length]) {
-                        let path = PathBuf::from(value);
+                        let value = value.trim();
+                        let executable = value.strip_prefix('"')
+                            .and_then(|path| path.strip_suffix('"'))
+                            .unwrap_or(value);
+                        let path = PathBuf::from(executable);
                         if path.is_absolute() && path.is_file() {
                             return Some(path);
                         }
@@ -117,6 +129,13 @@ mod tests {
             super::first_existing(vec![dir.join("missing.exe"), editor.clone()]),
             Some(editor.to_string_lossy().into_owned())
         );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert!(super::validate_path(&editor.to_string_lossy(), true).is_err());
+            std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
         assert!(super::validate_path(&editor.to_string_lossy(), true).is_ok());
         assert!(super::validate_path("relative.exe", true).is_err());
         assert!(super::validate_path(&dir.join("missing.exe").to_string_lossy(), true).is_err());

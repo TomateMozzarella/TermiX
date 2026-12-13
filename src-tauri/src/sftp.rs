@@ -171,6 +171,7 @@ fn retry_with_sftp_failure<T>(
     }
 }
 pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
+    let started = Instant::now();
     let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
     let requested = path(value)?;
     let mut subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
@@ -223,6 +224,7 @@ pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
             .cmp(&a.directory)
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
+    tracing::debug!(target: "termix::ssh_timing", phase = "sftp_listing", elapsed_ms = started.elapsed().as_millis() as u64);
     Ok(Listing {
         path: remote_string(&canonical)?,
         entries,

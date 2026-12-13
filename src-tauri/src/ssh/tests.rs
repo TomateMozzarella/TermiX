@@ -629,7 +629,7 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     std::fs::write(&fixture_file, [0, 255, 0]).unwrap();
     assert!(crate::document::open(&terminal, &remote).is_err());
     assert!(crate::document::open(&terminal, "/large.bin").is_err());
-    crate::document::close(&terminal, &doc.token).unwrap();
+    crate::document::close(&terminal, &doc.token, true).unwrap();
     assert!(crate::document::save(&terminal, &doc.token, "closed".into()).is_err());
     manager.close(&id);
 }
@@ -791,4 +791,31 @@ fn tcp_tunnels_forward_both_directions_and_stop_without_restarting_ssh() {
     }
     stop.store(true, Ordering::Release);
     worker.join().unwrap();
+}
+
+#[test]
+fn reserves_connection_capacity_before_credentials_can_be_saved() {
+    let dir = directory();
+    let manager = SshManager::new(dir.join("known-hosts.json"));
+    let mut reservations: Vec<_> = (0..LIMIT).map(|_| manager.reserve_session().unwrap()).collect();
+    assert!(matches!(manager.reserve_session(), Err(error) if error == "ssh_limit"));
+    reservations.pop();
+    assert!(manager.reserve_session().is_ok());
+    std::fs::remove_dir(&dir).unwrap();
+}
+
+#[test]
+fn host_key_writers_share_the_same_os_lock() {
+    let dir = directory();
+    let pins = dir.join("known-hosts.json");
+    let manager = SshManager::new(pins.clone());
+    let first = manager.lock_pins().unwrap();
+    let second = std::fs::OpenOptions::new().read(true).write(true)
+        .open(pins.with_extension("lock")).unwrap();
+    assert!(second.try_lock().is_err());
+    drop(first);
+    assert!(second.try_lock().is_ok());
+    drop(second);
+    std::fs::remove_file(pins.with_extension("lock")).unwrap();
+    std::fs::remove_dir(&dir).unwrap();
 }

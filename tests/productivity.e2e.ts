@@ -19,7 +19,13 @@ test('external opening is nonmodal; unchanged return stays in terminal and chang
  const dialog=page.getByRole('dialog',{name:'Transfer external changes?',exact:true});await expect(dialog).toBeVisible();expect(await page.evaluate(()=>(window as any).editorSaved)).toBeUndefined();
  await dialog.getByRole('button',{name:'Later',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.getByRole('button',{name:/^External files/}).click();await page.getByRole('button',{name:'Review changes',exact:true}).click();await page.getByRole('button',{name:'Transfer to server',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).editorSaved)).toBe('external edit');await expect(page.getByRole('dialog')).toHaveCount(0);
- await page.getByRole('button',{name:'Finish editing',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='editor_close').length)).toBe(1);
+ await page.getByRole('button',{name:'Finish editing',exact:true}).click();
+ const finish=page.getByRole('dialog',{name:'Confirm changes',exact:true});
+ await finish.getByRole('button',{name:'Cancel',exact:true}).last().click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='editor_close').length)).toBe(0);
+ await page.getByRole('button',{name:'Finish editing',exact:true}).click();
+ await finish.getByRole('button',{name:'Confirm',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='editor_close').length)).toBe(1);
 });
 
 test('visible find/replace, read-only comparison and maximized editor preserve buffers', async ({page}) => {

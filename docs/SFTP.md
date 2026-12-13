@@ -1,6 +1,6 @@
 # SFTP navigation
 
-Under **Settings → Files**, choose the default SFTP starting directory and whether to open SFTP automatically. A saved SSH session can inherit the global directory, use the server's default with a dot, or specify an absolute path. Switching tabs keeps the last directory for the live connection. Right-click the file list and choose **Open SFTP start folder** to return to the effective start path.
+Under **Settings → Files**, choose the default SFTP starting directory and whether to open SFTP automatically. A saved SSH session can inherit the global directory, use the server's default with a dot, or specify an absolute path. The server’s starting directory can differ from the interactive shell’s home. Use the actual absolute home path as the session override when the server starts in a parent folder. Switching tabs keeps the last directory for the live connection. Right-click the file list and choose **Open SFTP start folder** to return to the effective start path.
 
 Enable **Follow the terminal folder by default** under **Settings → Files**. Under **Active SSH session**, you can override that choice for the current connection.
 

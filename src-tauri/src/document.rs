@@ -21,6 +21,29 @@ pub struct Document {
     local: Option<PathBuf>,
 }
 
+fn remove_working_copy(path: &std::path::Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    if let Some(dir) = path.parent() {
+        // Other files may have been created by the external editor.
+        let _ = std::fs::remove_dir(dir);
+    }
+    Ok(())
+}
+
+struct PendingWorkingCopy(Option<PathBuf>);
+
+impl Drop for PendingWorkingCopy {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.as_deref() {
+            let _ = remove_working_copy(path);
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct OutputCopies(std::sync::Mutex<Vec<OutputCopy>>);
 
@@ -355,22 +378,14 @@ pub fn save(terminal: &SshTerminal, token: &str, text: String) -> Result<(), Str
     }
     result
 }
-pub fn close(terminal: &SshTerminal, token: &str) -> Result<(), String> {
-    if let Some(document) = terminal
-        .documents
-        .0
-        .lock()
-        .map_err(|_| "ssh_state")?
-        .remove(token)
-    {
-        if let Some(file) = document.local {
-            let parent = file.parent().map(|p| p.to_path_buf());
-            let _ = std::fs::remove_file(file);
-            if let Some(dir) = parent {
-                let _ = std::fs::remove_dir(dir);
-            }
+pub fn close(terminal: &SshTerminal, token: &str, discard_external: bool) -> Result<(), String> {
+    let mut docs = terminal.documents.0.lock().map_err(|_| "ssh_state")?;
+    if discard_external {
+        if let Some(file) = docs.get(token).and_then(|document| document.local.as_deref()) {
+            remove_working_copy(file).map_err(|_| "sftp_local")?;
         }
     }
+    docs.remove(token);
     Ok(())
 }
 pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Result<String, String> {
@@ -383,15 +398,6 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
     }
     // The OS per-user temp directory inherits the current user's ACL. The
     // random private subdirectory is never selected through frontend IPC.
-    let dir = std::env::temp_dir().join(format!("termix-edit-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir(&dir).map_err(|_| "sftp_local")?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|_| "sftp_local")?;
-    }
-    let local = dir.join(working_name(&doc.path));
     let subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
     let (bytes, _) = read(
         terminal,
@@ -401,6 +407,19 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
     if digest(&bytes) != doc.hash {
         return Err("editor_conflict".into());
     }
+    let temp = std::env::temp_dir();
+    #[cfg(unix)]
+    let temp = temp.canonicalize().map_err(|_| "sftp_local")?;
+    let dir = temp.join(format!("termix-edit-{}", uuid::Uuid::new_v4()));
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&dir).map_err(|_| "sftp_local")?;
+    let local = dir.join(working_name(&doc.path));
+    let mut cleanup = PendingWorkingCopy(Some(local.clone()));
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -415,12 +434,11 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
-    if command.spawn().is_err() {
-        let _ = std::fs::remove_file(&local);
-        let _ = std::fs::remove_dir(&dir);
-        return Err("editor_launch".into());
-    }
-    doc.local = Some(local);
+    let mut child = command.spawn().map_err(|_| "editor_launch")?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    doc.local = cleanup.0.take();
     Ok(doc.hash.clone())
 }
 pub fn reload_external(terminal: &SshTerminal, token: &str) -> Result<String, String> {
@@ -429,14 +447,12 @@ pub fn reload_external(terminal: &SshTerminal, token: &str) -> Result<String, St
         .get(token)
         .and_then(|d| d.local.as_ref())
         .ok_or("editor_closed")?;
-    let metadata = std::fs::symlink_metadata(file).map_err(|_| "sftp_local")?;
-    if !metadata.is_file() || metadata.file_type().is_symlink() {
-        return Err("editor_type".into());
-    }
     let mut bytes = Vec::new();
-    std::fs::File::open(file)
-        .map_err(|_| "sftp_local")?
-        .take(MAX as u64 + 1)
+    #[cfg(windows)]
+    let input = crate::local_files::open_editor_copy(file)?;
+    #[cfg(not(windows))]
+    let input = crate::local_files::open_verified_file(file)?;
+    input.take(MAX as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| "sftp_local")?;
     if bytes.len() > MAX || bytes.contains(&0) {
@@ -520,6 +536,15 @@ fn working_name(path: &std::path::Path) -> String {
 }
 #[cfg(test)]
 mod filename_tests {
+    #[test]
+    fn failed_editor_launch_removes_the_pending_working_copy() {
+        let path = std::env::temp_dir().join(format!("termix-edit-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&path).unwrap();
+        let file = path.join("working.txt");
+        std::fs::write(&file, b"fixture data").unwrap();
+        drop(super::PendingWorkingCopy(Some(file)));
+        assert!(!path.exists());
+    }
     #[test]
     fn preserves_remote_basename_and_handles_windows_reserved_names() {
         use std::path::Path;

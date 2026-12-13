@@ -23,6 +23,11 @@ test("SFTP retries busy listings, remembers its folder and follows shell reports
   await page.getByRole("button", {name: "Connect", exact: true}).click();
   const files = page.getByRole("region", {name: "Files", exact: true});
   await expect(files.getByRole("button", {name: "project", exact: true})).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).testCalls
+    .filter((call: any) => call.command === "sftp_list" || call.command === "ssh_monitor")
+    .slice(0, 4).map((call: any) => call.command)))
+    .toEqual(["sftp_list", "sftp_list", "sftp_list", "ssh_monitor"]);
+
   const hidden = files.getByRole("button", {name: "Show hidden files and folders"});
   await hidden.click();
   await expect(files.getByText(".env", {exact: true})).toHaveCount(0);
@@ -48,6 +53,8 @@ test("SFTP retries busy listings, remembers its folder and follows shell reports
   await page.getByRole("button", {name: "Settings", exact: true}).click();
   const settings = page.getByRole("dialog", {name: "Your workspace"});
   await settings.getByRole("tab", {name: "Files", exact: true}).click();
+  await expect(settings.getByText("Session start path", {exact: false})).toContainText("/srv");
+  await expect(settings.getByText("Open SFTP folder", {exact: false})).toContainText("/srv/project");
   await settings.getByLabel("Show Run script buttons in SFTP file rows").uncheck();
   await settings.getByLabel("Follow the terminal folder by default").check();
   await settings.getByRole("button", {name: "Save changes", exact: true}).click();
@@ -94,6 +101,19 @@ test("SFTP retries busy listings, remembers its folder and follows shell reports
   await settings.getByRole("button", {name: "Save changes", exact: true}).click();
   await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv/project");
   await expect.poll(setupWrites).toHaveLength(1);
+
+  await page.evaluate(() => {
+    (window as any).sftpFailure = "sftp_failed";
+    (window as any).terminalOutput = "\x1b]7;file://example.test/srv\x07";
+  });
+  await expect(files.getByRole("alert")).toBeVisible();
+  await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv/project");
+  await page.evaluate(() => {
+    (window as any).sftpFailure = undefined;
+    (window as any).terminalOutput = "\x1b]7;file://example.test/srv\x07";
+  });
+  await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv");
+  await expect(files.getByRole("alert")).toHaveCount(0);
 });
 
 test("terminal selection copies via Ctrl+C and right-click", async ({page}) => {

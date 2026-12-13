@@ -46,13 +46,25 @@ pub(crate) fn is_link(meta: &fs::Metadata) -> bool {
 
 #[cfg(windows)]
 pub fn open_verified_file(path: &Path) -> Result<fs::File, String> {
+    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+    open_windows_file(path, FILE_SHARE_READ)
+}
+
+#[cfg(windows)]
+pub fn open_editor_copy(path: &Path) -> Result<fs::File, String> {
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE};
+    open_windows_file(path, FILE_SHARE_DELETE | FILE_SHARE_READ | FILE_SHARE_WRITE)
+}
+
+#[cfg(windows)]
+fn open_windows_file(path: &Path, share: u32) -> Result<fs::File, String> {
     use std::os::windows::fs::OpenOptionsExt;
-    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ};
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
     // Open the selected file once. Validate the final name of that handle before transfer,
     // so changing a directory or replacing the file by a junction cannot redirect the upload.
     let file = fs::OpenOptions::new()
         .read(true)
-        .share_mode(FILE_SHARE_READ)
+        .share_mode(share)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
         .open(path)
         .map_err(|_| "sftp_local")?;
@@ -64,13 +76,47 @@ pub fn open_verified_file(path: &Path) -> Result<fs::File, String> {
     Ok(file)
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 pub fn open_verified_file(path: &Path) -> Result<fs::File, String> {
-    let file = fs::File::open(path).map_err(|_| "sftp_local")?;
-    if !file.metadata().map_err(|_| "sftp_local")?.is_file() {
-        return Err("sftp_type".into());
+    use std::{
+        ffi::CString,
+        os::{fd::{AsRawFd, FromRawFd}, unix::ffi::OsStrExt},
+        path::Component,
+    };
+
+    let mut components = path.components().peekable();
+    if components.next() != Some(Component::RootDir) {
+        return Err("sftp_local".into());
     }
-    Ok(file)
+    let mut parent = fs::File::open("/").map_err(|_| "sftp_local")?;
+    while let Some(Component::Normal(name)) = components.next() {
+        let name = CString::new(name.as_bytes()).map_err(|_| "sftp_local")?;
+        let leaf = components.peek().is_none();
+        let kind = if leaf { libc::O_NONBLOCK } else { libc::O_DIRECTORY };
+        // Open relative to the already verified directory descriptor. Neither
+        // a replaced ancestor nor a symlink can redirect this open.
+        let fd = unsafe {
+            libc::openat(parent.as_raw_fd(), name.as_ptr(),
+                libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | kind)
+        };
+        if fd < 0 {
+            return Err("sftp_local".into());
+        }
+        let file = unsafe { fs::File::from_raw_fd(fd) };
+        if leaf {
+            return if file.metadata().map_err(|_| "sftp_local")?.is_file() {
+                Ok(file)
+            } else {
+                Err("sftp_type".into())
+            };
+        }
+        parent = file;
+    }
+    Err("sftp_local".into())
+}
+#[cfg(not(any(windows, unix)))]
+pub fn open_verified_file(_path: &Path) -> Result<fs::File, String> {
+    Err("sftp_local".into())
 }
 
 impl Browser {
@@ -327,6 +373,26 @@ mod tests {
             .navigate(None, false, display_root.parent())
             .is_err());
         assert_eq!(browser.current_directory().unwrap(), current);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod unix_path_tests {
+    #[test]
+    fn refuses_symlinks_in_any_path_component() {
+        use super::{fs, open_verified_file};
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().canonicalize().unwrap()
+            .join(format!("termix-upload-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(root.join("actual")).unwrap();
+        fs::write(root.join("actual/file.txt"), b"fixture").unwrap();
+        symlink(root.join("actual"), root.join("alias")).unwrap();
+        symlink(root.join("actual/file.txt"), root.join("alias.txt")).unwrap();
+        assert!(open_verified_file(&root.join("actual/file.txt")).is_ok());
+        assert!(open_verified_file(&root.join("alias/file.txt")).is_err());
+        assert!(open_verified_file(&root.join("alias.txt")).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 }

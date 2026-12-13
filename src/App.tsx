@@ -5,7 +5,7 @@ import { readPuttySessions } from "./puttyImport";
 import { readOpenSshSessions } from "./openSshImport";
 import { useCallback, lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { bashFolderSetupCommand } from "./sftpShell";
-import type { SftpViewState, ConflictPolicy } from "./SftpPane";
+import type { SftpViewState, ConflictPolicy, TerminalFolderReport } from "./SftpPane";
 import type { TerminalWriter } from "./TerminalPane";
 import { useWindowClosing } from "./windowClosing";
 import {version} from "../package.json";
@@ -68,7 +68,8 @@ export default function App() {
     try { localStorage.setItem("termix-sftp-show-hidden", String(value)); } catch { /* unavailable storage */ }
   }
   const sftpViews = useRef(new Map<string, SftpViewState>());
-  const [terminalFolders, setTerminalFolders] = useState<Record<string, string>>({});
+  const [terminalFolders, setTerminalFolders] = useState<Record<string, TerminalFolderReport>>({});
+  const [listingsSettled, setListingsSettled] = useState<string[]>([]);
   const activeTerminal = tabs.find(tab => tab.id === activeTab);
   const activeTerminalRef=useRef(activeTerminal);activeTerminalRef.current=activeTerminal;
   const [sidebarWidth, setSidebarWidth] = useState(310);
@@ -104,6 +105,7 @@ export default function App() {
     for (const id of sftpViews.current.keys()) {
       if (!live.has(id)) sftpViews.current.delete(id);
     }
+    setListingsSettled(old => old.some(id => !live.has(id)) ? old.filter(id => live.has(id)) : old);
     setTerminalFolders(old => Object.keys(old).some(id => !live.has(id))
       ? Object.fromEntries(Object.entries(old).filter(([id]) => live.has(id)))
       : old);
@@ -498,8 +500,10 @@ export default function App() {
         const value = await pickSessionImport();
         if (value) setIncoming(folder ? {...value, folders: [folder], sessions: value.sessions.map(session => ({...session, group: folder.id}))} : value);
       })}
-      onExport={scope => void run(async () => { if (await exportSessions(scope)) setNotice("exportDone"); })}/></div>{visible.sftpLayout === "shared" && filesOpen && activeTransport && <Suspense fallback={<span>SFTP…</span>}><SftpPane key={activeTransport} id={activeTransport} language={lang} initialPath={activeTerminal?.connection?.sftpStart ?? visible.sftpStart}
-      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]} defaultFollow={preferences?.sftpFollowTerminal ?? false}
+      onExport={scope => void run(async () => { if (await exportSessions(scope)) setNotice("exportDone"); })}/></div>{visible.sftpLayout === "shared" && filesOpen && activeTransport && <Suspense fallback={<span>SFTP…</span>}><SftpPane key={activeTransport} id={activeTransport} language={lang} initialPath={activeTerminal?.connection?.sftpStart ?? preferences?.sftpStart ?? "."}
+      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]}
+      onListingSettled={() => setListingsSettled(old => old.includes(activeTransport) ? old : [...old, activeTransport])}
+      defaultFollow={preferences?.sftpFollowTerminal ?? false}
       showHidden={sftpShowHidden} onShowHiddenChange={updateSftpShowHidden}
       conflictPolicy={uploadPolicy} canRememberConflict={!!uploadPolicyKey} onRememberConflict={rememberUploadPolicy}
       scriptButtons={visible.sftpScriptButtons} scriptTarget={sftpTargetName}
@@ -519,17 +523,19 @@ export default function App() {
       </>}
       {tabs.map(tab => <div key={tab.id} className={`terminal-layer ${splitVisible?.includes(tab.id) ? "split-layer" : ""} ${tab.id === activeTab ? "active-layer" : ""}`} onPointerDown={() => { if (splitVisible) setActiveTab(tab.id); }} style={{ display: activeTab === tab.id || splitVisible?.includes(tab.id) ? "flex" : "none", flexDirection: "column", ...(splitVisible?.includes(tab.id) ? { inset: "auto", top:`${offset(Math.floor(splitVisible.indexOf(tab.id)/splitColumns), splitRows, rowBoundary)}%`,left:`${columnEdges[splitVisible.indexOf(tab.id)%splitColumns]}%`,width:`${columnEdges[splitVisible.indexOf(tab.id)%splitColumns + 1] - columnEdges[splitVisible.indexOf(tab.id)%splitColumns]}%`,height:`${splitRows === 1 ? 100 : splitVisible.indexOf(tab.id) < splitColumns ? rowBoundary : 100-rowBoundary}%`,padding:"5px" } : {}) }}>{splitVisible?.includes(tab.id)&&<div className="split-pane-heading"><Terminal size={15} aria-hidden="true"/><strong title={tab.title}>{tab.title}</strong><span>{tab.kind === "ssh" ? "SSH" : ui("Local", "Lokal")}</span><button className="icon-button small" aria-label={`${lang==="de"?"Terminal fokussieren":"Focus terminal"}: ${tab.title}`} title={lang==="de"?"Einzeln anzeigen":"Show on its own"} onClick={()=>{setActiveTab(tab.id);setSplit(null);}}>↗</button></div>}<TerminalWindow popup={popouts[tab.id]} title={tab.title} appearanceKey={`${theme}:${lang}:${visible.accent}:${visible.uiScale}`} returnLabel={ui("Return to workspace", "Zurück zum Arbeitsbereich")} onReturn={() => reattachTerminal(tab.id, popouts[tab.id])}><Suspense fallback={<span role="status">{tr("openTerminal")}…</span>}><TerminalPane onWorkingDirectory={path => {
         const id = tab.transportId;
-        if (id) setTerminalFolders(old => old[id] === path ? old : { ...old, [id]: path });
+        if (id) setTerminalFolders(old => ({ ...old, [id]: { path } }));
       }} onUserInput={text => { if (macroVisible.current) macroInput.current?.(`${tab.id}:${tab.transportId ?? ""}`, text); }} onInputReady={write => markInput(tab.id, write)} tab={tab} onOpenOutput={text => {
         if (visible.editor === "integrated") setTerminalOutput({title: tab.title, text});
         else void run(async () => { await invoke("editor_terminal_output", {text}); });
-      }} active={activeTab === tab.id && !modalOpen} focusOnActivate={!keyboardTabs} fontSize={tab.fontSize ?? visible.fontSize} theme={visible.terminalPalette === "auto" ? theme : visible.terminalPalette} accent={visible.accent} language={lang} onReconnect={() => { const session = tab.temporary ? tab.connection : catalog.sessions.find(s => s.id === tab.sessionId) ?? tab.connection; if (session) setSshTarget({ session, replaces: tab.id, temporary: tab.temporary }); if (popouts[tab.id]) window.focus(); }}/></Suspense></TerminalWindow></div>)}</div>{visible.sftpLayout === "panel" && filesOpen && activeTransport && <><div className="pane-resizer" role="separator" aria-label={lang === "de" ? "Dateibrowser vergrößern" : "Resize file browser"} aria-orientation="vertical" aria-valuenow={filesWidth} tabIndex={0} onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setFilesWidth(w => Math.max(280, Math.min(window.innerWidth * .6, w + (e.key === "ArrowLeft" ? 20 : -20)))); } }} onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setFilesWidth(Math.max(280, Math.min(window.innerWidth * .6, visible.sftpSide === "right" ? window.innerWidth - e.clientX : e.clientX - sidebarWidth - 6))); }} onPointerUp={e => e.currentTarget.releasePointerCapture(e.pointerId)}/><div className="files-container" style={{ width: filesWidth }}><Suspense fallback={<span>SFTP…</span>}><SftpPane key={activeTransport} id={activeTransport} language={lang} initialPath={activeTerminal?.connection?.sftpStart ?? visible.sftpStart}
-      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]} defaultFollow={preferences?.sftpFollowTerminal ?? false}
+      }} active={activeTab === tab.id && !modalOpen} focusOnActivate={!keyboardTabs} fontSize={tab.fontSize ?? visible.fontSize} theme={visible.terminalPalette === "auto" ? theme : visible.terminalPalette} accent={visible.accent} language={lang} onReconnect={() => { const session = tab.temporary ? tab.connection : catalog.sessions.find(s => s.id === tab.sessionId) ?? tab.connection; if (session) setSshTarget({ session, replaces: tab.id, temporary: tab.temporary }); if (popouts[tab.id]) window.focus(); }}/></Suspense></TerminalWindow></div>)}</div>{visible.sftpLayout === "panel" && filesOpen && activeTransport && <><div className="pane-resizer" role="separator" aria-label={lang === "de" ? "Dateibrowser vergrößern" : "Resize file browser"} aria-orientation="vertical" aria-valuenow={filesWidth} tabIndex={0} onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setFilesWidth(w => Math.max(280, Math.min(window.innerWidth * .6, w + (e.key === "ArrowLeft" ? 20 : -20)))); } }} onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setFilesWidth(Math.max(280, Math.min(window.innerWidth * .6, visible.sftpSide === "right" ? window.innerWidth - e.clientX : e.clientX - sidebarWidth - 6))); }} onPointerUp={e => e.currentTarget.releasePointerCapture(e.pointerId)}/><div className="files-container" style={{ width: filesWidth }}><Suspense fallback={<span>SFTP…</span>}><SftpPane key={activeTransport} id={activeTransport} language={lang} initialPath={activeTerminal?.connection?.sftpStart ?? preferences?.sftpStart ?? "."}
+      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]}
+      onListingSettled={() => setListingsSettled(old => old.includes(activeTransport) ? old : [...old, activeTransport])}
+      defaultFollow={preferences?.sftpFollowTerminal ?? false}
       showHidden={sftpShowHidden} onShowHiddenChange={updateSftpShowHidden}
       conflictPolicy={uploadPolicy} canRememberConflict={!!uploadPolicyKey} onRememberConflict={rememberUploadPolicy}
       scriptButtons={visible.sftpScriptButtons} scriptTarget={sftpTargetName}
       onRunScript={command => sendSftpShellCommand(activeTransport, command)} theme={theme} onEdit={path => visible.editorOpenMode==="external"?setExternalRequest({id:activeTransport,path,nonce:makeId()}):setRemoteEditor({id:activeTransport,path})} onClose={() => setFilesOpen(false)}/></Suspense></div></>}</div>
-      {activeTransport&&<Suspense fallback={null}><RemoteMonitor key={activeTransport} id={activeTransport} language={lang}/></Suspense>}
+      {activeTransport && (!filesOpen || listingsSettled.includes(activeTransport)) && <Suspense fallback={null}><RemoteMonitor key={activeTransport} id={activeTransport} language={lang}/></Suspense>}
       <footer className="statusbar"><span title={status ? errorText(status, lang) : ""}><Activity size={15}/>{status ? errorText(status, lang) : notice ? tr(notice) : tabs.find(tab => tab.id === activeTab)?.kind === "ssh" ? "SSH" : tr("localWorkspace")}</span><span><HardDrive size={15}/>{catalog.sessions.length} {tr("sessions")}</span><span>{tabs.find(tab => tab.id === activeTab)?.fontSize ?? visible.fontSize} px<span className="status-divider">/</span>UTF-8</span><div id="external-files-slot"/></footer>
       {status && !modalOpen && <div className="workspace-notice" role="alert"><span>{errorText(status, lang)}</span>{status === "session_changed" && <button className="btn secondary" disabled={busy} onClick={() => void run(async () => { setCatalog(await reloadCatalog()); })}>{tr("reloadLibrary")}</button>}<button className="icon-button" aria-label={tr("closeDialog")} onClick={() => setStatus("")}><X size={17}/></button></div>}
     </main></div>
@@ -639,7 +645,9 @@ export default function App() {
       </>}>{closeWarnings.map((warning, index) => <p key={index}>{warning}</p>)}</Modal>}
     {preferencesMode && preferences && <PreferencesDialog mode={preferencesMode} profiles={profiles} initial={preferences} shortcuts={shortcuts}
       sftpSession={activeTransport ? {
-        id: activeTransport, name: sftpTargetName, folder: terminalFolders[activeTransport], follow: sftpView(activeTransport).follow,
+        id: activeTransport, name: sftpTargetName, folder: terminalFolders[activeTransport]?.path, follow: sftpView(activeTransport).follow,
+        startOverride: activeTerminal?.connection?.sftpStart,
+        loadedPath: sftpView(activeTransport).listing?.path,
         setup: () => sendSftpShellCommand(activeTransport, bashFolderSetupCommand), uploadPolicy,
         resetUploadPolicy: () => rememberUploadPolicy("ask"),
       } : undefined}

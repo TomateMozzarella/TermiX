@@ -8,11 +8,12 @@ import { remoteText, type RemoteKey } from "./remoteText";
 import type { Language } from "./i18n";
 type Entry = { name: string; path: string; directory: boolean; link: boolean; regular?: boolean; size?: number; modified?: number };
 type Listing = { path: string; entries: Entry[] };
+export type TerminalFolderReport = { path: string };
 export type SftpViewState = {
   listing?: Listing;
   startPath?: string;
   follow?: boolean;
-  lastFollowed?: string;
+  lastFollowed?: TerminalFolderReport;
 };
 type LocalListing = {path: string; canGoUp: boolean; truncated: boolean; entries: {name: string; directory: boolean; size: number | null; token: string | null}[]};
 const DROP_LIMIT = 8 * 1024 * 1024;
@@ -20,13 +21,14 @@ export type ConflictPolicy = "ask" | "replace" | "skip";
 type UploadConflict = { id: string; path: string; directory: boolean };
 type Progress = { id: string; name: string; direction: string; state: string; bytes: number; total: number; error?: string; skippedLinks?:number; conflict?: UploadConflict };
 export function SftpPane({
-  id, language, initialPath, viewState, terminalFolder, defaultFollow, scriptButtons, scriptTarget, onRunScript, onEdit, onClose, showHidden, onShowHiddenChange, conflictPolicy, canRememberConflict, onRememberConflict,
+  id, language, initialPath, viewState, terminalFolder, onListingSettled, defaultFollow, scriptButtons, scriptTarget, onRunScript, onEdit, onClose, showHidden, onShowHiddenChange, conflictPolicy, canRememberConflict, onRememberConflict,
 }: {
   id: string;
   language: Language;
   initialPath: string;
   viewState: SftpViewState;
-  terminalFolder?: string;
+  terminalFolder?: TerminalFolderReport;
+  onListingSettled: () => void;
   defaultFollow: boolean;
   showHidden: boolean;
   conflictPolicy: ConflictPolicy;
@@ -53,13 +55,14 @@ export function SftpPane({
   useEffect(() => { setRememberConflict(false); setConflictError(""); }, [currentConflict?.id]);
   const [tree, setTree] = useState<Record<string, Entry[]>>({}), [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const follow = viewState.follow ?? defaultFollow;
+  const attemptedFolder = useRef<TerminalFolderReport>();
   const [script, setScript] = useState<{ path: string; command: string } | null>(null);
   const [scriptPending, setScriptPending] = useState(false);
   const scriptBusy = useRef(false);
   const history=useRef<string[]>([]),returning=useRef(false);
   const epoch = useRef(0), alive = useRef(true), currentPath = useRef(listing.path);
   const failure = (value: unknown) => { if (alive.current) setError(String(value)); };
-  async function navigate(path: string) {
+  async function navigate(path: string, report?: TerminalFolderReport) {
     const request = ++epoch.current; setBusy(true); setError("");
     try {
       for (let attempt = 0; alive.current && epoch.current === request; attempt++) {
@@ -78,6 +81,7 @@ export function SftpPane({
         returning.current = false;
         viewState.listing = result;
         viewState.startPath = initialPath;
+        if (report) viewState.lastFollowed = report;
         setSelected(null);
         setTree({});
         setExpanded({});
@@ -88,13 +92,23 @@ export function SftpPane({
       }
     }
     catch (e) { if (epoch.current === request) failure(e); }
-    finally { if (alive.current && epoch.current === request) setBusy(false); }
+    finally {
+      if (alive.current && epoch.current === request) {
+        setBusy(false);
+        onListingSettled();
+      }
+    }
   }
   useEffect(() => {
     alive.current = true;
     const startChanged = viewState.startPath !== undefined && viewState.startPath !== initialPath;
-    if (startChanged || !(follow && terminalFolder && viewState.lastFollowed !== terminalFolder)) {
-      void navigate(startChanged ? initialPath : viewState.listing?.path ?? initialPath);
+    const useExplicitStart = initialPath !== "." && !viewState.listing;
+    if (startChanged || useExplicitStart) {
+      // A configured start path wins over a report received during login.
+      attemptedFolder.current = terminalFolder;
+      void navigate(initialPath, terminalFolder);
+    } else if (!(follow && terminalFolder && viewState.lastFollowed !== terminalFolder)) {
+      void navigate(viewState.listing?.path ?? initialPath);
     }
     let timer: ReturnType<typeof setTimeout>;
     let previous = "";
@@ -154,10 +168,19 @@ export function SftpPane({
     }
   }
   useEffect(() => {
-    if (!follow) { viewState.lastFollowed = undefined; return; }
-    if (!terminalFolder || running || busy || viewState.lastFollowed === terminalFolder) return;
-    viewState.lastFollowed = terminalFolder;
-    if (terminalFolder !== currentPath.current || !viewState.listing) void navigate(terminalFolder);
+    if (!follow) {
+      viewState.lastFollowed = undefined;
+      attemptedFolder.current = undefined;
+      return;
+    }
+    if (!terminalFolder || running || busy || viewState.lastFollowed?.path === terminalFolder.path
+      || attemptedFolder.current === terminalFolder) return;
+    attemptedFolder.current = terminalFolder;
+    if (terminalFolder.path === currentPath.current && viewState.listing) {
+      viewState.lastFollowed = terminalFolder;
+    } else {
+      void navigate(terminalFolder.path, terminalFolder);
+    }
   }, [follow, terminalFolder, running, busy]);
 
   const eligibleScript = (entry?: Entry) =>

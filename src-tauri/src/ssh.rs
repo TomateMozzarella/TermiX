@@ -77,7 +77,7 @@ pub struct SshManager {
     pins_path: PathBuf,
     pending: Mutex<HashMap<String, Pending>>,
     sessions: Mutex<HashMap<String, Arc<SshTerminal>>>,
-    pins_lock: Mutex<()>,
+    opening: AtomicUsize,
     connecting: AtomicUsize,
     resolvers: Arc<AtomicUsize>,
 }
@@ -95,6 +95,10 @@ fn claim(count: &AtomicUsize) -> Result<Slot<'_>, String> {
         })
         .map_err(|_| "ssh_limit")?;
     Ok(Slot(count))
+}
+
+fn log_connection_time(phase: &str, started: Instant) {
+    tracing::debug!(target: "termix::ssh_timing", phase, elapsed_ms = started.elapsed().as_millis() as u64);
 }
 
 fn endpoint(host: &str, port: u16) -> String {
@@ -142,11 +146,31 @@ impl SshManager {
             pins_path: path,
             pending: Mutex::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
-            pins_lock: Mutex::new(()),
+            opening: AtomicUsize::new(0),
             connecting: AtomicUsize::new(0),
             resolvers: Arc::new(AtomicUsize::new(0)),
         }
     }
+    fn lock_pins(&self) -> Result<std::fs::File, String> {
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.pins_path.with_extension("lock"))
+            .map_err(|_| "known_hosts_failed")?;
+        lock.lock().map_err(|_| "known_hosts_failed")?;
+        Ok(lock)
+    }
+
+    fn reserve_session(&self) -> Result<Slot<'_>, String> {
+        let sessions = self.sessions.lock().map_err(|_| "ssh_state")?;
+        if sessions.len() + self.opening.load(Ordering::Acquire) >= LIMIT {
+            return Err("ssh_limit".into());
+        }
+        claim(&self.opening)
+    }
+
     fn pins(&self) -> Result<HashMap<String, Pin>, String> {
         match std::fs::read(&self.pins_path) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "known_hosts_invalid".into()),
@@ -172,6 +196,7 @@ impl SshManager {
         }
         // DNS lookup is kept off the UI thread and bounded separately. The
         // resolver worker owns no credentials or sockets if it outlives timeout.
+        let resolve_started = Instant::now();
         let name = host.clone();
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         self.resolvers
@@ -192,6 +217,8 @@ impl SshManager {
             .map_err(|_| "ssh_timeout")?
             .map_err(|_| "ssh_resolve")?;
         let deadline = Instant::now() + TIMEOUT;
+        log_connection_time("resolve", resolve_started);
+        let connect_started = Instant::now();
         let mut connected = None;
         for address in addresses {
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -204,6 +231,7 @@ impl SshManager {
             }
         }
         let socket = connected.ok_or("ssh_connect_failed")?;
+        log_connection_time("tcp", connect_started);
         socket
             .set_read_timeout(Some(TIMEOUT))
             .map_err(|_| "ssh_connect_failed")?;
@@ -223,17 +251,16 @@ impl SshManager {
         ] { session.method_pref(method, algorithms).map_err(|_| "ssh_handshake_failed")?; }
         session.set_timeout(10000);
         session.set_tcp_stream(socket.try_clone().map_err(|_| "ssh_failed")?);
+        let handshake_started = Instant::now();
         session.handshake().map_err(|_| "ssh_handshake_failed")?;
+        log_connection_time("handshake", handshake_started);
         let (key, algorithm) = session.host_key().ok_or("ssh_host_key_missing")?;
         let pin = Pin {
             key: STANDARD_NO_PAD.encode(key),
             algorithm: format!("{algorithm:?}"),
             fingerprint: format!("SHA256:{}", STANDARD_NO_PAD.encode(Sha256::digest(key))),
         };
-        let previous = {
-            let _lock = self.pins_lock.lock().map_err(|_| "ssh_state")?;
-            self.pins()?.get(&endpoint(&host, port)).cloned()
-        };
+        let previous = self.pins()?.get(&endpoint(&host, port)).cloned();
         let status = match &previous {
             None => "unknown",
             Some(old) if *old == pin => "known",
@@ -302,9 +329,10 @@ impl SshManager {
         if pending.expires <= Instant::now() {
             return Err("ssh_ticket_expired".into());
         }
+        let reservation = self.reserve_session()?;
         {
             // Verify the persisted decision has not changed since this probe.
-            let _lock = self.pins_lock.lock().map_err(|_| "ssh_state")?;
+            let _lock = self.lock_pins()?;
             let mut pins = self.pins()?;
             if pins.get(&endpoint(&pending.host, pending.port)) != pending.previous.as_ref() {
                 return Err("ssh_recheck_host".into());
@@ -326,6 +354,7 @@ impl SshManager {
                 crate::atomic::write(&self.pins_path, &bytes).map_err(|_| "known_hosts_failed")?;
             }
         }
+        let authentication_started = Instant::now();
         let session = pending.session;
         let password = if auth.method == "stored" {
             crate::vault::read(&pending.host, pending.port, &auth.username)?
@@ -374,6 +403,8 @@ impl SshManager {
         if !session.authenticated() {
             return Err("ssh_auth_failed".into());
         }
+        log_connection_time("authentication", authentication_started);
+        let shell_started = Instant::now();
         let mut channel = session
             .channel_session()
             .map_err(|_| "ssh_channel_failed")?;
@@ -388,6 +419,7 @@ impl SshManager {
             .handle_extended_data(ssh2::ExtendedData::Merge)
             .map_err(|_| "ssh_channel_failed")?;
         channel.shell().map_err(|_| "ssh_channel_failed")?;
+        log_connection_time("shell", shell_started);
         if auth.save_password {
             if auth.method != "password" {
                 return Err("vault_failed".into());
@@ -415,13 +447,13 @@ impl SshManager {
             closed: AtomicBool::new(false),
             remote: crate::sftp::Remote::default(),
             documents: crate::document::Documents::default(),
+            shell_started,
+            first_output: AtomicBool::new(false),
         });
         let mut sessions = self.sessions.lock().map_err(|_| "ssh_state")?;
-        if sessions.len() >= LIMIT {
-            return Err("ssh_limit".into());
-        }
         let id = format!("ssh-{}", uuid::Uuid::new_v4());
         sessions.insert(id.clone(), terminal);
+        drop(reservation);
         Ok(id)
     }
     pub fn get(&self, id: &str) -> Result<Arc<SshTerminal>, String> {
@@ -468,6 +500,8 @@ pub struct SshTerminal {
     pub(crate) download_scope: String,
     pub remote: crate::sftp::Remote,
     pub documents: crate::document::Documents,
+    shell_started: Instant,
+    first_output: AtomicBool,
     socket: TcpStream,
     session: ssh2::Session,
     io: Mutex<SshIo>,
@@ -531,6 +565,9 @@ impl SshTerminal {
         let mut bytes = vec![0; 8192];
         match io.channel.read(&mut bytes) {
             Ok(n) if n > 0 => {
+                if !self.first_output.swap(true, Ordering::Relaxed) {
+                    log_connection_time("first_output", self.shell_started);
+                }
                 bytes.truncate(n);
                 Ok(Output::Data { bytes })
             }

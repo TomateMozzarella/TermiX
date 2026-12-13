@@ -3444,6 +3444,7 @@ name = "termix"
 version = "0.12.9"
 dependencies = [
  "base64 0.22.1",
+ "libc",
  "portable-pty",
  "serde",
  "serde_json",

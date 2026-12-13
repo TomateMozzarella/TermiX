@@ -767,10 +767,11 @@ pub fn editor_close(
     state: State<'_, crate::ssh::SshManager>,
     id: String,
     token: String,
+    discard_external: Option<bool>,
 ) -> Result<(), String> {
     {
         let terminal = state.get(&id)?;
-        crate::document::close(&terminal, &token)
+        crate::document::close(&terminal, &token, discard_external.unwrap_or(false))
     }
 }
 #[tauri::command]
@@ -1044,8 +1045,8 @@ pub async fn sftp_upload_folder(
 }
 
 #[tauri::command]
-pub fn open_project_link(page: &str) -> Result<(), String> {
-    let suffix = match page {
+pub async fn open_project_link(app: tauri::AppHandle, page: String) -> Result<(), String> {
+    let suffix = match page.as_str() {
         "project" => "",
         "changelog" => concat!("/releases/tag/v", env!("CARGO_PKG_VERSION")),
         "updates" => "/releases",
@@ -1053,15 +1054,52 @@ pub fn open_project_link(page: &str) -> Result<(), String> {
         _ => return Err("invalid_project_link".into()),
     };
     let url = format!("https://github.com/TomateMozzarella/TermiX{suffix}");
-    #[cfg(target_os = "windows")]
-    let opener = "explorer.exe";
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{
+            System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE},
+            UI::Shell::ShellExecuteW,
+        };
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        app.run_on_main_thread(move || {
+            let open = || {
+                let target: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+                // Windows opens the allowlisted HTTPS URL using its registered handler.
+                let result = unsafe {
+                    let initialized = CoInitializeEx(std::ptr::null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32);
+                    if initialized < 0 {
+                        return Err("open_project_link_failed".to_string());
+                    }
+                    let result = ShellExecuteW(
+                        std::ptr::null_mut(),
+                        std::ptr::null(),
+                        target.as_ptr(),
+                        std::ptr::null(),
+                        std::ptr::null(),
+                        1, // SW_SHOWNORMAL
+                    );
+                    CoUninitialize();
+                    result
+                };
+                if result as isize <= 32 {
+                    Err("open_project_link_failed".into())
+                } else {
+                    Ok(())
+                }
+            };
+            let _ = sender.send(open());
+        }).map_err(|_| "open_project_link_failed")?;
+        receiver.await.map_err(|_| "open_project_link_failed".to_string())?
+    }
+    #[cfg(not(windows))]
+    let _ = app;
     #[cfg(target_os = "linux")]
     let opener = "xdg-open";
     #[cfg(target_os = "macos")]
     let opener = "open";
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     return Err("open_project_link_failed".into());
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         let mut child = std::process::Command::new(opener)
             .arg(url)

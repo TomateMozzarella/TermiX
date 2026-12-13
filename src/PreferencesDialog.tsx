@@ -14,6 +14,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
   shortcuts: Shortcuts;
   sftpSession?: {
     id: string; name: string; folder?: string; follow?: boolean; uploadPolicy: ConflictPolicy;
+    startOverride?: string; loadedPath?: string;
     setup: () => Promise<boolean>; resetUploadPolicy: () => void;
   };
   mode: "setup" | "settings"; profiles: ShellProfile[]; initial: Preferences;
@@ -132,10 +133,20 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
           <label className="check-field"><input type="checkbox" checked={draft.sftpScriptButtons} disabled={busy} onChange={e => edit({ sftpScriptButtons: e.target.checked })}/><span>{lang === "de" ? "Skriptstart in SFTP-Dateizeilen anzeigen" : "Show Run script buttons in SFTP file rows"}</span></label>
           <label className="field"><span>{lang === "de" ? "SFTP-Layout" : "SFTP layout"}</span><select aria-label={lang === "de" ? "SFTP-Layout" : "SFTP layout"} value={draft.sftpLayout} onChange={e => edit({ sftpLayout: e.target.value as Preferences["sftpLayout"] })}><option value="shared">{lang === "de" ? "Gemeinsame Seitenleiste" : "Shared sidebar"}</option><option value="panel">{lang === "de" ? "Separater Bereich" : "Separate panel"}</option></select></label>
           <label className="field"><span>{lang === "de" ? "SFTP-Position" : "SFTP position"}</span><select disabled={busy || draft.sftpLayout === "shared"} aria-label={lang === "de" ? "SFTP-Position" : "SFTP position"} value={draft.sftpSide} onChange={e => edit({ sftpSide: e.target.value as "left" | "right" })}><option value="left">{lang === "de" ? "Links" : "Left"}</option><option value="right">{lang === "de" ? "Rechts" : "Right"}</option></select></label>
-          <p className="preferences-note">{lang === "de" ? "Die gemeinsame Seitenleiste bleibt links. Links/Rechts gilt für den separaten Bereich." : "The shared sidebar stays on the left. Left/right placement applies to the separate panel."}</p><label className="field"><span>{lang === "de" ? "SFTP-Startverzeichnis" : "SFTP starting directory"}</span><input aria-label={lang === "de" ? "SFTP-Startverzeichnis" : "SFTP starting directory"} value={draft.sftpStart} onChange={e => edit({ sftpStart: e.target.value })}/></label><p className="preferences-note">{lang === "de" ? "Ein Punkt verwendet das Startverzeichnis des SSH-Benutzers. Ein absoluter Pfad öffnet dein Wunschverzeichnis." : "A dot uses the SSH user's starting directory. Enter an absolute path to choose another directory."}</p>
+          <p className="preferences-note">{lang === "de" ? "Die gemeinsame Seitenleiste bleibt links. Links/Rechts gilt für den separaten Bereich." : "The shared sidebar stays on the left. Left/right placement applies to the separate panel."}</p><label className="field"><span>{lang === "de" ? "SFTP-Startverzeichnis" : "SFTP starting directory"}</span><input aria-label={lang === "de" ? "SFTP-Startverzeichnis" : "SFTP starting directory"} value={draft.sftpStart} onChange={e => edit({ sftpStart: e.target.value })}/></label><p className="preferences-note">{lang === "de" ? "Ein Punkt verwendet das Startverzeichnis des SFTP-Servers. Ein absoluter Pfad öffnet dein Wunschverzeichnis." : "A dot uses the SFTP server's starting directory. Enter an absolute path to choose another directory."}</p>
 </section>}
         {!setup && visible(4) && sftpSession && <section className="preference-section">
           <h2>{lang === "de" ? "Aktive SSH-Sitzung" : "Active SSH session"} · {sftpSession.name}</h2>
+          <p className="preferences-note">
+            {sftpSession.startOverride !== undefined
+              ? (lang === "de" ? "Startpfad dieser Sitzung" : "Session start path")
+              : (lang === "de" ? "Allgemeiner Startpfad" : "Global start path")}
+            {" · "}<code>{sftpSession.startOverride ?? initial.sftpStart}</code>
+            {sftpSession.loadedPath && <>
+              <br/>{lang === "de" ? "Geöffneter SFTP-Ordner" : "Open SFTP folder"}
+              {" · "}<code>{sftpSession.loadedPath}</code>
+            </>}
+          </p>
           <label className="field"><span>{lang === "de" ? "Terminalordner in dieser Sitzung folgen" : "Follow the terminal folder in this session"}</span>
             <select disabled={busy} value={sessionFollow === undefined ? "default" : sessionFollow ? "on" : "off"} onChange={event => {
               const value = event.target.value;

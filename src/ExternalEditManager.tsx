@@ -14,7 +14,7 @@ export function ExternalEditManager({request,language,onHandled,reminders=true}:
  const [copies,setCopies]=useState<Copy[]>([]),[review,setReview]=useState<string|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[showFiles,setShowFiles]=useState(false);
  const snoozed=useRef(new Map<string,string|undefined>());
  const current=useRef(copies);current.current=copies;const openingPaths=useRef(new Set<string>()),opening=useRef(new Set<string>()),alive=useRef(true),polling=useRef(false), failed=useRef(new Set<string>());
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;for(const c of current.current)void invoke("editor_close",{id:c.id,token:c.token}).catch(()=>{});};},[]);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{if(!request||opening.current.has(request.nonce))return;const pathKey=request.id+"|"+request.path;if(openingPaths.current.has(pathKey)){onHandled(request.nonce);return;}openingPaths.current.add(pathKey);opening.current.add(request.nonce);let token="";
   void(async()=>{try{const existing=current.current.find(c=>c.id===request.id&&c.path===request.path);if(existing){if(reminders)setShowFiles(true);return;}if(current.current.length>=8)throw "editor_limit";
    const doc=await invoke<{token:string;path:string;text:string}>("editor_open",{id:request.id,path:request.path});token=doc.token;const digest=await invoke<string>("editor_external",{id:request.id,token});
@@ -26,7 +26,21 @@ export function ExternalEditManager({request,language,onHandled,reminders=true}:
  useCloseGuard(()=>current.current.length?tr("Close TermiX? External files may still contain changes not transferred to the server.","TermiX schließen? Externe Dateien können noch nicht übertragene Änderungen enthalten."):null);
  const copy=copies.find(c=>c.token===review&&c.text!==undefined);
  async function upload(c:Copy){setBusy(true);setError("");const text=c.text!,digest=c.pendingDigest;try{await invoke("editor_save",{id:c.id,token:c.token,text});setCopies(old=>old.map(x=>x.id===c.id&&x.token===c.token&&x.pendingDigest===digest?{...x,text:undefined,pendingDigest:undefined}:x));setReview(null);}catch(e){setError(String(e));}finally{setBusy(false);}}
- async function close(c:Copy){if(c.text!==undefined&&!await confirmation.confirm(tr("Discard changes not transferred to the server?","Nicht übertragene Änderungen verwerfen?")))return;setBusy(true);try{await invoke("editor_close",{id:c.id,token:c.token});setCopies(old=>old.filter(x=>x!==c));}catch(e){setError(String(e));if(failed.current.has(c.id+c.token))setCopies(old=>old.filter(x=>x!==c));}finally{setBusy(false);}}
+ async function close(c: Copy) {
+  const remove = await confirmation.confirm(tr(
+   "Remove this local working copy? Changes not transferred to the server will be lost.",
+   "Lokale Arbeitskopie entfernen? Nicht übertragene Änderungen gehen verloren.",
+  ));
+  if (!remove) return;
+  setBusy(true);
+  try {
+   await invoke("editor_close", { id: c.id, token: c.token, discardExternal: true });
+   setCopies(old => old.filter(x => x !== c));
+  } catch (e) {
+   setError(String(e));
+   if (failed.current.has(c.id + c.token)) setCopies(old => old.filter(x => x !== c));
+  } finally { setBusy(false); }
+ }
  const pending=copies.filter(c=>c.text!==undefined);
  useEffect(()=>{for(const key of snoozed.current.keys())if(!copies.some(c=>c.token===key))snoozed.current.delete(key);if(!review){const next=copies.find(c=>c.text!==undefined&&snoozed.current.get(c.token)!==c.pendingDigest);if(next)setReview(next.token);}},[copies,review]);
  const later=()=>{if(copy)snoozed.current.set(copy.token,copy.pendingDigest);setReview(null);};

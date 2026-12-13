@@ -1,10 +1,10 @@
 # TermiX – Product Roadmap and Project Handoff
 
-Last reviewed: 2026-12-06
+Last reviewed: 2026-12-13
 
-## Current published baseline: v0.12.8
+## Current published baseline: v0.12.9
 
-[v0.12.8](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.8) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/47668610444) passed for source commit `101d65c34841a00d140afc09c8ba6389ce48fd83`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
+[v0.12.9](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.9) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/48979467300) passed for source commit `8c87a846c04d2a313ca6420252031d3ff803e432`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
 
 - A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
 - The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
@@ -28,7 +28,7 @@ Last reviewed: 2026-12-06
 - Use the same segmented controls for application and terminal themes.
 - Expose the default SFTP follow preference under Settings → Files and offer confirmed, session-only Bash setup in the SFTP sidebar.
 
-## v0.12.9 release candidate
+## SFTP and Windows improvements in v0.12.9
 
 - Move the SFTP follow settings and reset for remembered upload choices to Settings → Files. Keep the start-folder action in the file list context menu and remember hidden-file visibility across restarts.
 - Follow directories reported by the shell. Offer confirmed, session-only Bash reporting in Settings without installing packages or changing shell profiles.
@@ -37,11 +37,35 @@ Last reviewed: 2026-12-06
 
 ## What remains open
 
-- Verify the native Windows title bar and upload-conflict fixtures before publishing v0.12.9.
+- Visually verify the native Windows title bar in the installed app. The published Windows build passed its native upload-conflict fixture.
 - Verify the SFTP starting path and tab switches on the reported Pi and Docker hosts, shell reporting with a configured interactive Bash prompt, and clipboard writes in the installed Windows app including detached terminals.
 - Manually validate representative installed Windows workflows and real remote hosts/editors beyond CI coverage. Keep the independent security review separate from a successful build.
 - Embedded RDP, serial and X11 are future feasibility work, not shipped features or committed milestones. Non-Windows desktop delivery remains future work; monitoring a non-Windows host does not make the desktop app cross-platform.
 - Before picking the next milestone, read the latest user request and check the current release and source. Do not treat historical plans as unshipped work or CI success as proof of manual interoperability or an independent security audit.
+
+## Follow-up from the 2026-12-13 recording
+
+- On the Pi, TermiX opens `/home` and shows the SSH user's home as a collapsed tree row. MobaXterm starts inside the home folder. Verify the effective session override, global value and how the server resolves `.`. The home-directory case should open the actual home directly. Preserve explicit start paths and validate a non-root session and a root login without guessing from the account name.
+- The shell reaches `prusa_connect` while TermiX stays at `/home`. Check whether following was enabled and whether the shell provided a directory report. In TermiX, confirm the report against a successful SFTP listing before marking it consumed so a failed listing can be retried. Test relative and failed directory changes, saved settings and switching tabs. Investigate reporting without a persistent server-side setup. MobaXterm documents Follow SSH path, but its checkbox is off in this recording and the pointer is over the target folder before the pane changes.
+- In this single recording, TermiX shows the shell prompt and first files about 3–3.5 seconds after the session starts. MobaXterm shows the prompt about 1.5–2 seconds after start and SFTP files about 2–2.5 seconds after start. Measure TCP/key exchange, authentication, PTY/shell launch, first terminal output and first SFTP listing separately over several comparable cold and warm runs. Keep monitoring out of the first-listing path if measurements show contention. The probe and authentication already reuse one SSH transport.
+
+## v0.12.10 work in progress
+
+- Folder following tracks a successful listing and accepts a fresh report after a failed listing. An explicit starting path takes priority at startup. SFTP settings take effect on save and the first listing takes priority over monitoring.
+- With debug logging enabled for the SSH timing target, TermiX records resolution, TCP, handshake, authentication, SSH shell startup, first terminal data and listing durations. The timing messages contain no hostnames, paths, credentials or terminal contents.
+- Windows project links use the system URL handler. SSH host key writes share an OS lock and opening a connection reserves capacity before changing credential state. Unix local file opens reject symlinks in path components. External editor launch failures remove their temporary directory, Unix directories are private from creation, and the launcher reaps child processes.
+- An external working copy can outlive a disconnected session or closed app so the external editor can still save. Explicitly finishing an external edit removes its copy. Recovery and safe cleanup of abandoned copies remain open.
+- Compare real Pi and Docker sessions with the same settings, confirm which effective start path selected the parent folder, and retest installed Windows workflows. A shell that emits no working-directory reports still needs temporary setup or manual navigation.
+
+## External v0.12.9 review intake
+
+These items are open for verification and remediation. A visible code pattern alone does not establish a reproducible security impact.
+
+- Prioritize Windows project-link executable resolution, Unix local-upload file identity and symlink protection, temporary external-editor copy cleanup and permissions, cross-process persistence for SSH host keys, and editor-path validation and quoted Windows registry paths.
+- Verify that vault writes happen only after a connection slot is reserved. Review SFTP lazy initialization for mutation actions, transfer lock ownership, explicitly closed handles, tunnel timeout scope, monitor channel cleanup and root-level editor staging paths.
+- Preserve the separate folder-merge confirmation and the remembered rule for file collisions documented in [SFTP navigation](SFTP.md). Test the distinction and clarify the labels if users expect one rule to govern both. Also verify Unicode folder merges on session import, simultaneous export filters and localization of backend errors.
+- Measure polling overhead and contention across terminal reads, SFTP, monitoring and tunnels. Evaluate binary IPC streaming with backpressure before deciding whether to replace the SSH backend.
+- Review duplicated session validation, application/module boundaries and platform-specific code, Unix feature gaps, and the purpose of the tracked foundation archive. Consolidate persistence safeguards and reference handling before considering a database migration. Review session schemas, typed transports, lock ordering, async IPC boundaries, a consistent error format and shared Rust/TypeScript contracts.
 
 ## Recent releases and historical milestones
 
