@@ -450,6 +450,7 @@ fn start_inner(
         }),
     });
     let published = Arc::clone(&task);
+    let worker_terminal = Arc::clone(&terminal);
     std::thread::Builder::new().spawn(move || {
         let _gate = gate;
         let local = match source {
@@ -457,7 +458,7 @@ fn start_inner(
             None if upload => LocalTransfer::UploadPath(&local),
             None => LocalTransfer::Download(&local),
         };
-        let result = transfer(&terminal, &task, &remote, local, overwrite, false);
+        let result = transfer(&worker_terminal, &task, &remote, local, overwrite, false);
         if let Ok(mut p) = task.status.lock() {
             p.state = if result.is_ok() {
                 "done"
@@ -1119,9 +1120,12 @@ fn start_folder_inner(
         }),
     });
     let published = Arc::clone(&task);
+    let worker_terminal = Arc::clone(&terminal);
     std::thread::Builder::new().spawn(move || {
         let _gate = gate;
-        let result = folder_transfer(&terminal, &task, &remote, &local, overwrite, strict_path);
+        let result = folder_transfer(
+            &worker_terminal, &task, &remote, &local, overwrite, strict_path,
+        );
         if let Ok(mut status) = task.status.lock() {
             status.state = if result.is_ok() {
                 "done"
