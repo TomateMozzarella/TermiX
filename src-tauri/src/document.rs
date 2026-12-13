@@ -418,12 +418,14 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
         builder.mode(0o700);
     }
     builder.create(&dir).map_err(|_| "sftp_local")?;
-    let local = dir.join(working_name(&doc.path));
+    let filename = working_name(&doc.path);
+    let local = dir.join(&filename);
     let mut cleanup = PendingWorkingCopy(Some(local.clone()));
+    let verified = dir.canonicalize().map_err(|_| "sftp_local")?.join(filename);
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&local)
+        .open(&verified)
         .map_err(|_| "sftp_local")?;
     file.write_all(&bytes).map_err(|_| "sftp_local")?;
     drop(file);
@@ -438,7 +440,8 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
     std::thread::spawn(move || {
         let _ = child.wait();
     });
-    doc.local = cleanup.0.take();
+    cleanup.0 = None;
+    doc.local = Some(verified);
     Ok(doc.hash.clone())
 }
 pub fn reload_external(terminal: &SshTerminal, token: &str) -> Result<String, String> {
