@@ -10,7 +10,7 @@ test("SFTP remembers visibility, returns to its configured start folder and conf
     mock.sftpListings = {
       ".": {path: "/home/test", entries: [
         {name: ".env", path: "/home/test/.env", directory: false, link: false, size: 12},
-        {name: "project", path: "/home/test/project", directory: true, link: false},
+        {name: "project", path: "/home/test/project", directory: true, link: false, ownerId: 0, groupId: 1001, mode: 0o40750, modified: 0},
       ]},
       "/home/test/project": {path: "/home/test/project", entries: []},
     };
@@ -26,10 +26,20 @@ test("SFTP remembers visibility, returns to its configured start folder and conf
   await page.goto("/");
   await connect();
   await expect(path).toHaveValue("/home/test");
+  const details = files.getByRole("button", {name: "File details"});
+  await expect(details).toHaveAttribute("aria-pressed", "false");
+  await details.click();
+  const projectDetails = files.getByRole("button", {name: "project", exact: true}).locator("..").locator("dl");
+  await expect(projectDetails.locator("dd")).toHaveText([
+    "0", "1001", "0750",
+    await page.evaluate(() => new Intl.DateTimeFormat("en", {dateStyle: "short", timeStyle: "short"}).format(0)),
+  ]);
+  await expect(files.getByRole("button", {name: /^\.env\b/}).locator("..").locator("dl dd")).toHaveText(["—", "—", "—", "—"]);
   await hidden.click();
   await page.reload();
   await connect();
   await expect(hidden).toHaveAttribute("aria-pressed", "false");
+  await expect(details).toHaveAttribute("aria-pressed", "true");
   await expect(files.getByText(".env", {exact: true})).toHaveCount(0);
 
   await files.getByRole("button", {name: "project", exact: true}).click();

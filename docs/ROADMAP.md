@@ -57,6 +57,12 @@ Last reviewed: 2026-12-13
 - An external working copy can outlive a disconnected session or closed app so the external editor can still save. Explicitly finishing an external edit removes its copy. Recovery and safe cleanup of abandoned copies remain open.
 - Compare real Pi and Docker sessions with the same settings, confirm which effective start path selected the parent folder, and retest installed Windows workflows. A shell that emits no working-directory reports still needs temporary setup or manual navigation.
 
+### Additional SFTP feedback
+
+- **Bug to reproduce: replacing a file during upload.** The first reported upload that encountered an existing remote file failed immediately after selecting Replace. The exact error and affected file are unknown. This build distinguishes server rejection of overwrite from other transfer errors and keeps the original on refusal. Verify replacement in the installed app on the reported Pi, capture the failing SFTP step, and test that failure preserves the original and produces an actionable message. Successful replacement must preserve the existing conflict and atomic write safeguards.
+- **File details view.** Implemented for the next release. The optional details view shows owner/group IDs, permissions and modification time with placeholders for unavailable server metadata. Resolving account names remains open.
+- **Terminal output shifts while resizing SFTP.** Widening the sidebar narrows the terminal, and the screenshot shows Docker Compose duration values wrapping onto separate lines. Previously, the resize observer refit xterm and forwarded dimensions to SSH during dragging. The dividers now show a guide during dragging and commit the width on release. The browser test checks that SSH receives one resize after release. Verify live Compose output on the installed Windows app.
+
 ## External v0.12.9 review intake
 
 These items are open for verification and remediation. A visible code pattern alone does not establish a reproducible security impact.

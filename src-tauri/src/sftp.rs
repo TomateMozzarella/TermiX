@@ -95,6 +95,9 @@ pub struct Entry {
     pub regular: bool,
     pub size: Option<u64>,
     pub modified: Option<u64>,
+    pub owner_id: Option<u32>,
+    pub group_id: Option<u32>,
+    pub mode: Option<u32>,
 }
 #[derive(Serialize)]
 pub struct Listing {
@@ -170,14 +173,19 @@ fn retry_with_sftp_failure<T>(
         }
     }
 }
-pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
-    let started = Instant::now();
-    let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
-    let requested = path(value)?;
+pub(crate) fn subsystem(terminal: &SshTerminal) -> Result<std::sync::MutexGuard<'_, Option<ssh2::Sftp>>, String> {
     let mut subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
     if subsystem.is_none() {
         *subsystem = Some(retry(terminal, None, || terminal.ssh_session().sftp())?);
     }
+    Ok(subsystem)
+}
+
+pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
+    let started = Instant::now();
+    let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
+    let requested = path(value)?;
+    let subsystem = subsystem(terminal)?;
     let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
     let canonical = retry(terminal, None, || sftp.realpath(&requested))?;
     let mut directory = Handle {
@@ -217,6 +225,9 @@ pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
             regular: kind == 0o100000,
             size: stat.size,
             modified: stat.mtime,
+            owner_id: stat.uid,
+            group_id: stat.gid,
+            mode: stat.perm,
         });
     }
     entries.sort_by(|a, b| {
@@ -540,6 +551,9 @@ fn transfer(
         let mut source_file = match local {
             LocalTransfer::UploadFile(file) => (Some(file), None),
             LocalTransfer::UploadBytes(bytes) => (None, Some(std::io::Cursor::new(bytes))),
+            #[cfg(unix)]
+            LocalTransfer::UploadPath(path) => (Some(crate::local_files::open_verified_file(path)?), None),
+            #[cfg(not(unix))]
             LocalTransfer::UploadPath(path) => {
                 let metadata = std::fs::symlink_metadata(path).map_err(|_| "sftp_local")?;
                 if !metadata.is_file() || metadata.file_type().is_symlink() {
@@ -684,9 +698,19 @@ fn transfer(
             } else {
                 ssh2::RenameFlags::empty()
             };
-            retry(terminal, cancelled, || {
-                sftp.rename(&temporary, remote, Some(flags))
-            })
+            if overwrite && before.is_some() {
+                retry_with_sftp_failure(terminal, cancelled, "sftp_failure", || {
+                    sftp.rename(&temporary, remote, Some(flags))
+                }).map_err(|error| {
+                    if matches!(error.as_str(), "sftp_unsupported" | "sftp_failure") {
+                        "sftp_replace_refused".into()
+                    } else {
+                        error
+                    }
+                })
+            } else {
+                retry(terminal, cancelled, || sftp.rename(&temporary, remote, Some(flags)))
+            }
         })();
         drop(destination);
         if let Err(error) = result {
@@ -837,7 +861,7 @@ pub fn file_action(terminal: &SshTerminal, value: &str, action: &str) -> Result<
         return Err("sftp_path".into());
     }
     let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
-    let subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
+    let subsystem = subsystem(terminal)?;
     let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
     match action {
         "create" => {

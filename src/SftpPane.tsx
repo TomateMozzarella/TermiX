@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowRight, ArrowUp, Download, File, Folder, RefreshCw, Upload, X, Pencil, FolderPlus, FolderUp, FilePlus, Trash2, Eye, EyeOff, Play } from "lucide-react";
+import { ArrowRight, ArrowUp, Download, File, Folder, RefreshCw, Upload, X, Pencil, FolderPlus, FolderUp, FilePlus, Trash2, Eye, EyeOff, Play, ListTree } from "lucide-react";
 import { Modal, useConfirmation } from "./Modal";
 import { ContextMenu } from "./ContextMenu";
 import { shellScriptCommand } from "./sftpShell";
 import { remoteText, type RemoteKey } from "./remoteText";
 import type { Language } from "./i18n";
-type Entry = { name: string; path: string; directory: boolean; link: boolean; regular?: boolean; size?: number; modified?: number };
+type Entry = { name: string; path: string; directory: boolean; link: boolean; regular?: boolean; size?: number; modified?: number | null; ownerId?: number | null; groupId?: number | null; mode?: number | null };
 type Listing = { path: string; entries: Entry[] };
 export type TerminalFolderReport = { path: string };
 export type SftpViewState = {
@@ -143,6 +143,11 @@ export function SftpPane({
     }
   }
   const ui = (english: string, german: string) => language === "de" ? german : english;
+  const [details, setDetails] = useState(() => {
+    try { return localStorage.getItem("termix-sftp-details") === "true"; } catch { return false; }
+  });
+  const date = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short" });
+
   const paused = progress?.state === "paused";
   const running = progress?.state === "running" || paused;
   const [dropped, setDropped] = useState<{file: File; directory: string} | null>(null);
@@ -272,7 +277,10 @@ export function SftpPane({
       <p><strong>{scriptTarget}</strong></p>
       <p><code>{script.path}</code></p>
     </Modal>}
-    <header className="sftp-heading"><span><Folder size={18}/> SFTP <small>{tr("sameConnection")}</small></span><button className="icon-button" aria-label={tr("closeFiles")} onClick={onClose}><X size={18}/></button></header><div className="sftp-body">
+    <header className="sftp-heading"><span><Folder size={18}/> SFTP <small>{tr("sameConnection")}</small></span><div className="sftp-heading-actions"><button className="icon-button" aria-pressed={details} aria-label={ui("File details", "Dateidetails")} title={ui("File details", "Dateidetails")} onClick={() => {
+        setDetails(!details);
+        try { localStorage.setItem("termix-sftp-details", String(!details)); } catch { /* unavailable storage */ }
+      }}><ListTree size={18}/></button><button className="icon-button" aria-label={tr("closeFiles")} onClick={onClose}><X size={18}/></button></div></header><div className="sftp-body">
     <form className="sftp-path" onSubmit={e => { e.preventDefault(); if (!busy && !running) void navigate(input); }}><button type="button" className="icon-button" disabled={busy || running} aria-label={tr("parent")} onClick={() => void navigate(`${listing.path}/..`)}><ArrowUp size={18}/></button><input aria-label={tr("remotePath")} value={input} onChange={e => setInput(e.target.value)}/></form>
     <div className="sftp-toolbar" role="toolbar" aria-label={language==="de"?"Dateiaktionen":"File actions"}>
       <button className="icon-button" aria-label={tr("download")} title={tr("download")} disabled={busy||running||!selected||selected.directory||selected.link} onClick={()=>selected&&void download(selected.path)}><Download size={18}/></button>
@@ -286,11 +294,18 @@ export function SftpPane({
         onShowHiddenChange(!showHidden);
         setSelected(null);
       }}>{showHidden ? <Eye size={18}/> : <EyeOff size={18}/>}</button>
+
     </div>
     {(error || progress?.error) && <p className="sftp-error" role="alert">{message(error || progress!.error!)}</p>}
-    <div className="sftp-list" aria-busy={busy} onContextMenu={e => { e.preventDefault(); if (!busy && !running) setContext({ x: e.clientX, y: e.clientY }); }}>{visibleRows.map(({entry, depth}) => <div className={`sftp-row ${selected?.path===entry.path?"selected":""}`} onClick={()=>setSelected(entry)} style={{ paddingLeft: depth * 16 }} key={entry.path} onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!busy && !running) setContext({ x: e.clientX, y: e.clientY, entry }); }} draggable={!entry.directory && !entry.link && !running} onDragStart={e => { e.dataTransfer.setData("application/x-termix-remote", JSON.stringify({ id, path: entry.path })); }}>
+    <div className="sftp-list" aria-busy={busy} onContextMenu={e => { e.preventDefault(); if (!busy && !running) setContext({ x: e.clientX, y: e.clientY }); }}>{visibleRows.map(({entry, depth}) => <div className={`sftp-row ${details ? "with-details" : ""} ${selected?.path===entry.path?"selected":""}`} onClick={()=>setSelected(entry)} style={{ paddingLeft: depth * 16 }} key={entry.path} onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!busy && !running) setContext({ x: e.clientX, y: e.clientY, entry }); }} draggable={!entry.directory && !entry.link && !running} onDragStart={e => { e.dataTransfer.setData("application/x-termix-remote", JSON.stringify({ id, path: entry.path })); }}>
       {entry.directory && !entry.link && <button className="icon-button" disabled={busy || running || depth >= 12} aria-label={`${language === "de" ? "Ordner aufklappen" : "Expand folder"}: ${entry.name}`} aria-expanded={!!expanded[entry.path]} onClick={() => void expand(entry)}>{expanded[entry.path] ? "▾" : "▸"}</button>}<button className="sftp-entry" disabled={busy || running || entry.link} title={entry.path} onClick={() => entry.directory ? void navigate(entry.path) : setSelected(entry)} onDoubleClick={()=>{if(!entry.directory)onEdit(entry.path);}} onKeyDown={e=>{if(e.key==="Enter"&&!entry.directory){e.preventDefault();onEdit(entry.path);}}}>{entry.directory ? <Folder size={18}/> : <File size={17}/>}<span>{entry.name}{entry.link ? " ↗" : ""}</span><small>{entry.directory ? "" : entry.size?.toLocaleString(language)} {entry.directory ? "" : "B"}</small></button>{!entry.directory && !entry.link && <button className="icon-button" disabled={busy || running} aria-label={`${language === "de" ? "Bearbeiten" : "Edit"}: ${entry.name}`} onClick={() => onEdit(entry.path)}><Pencil size={16}/></button>}{!entry.directory && !entry.link && <button className="icon-button" disabled={busy || running} aria-label={`${tr("download")}: ${entry.name}`} onClick={() => void download(entry.path)}><Download size={16}/></button>}
       {scriptButtons && eligibleScript(entry) && <button className="icon-button" disabled={busy || running} aria-label={`${ui("Run script", "Skript ausführen")}: ${entry.name}`} title={ui("Run script", "Skript ausführen")} onClick={() => void runScript(entry)}><Play size={16}/></button>}
+      {details && <dl className="sftp-details">
+        <div><dt>{ui("Owner (UID)", "Besitzer (UID)")}</dt><dd>{entry.ownerId ?? "—"}</dd></div>
+        <div><dt>{ui("Group (GID)", "Gruppe (GID)")}</dt><dd>{entry.groupId ?? "—"}</dd></div>
+        <div><dt>{ui("Permissions", "Rechte")}</dt><dd>{entry.mode == null ? "—" : (entry.mode & 0o7777).toString(8).padStart(4, "0")}</dd></div>
+        <div><dt>{ui("Last modified", "Zuletzt geändert")}</dt><dd>{entry.modified != null && Number.isFinite(entry.modified) && Math.abs(entry.modified) <= 8.64e12 ? date.format(entry.modified * 1000) : "—"}</dd></div>
+      </dl>}
     </div>)}{!visibleRows.length && (busy || (viewState.listing && !error)) && <p className="sftp-hint">{busy ? tr("loading") : listing.entries.length ? ui("No visible files or folders.", "Keine sichtbaren Dateien oder Ordner.") : tr("empty")}</p>}</div>
     <section className="sftp-local" aria-label={ui("Local files", "Lokale Dateien")}>
       <button className="btn secondary" aria-expanded={localOpen} onClick={() => setLocalOpen(open => !open)}><Folder size={16}/>{ui("Local files", "Lokale Dateien")}</button>

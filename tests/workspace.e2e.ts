@@ -17,6 +17,36 @@ test("move sessions into folders, collapse groups, resize and preserve terminals
   expect(await page.evaluate(() => (window as any).testCalls.filter((c: any) => c.command === "open_terminal").length)).toBe(0);
 });
 
+test("dragging the SFTP sidebar commits the terminal width only on release", async ({page}) => {
+  await mockDesktop(page, true, false, true);
+  await page.addInitScript(() => {
+    const mock = window as any;
+    mock.hostStatus = "known";
+    mock.savedSessions = [{id: "ssh", name: "Example", host: "example.test", port: 22, username: "test", kind: "ssh", group: ""}];
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Open session: Example"}).click();
+  await page.getByRole("button", {name: "Connect", exact: true}).click();
+  await expect(page.getByRole("region", {name: "Files", exact: true})).toBeVisible();
+  const separator = page.getByRole("separator", {name: "Resize sidebar"});
+  const terminal = page.locator(".terminal-host:visible");
+  await expect(terminal).toBeVisible();
+  const start = (await terminal.boundingBox())!.width;
+  const {x, y, width, height} = (await separator.boundingBox())!;
+  const calls = () => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === "resize_terminal").length);
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  const count = await calls();
+  await page.mouse.move(x + width / 2 + 95, y + height / 2, {steps: 6});
+  await expect(separator).toHaveAttribute("aria-valuenow", "310");
+  expect((await terminal.boundingBox())!.width).toBe(start);
+  expect(await calls()).toBe(count);
+  await page.mouse.up();
+  await expect(separator).toHaveAttribute("aria-valuenow", "405");
+  await expect.poll(calls).toBe(count + 1);
+  expect((await terminal.boundingBox())!.width).toBeLessThan(start);
+});
+
 test("drag tabs and middle click closes exactly that tab", async ({ page }) => {
   await mockDesktop(page, true); await page.goto("/"); await page.getByRole("button", { name: "New tab", exact: true }).click(); await page.getByRole("button", { name: "New tab", exact: true }).click();
   const tabs = page.getByRole("tab"); await expect(tabs).toHaveCount(2);

@@ -6,6 +6,8 @@ Enable **Follow the terminal folder by default** under **Settings → Files**. U
 
 A shell that already sends OSC 7 works directly. When a Bash shell has not reported its folder, **Enable for this Bash session** is available in the active session settings. Confirm only at an empty Bash prompt. The command keeps existing prompt hooks and enables reporting until you leave the shell or disconnect. It needs no package or configuration file changes. After an unsuccessful directory change, the reported path remains the current working directory.
 
+The **File details** button in the SFTP header shows the available owner and group IDs, octal permissions and last modification date. A dash indicates missing server metadata. The view selection is remembered. The SFTP and sidebar dividers show a guide while dragging and resize the terminal when released.
+
 The SFTP toolbar eye button toggles dotfiles and preserves the choice across app restarts. To run a regular `.sh` file, use **Run script** on the file and confirm the path and session when that terminal is at an empty POSIX shell prompt. The shortcut in the file row can be hidden under **Settings → Files**.
 
 Uploads ask when a regular file already exists. Replace, skip or cancel from the dialog. You can remember the file rule for the current host key and account. Reset it in **Settings → Files → Active SSH session → Ask again on upload conflicts**. An existing folder has a separate merge confirmation. Files unique to either folder stay in place.

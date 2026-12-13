@@ -449,7 +449,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     .unwrap();
     let replacement = finish(&terminal);
     // Servers without atomic overwrite must preserve the original.
-    assert!(replacement.state == "done" || replacement.error.as_deref() == Some("sftp_failed"));
+    assert!(replacement.state == "done" || replacement.error.as_deref() == Some("sftp_replace_refused"));
     let expected = if replacement.state == "done" {
         b"replacement".as_slice()
     } else {
@@ -555,8 +555,7 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     let remote = format!("/{name}");
     let fixture_file = fixture.join("remote-files").join(&name);
     std::fs::write(&fixture_file, "original ö\r\n").unwrap();
-    let doc = crate::document::open(&terminal, &remote).unwrap();
-    assert_eq!(doc.text, "original ö\r\n");
+    assert!(terminal.remote.subsystem.lock().unwrap().is_none());
     assert!(crate::sftp::file_action(&terminal, &remote, "create").is_err());
     let fresh = format!("/empty-{}.txt", uuid::Uuid::new_v4());
     crate::sftp::file_action(&terminal, &fresh, "create").unwrap();
@@ -566,6 +565,8 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     assert_eq!(std::fs::metadata(&fresh_local).unwrap().len(), 0);
     crate::sftp::file_action(&terminal, &fresh, "delete").unwrap();
     assert!(!fresh_local.exists());
+    let doc = crate::document::open(&terminal, &remote).unwrap();
+    assert_eq!(doc.text, "original ö\r\n");
     let folder = format!("delete-{}", uuid::Uuid::new_v4());
     let local_folder = fixture.join("remote-files").join(&folder);
     std::fs::create_dir(&local_folder).unwrap();

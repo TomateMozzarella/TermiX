@@ -401,19 +401,21 @@ pub async fn export_sessions(
 ) -> Result<bool, String> {
     let bytes = {
         let store = state.sessions.lock().map_err(|_| "session_save_failed")?;
-        if let Some(id) = session_id.or(folder_id.clone()) {
+        if session_id.is_some() || folder_id.is_some() {
             let mut catalog = store.catalog();
-            if folder_id.is_some() {
-                catalog.sessions.retain(|session| session.group == id);
-                catalog.folders.retain(|folder| folder.id == id);
-            } else {
-                catalog.sessions.retain(|session| session.id == id);
+            if let Some(folder) = folder_id.as_deref() {
+                catalog.sessions.retain(|session| session.group == folder);
+            }
+            if let Some(session) = session_id.as_deref() {
+                catalog.sessions.retain(|item| item.id == session);
                 catalog.folders.retain(|folder| {
                     catalog
                         .sessions
                         .iter()
                         .any(|session| session.group == folder.id)
                 });
+            } else if let Some(folder) = folder_id.as_deref() {
+                catalog.folders.retain(|item| item.id == folder);
             }
             serde_json::to_vec_pretty(&catalog).map_err(|_| "session_export_failed")?
         } else {
@@ -832,7 +834,7 @@ pub async fn sftp_mkdir(
     let target = crate::sftp::path(&format!("{}/{}", directory.trim_end_matches('/'), name))?;
     tauri::async_runtime::spawn_blocking(move || {
         let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
-        let subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
+        let subsystem = crate::sftp::subsystem(&terminal)?;
         let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
         crate::sftp::retry(&terminal, None, || sftp.mkdir(&target, 0o700))
     })

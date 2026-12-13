@@ -287,7 +287,7 @@ pub fn save(terminal: &SshTerminal, token: &str, text: String) -> Result<(), Str
         .and_then(|p| p.to_str())
         .ok_or("sftp_path")?
         .replace('\\', "/");
-    let temporary = path(&format!("{parent}/.termix-{}.part", uuid::Uuid::new_v4()))?;
+    let temporary = path(&format!("{}/.termix-{}.part", parent.trim_end_matches('/'), uuid::Uuid::new_v4()))?;
     let mut handle = crate::sftp::Handle {
         file: retry(terminal, None, || {
             sftp.open_mode(

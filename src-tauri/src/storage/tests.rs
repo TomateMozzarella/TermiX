@@ -128,13 +128,19 @@ fn failed_write_and_invalid_import_leave_memory_and_disk_unchanged() {
 fn import_merges_without_overwriting_ids_or_importing_history_and_export_has_no_secret_material() {
     let dir = directory();
     let mut store = SessionStore::load(dir.join("sessions.json")).unwrap();
-    store.upsert(session("same-id")).unwrap();
+    store.save_folder(Folder { id: "team".into(), name: "Büro".into() }).unwrap();
+    let mut existing = session("same-id");
+    existing.group = "team".into();
+    store.upsert(existing).unwrap();
     store.touch("same-id").unwrap();
     let mut incoming = store.catalog();
     incoming.sessions[0].name = "Imported".into();
+    incoming.folders[0].name = "BÜRO".into();
     store.import(incoming).unwrap();
     let sessions = store.all();
     assert_eq!(sessions.len(), 2);
+    assert_eq!(store.catalog().folders.len(), 1);
+    assert_eq!(sessions[1].group, "team");
     assert_ne!(sessions[0].id, sessions[1].id);
     assert!(sessions[1].last_used.is_none());
     assert_eq!(sessions[0].name, "Server");

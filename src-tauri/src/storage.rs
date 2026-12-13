@@ -134,10 +134,11 @@ impl SessionStore {
         let mut ids = HashMap::new();
         for folder in &mut incoming.folders {
             // Merge a matching folder by name, never overwrite a session by ID.
+            let name = folder.name.to_lowercase();
             let id = next
                 .folders
                 .iter()
-                .find(|f| f.name.eq_ignore_ascii_case(&folder.name))
+                .find(|f| f.name.to_lowercase() == name)
                 .map(|f| f.id.clone())
                 .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
             ids.insert(folder.id.clone(), id.clone());
