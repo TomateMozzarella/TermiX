@@ -54,15 +54,18 @@ pub(super) fn replace(
         // Never retry with a different operation if the outcome is unknown.
         let deadline = Instant::now() + Duration::from_secs(10);
         write_packet(&mut channel, deadline, &request)?;
-        let status = read_packet(&mut channel, deadline)?;
-        let mut body = status.strip_prefix(&[101, 0, 0, 0, 1]).ok_or("sftp_failed")?;
+        let status = read_packet(&mut channel, deadline).map_err(|_| "sftp_replace_unconfirmed")?;
+        let mut body = status
+            .strip_prefix(&[101, 0, 0, 0, 1])
+            .ok_or("sftp_replace_unconfirmed")?;
         match read_u32(&mut body) {
             Some(0) => Ok(()),
             Some(2) => Err("sftp_missing".into()),
             Some(3) => Err("sftp_permission".into()),
             Some(8) => Err("sftp_unsupported".into()),
             Some(4) => Err("sftp_replace_refused".into()),
-            _ => Err("sftp_failed".into()),
+            Some(_) => Err("sftp_failed".into()),
+            None => Err("sftp_replace_unconfirmed".into()),
         }
     })();
     let _ = terminal.finish_channel(&mut channel, Instant::now() + Duration::from_millis(250));

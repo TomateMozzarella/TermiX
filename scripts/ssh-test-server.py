@@ -46,6 +46,12 @@ class SlowHandle(FileHandle):
         return super().read(offset, length)
 
 class SftpServer(paramiko.SFTPServer):
+    def _send_status(self, request_number, code, desc=None):
+        if self.server.omit_replace_reply:
+            self.sock.close()
+            return
+        return super()._send_status(request_number, code, desc)
+
     def _send_server_version(self):
         kind, data = self._read_packet()
         if kind != CMD_INIT or len(data) < 4:
@@ -58,6 +64,8 @@ class SftpServer(paramiko.SFTPServer):
         return int.from_bytes(data[:4], "big")
 
 class Files(paramiko.SFTPServerInterface):
+    omit_replace_reply = False
+
     def local(self, value):
         candidate = (remote_root / value.lstrip('/')).resolve()
         if candidate != remote_root.resolve() and remote_root.resolve() not in candidate.parents:
@@ -111,7 +119,11 @@ class Files(paramiko.SFTPServerInterface):
     def posix_rename(self, source, target):
         if self.local(target).name.startswith('refuse-replace-'):
             return paramiko.SFTP_FAILURE
-        try: os.replace(self.local(source), self.local(target)); return paramiko.SFTP_OK
+        try:
+            target_path = self.local(target)
+            os.replace(self.local(source), target_path)
+            self.omit_replace_reply = target_path.name.startswith('unconfirmed-replace-')
+            return paramiko.SFTP_OK
         except OSError as e:
             print('fixture SFTP atomic replacement failed:', repr(e), file=sys.stderr, flush=True)
             return paramiko.SFTPServer.convert_errno(e.errno)

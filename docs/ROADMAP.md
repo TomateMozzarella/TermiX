@@ -49,7 +49,7 @@ Last reviewed: 2026-12-13
 - The shell reaches `prusa_connect` while TermiX stays at `/home`. Check whether following was enabled and whether the shell provided a directory report. In TermiX, confirm the report against a successful SFTP listing before marking it consumed so a failed listing can be retried. Test relative and failed directory changes, saved settings and switching tabs. Investigate reporting without a persistent server-side setup. MobaXterm documents Follow SSH path, but its checkbox is off in this recording and the pointer is over the target folder before the pane changes.
 - In this single recording, TermiX shows the shell prompt and first files about 3–3.5 seconds after the session starts. MobaXterm shows the prompt about 1.5–2 seconds after start and SFTP files about 2–2.5 seconds after start. Measure TCP/key exchange, authentication, PTY/shell launch, first terminal output and first SFTP listing separately over several comparable cold and warm runs. Keep monitoring out of the first-listing path if measurements show contention. The probe and authentication already reuse one SSH transport.
 
-## v0.12.10 work in progress
+## Planned v0.13.0 stability release
 
 - Folder following tracks a successful listing and accepts a fresh report after a failed listing. An explicit starting path takes priority at startup. SFTP settings take effect on save and the first listing takes priority over monitoring.
 - With debug logging enabled for the SSH timing target, TermiX records resolution, TCP, handshake, authentication, SSH shell startup, first terminal data and listing durations. The timing messages contain no hostnames, paths, credentials or terminal contents.
@@ -59,8 +59,8 @@ Last reviewed: 2026-12-13
 
 ### Additional SFTP feedback
 
-- **High priority for v0.12.10: replacing an existing file during SFTP upload fails.** The user reported the failure again on 2026-12-13. After confirming Replace, the transfer reached 2,161,529 / 2,161,529 bytes, then changed to Failed with "The server could not complete this SFTP operation." The directory listing still showed the old file size (2,161,465 bytes). Reproduce with an existing destination and different file contents, identify the exact finalization step and server response, and verify that the confirmed replacement installs the complete new file. Cancellation, refusal, or interruption must preserve the original; avoid deleting it as a fallback. Verify the fix with an SFTP integration test and on the affected server before marking this resolved.
-- Upload replacement now negotiates the OpenSSH atomic rename extension on SFTP v3. The loopback regression covers confirmed replacement of a 2.16 MB upload and refusal with the original intact. Verify the installed build on the affected server before closing the report.
+- **High priority for v0.13.0: replacing an existing file during SFTP upload fails.** The user reported the failure again on 2026-12-13. After confirming Replace, the transfer reached 2,161,529 / 2,161,529 bytes, then changed to Failed with "The server could not complete this SFTP operation." The directory listing still showed the old file size (2,161,465 bytes). Reproduce with an existing destination and different file contents, identify the exact finalization step and server response, and verify that the confirmed replacement installs the complete new file. Cancellation, refusal, or interruption must preserve the original; avoid deleting it as a fallback. Verify the fix with an SFTP integration test and on the affected server before marking this resolved.
+- Upload replacement now negotiates the OpenSSH atomic rename extension on SFTP v3. The loopback regression covers confirmed replacement of a 2.16 MB upload and refusal with the original intact. If a server loses the reply after applying the rename, TermiX asks the user to verify the destination before retrying. Verify the installed build on the affected server before closing the report.
 - **File details view.** Implemented for the next release. The optional details view shows owner/group IDs, permissions and modification time with placeholders for unavailable server metadata. Resolving account names remains open.
 - **Terminal output shifts while resizing SFTP.** Widening the sidebar narrows the terminal, and the screenshot shows Docker Compose duration values wrapping onto separate lines. Previously, the resize observer refit xterm and forwarded dimensions to SSH during dragging. The dividers now show a guide during dragging and commit the width on release. The browser test checks that SSH receives one resize after release. Verify live Compose output on the installed Windows app.
 
@@ -71,15 +71,24 @@ Last reviewed: 2026-12-13
 - External editor views show the local working copy path. A disconnected copy can be recovered from that path. Automatic removal of abandoned copies after a process crash is still open; a changed file can outlive the SSH session safely.
 - Unix CI exercises the production local file-open policy separately from the desktop application. Read and save errors for preferences are localized.
 
-## External v0.12.9 review intake
+## External v0.12.9 review status
 
-These items are open for verification and remediation. A visible code pattern alone does not establish a reproducible security impact.
+| Review area | Status |
+| --- | --- |
+| Windows project-link launch, Unix upload symlinks, SSH host-key write locking, editor path validation | Implemented. |
+| External editor temporary-file permissions and child process cleanup | Implemented. Explicit cleanup and copy-path recovery are available. Restart recovery and safe removal of abandoned copies remain open. |
+| Session import and export, SFTP lazy initialization, credential-slot ordering, transfer lock and handle lifecycle, root editor staging, preferences errors and monitor cleanup | Implemented. |
+| Folder upload conflict policy | The separate folder-merge confirmation is intentional. The remembered file policy governs individual file collisions. |
+| Tunnel timeout scope | Established channel cleanup is fixed. Timeouts while creating a channel or listener still need an isolated recovery design. |
+| Polling and shared SSH lock | Measure terminal, SFTP, monitoring and tunnel contention; prototype binary IPC with backpressure before deciding on an async SSH migration. |
+| Persistence and API | Open review of duplicate normalization, store and lock boundaries, revisions, stale references, typed transports, session schemas, error codes, IPC contracts and blocking disk I/O. |
+| Module boundaries, platform separation, Unix feature gaps and foundation archive | Open. SQLite remains a separate decision based on persistence requirements. |
 
-- Prioritize Windows project-link executable resolution, Unix local-upload file identity and symlink protection, temporary external-editor copy cleanup and permissions, cross-process persistence for SSH host keys, and editor-path validation and quoted Windows registry paths.
-- Verify that vault writes happen only after a connection slot is reserved. Review SFTP lazy initialization for mutation actions, transfer lock ownership, explicitly closed handles, tunnel timeout scope, monitor channel cleanup and root-level editor staging paths.
-- Preserve the separate folder-merge confirmation and the remembered rule for file collisions documented in [SFTP navigation](SFTP.md). Test the distinction and clarify the labels if users expect one rule to govern both. Also verify Unicode folder merges on session import, simultaneous export filters and localization of backend errors.
-- Measure polling overhead and contention across terminal reads, SFTP, monitoring and tunnels. Evaluate binary IPC streaming with backpressure before deciding whether to replace the SSH backend.
-- Review duplicated session validation, application/module boundaries and platform-specific code, Unix feature gaps, and the purpose of the tracked foundation archive. Consolidate persistence safeguards and reference handling before considering a database migration. Review session schemas, typed transports, lock ordering, async IPC boundaries, a consistent error format and shared Rust/TypeScript contracts.
+### SFTP replacement design for v0.13.0
+
+- Keep staging and atomic server-side rename. The OpenSSH extension uses the already authenticated SSH transport. The current Rust binding does not expose the native libssh2 operation or the owned SFTP handle, so the extension uses a short-lived SFTP channel with bounded packets and waits. Keep this isolated until a maintained binding exposes the native operation or an evaluated backend migration provides it.
+- Confirm successful replacement, refusal with the original intact and loss of the server acknowledgement. Verify the affected server in an installed Windows build and distinguish server permissions, extension support and dropped replies.
+- Validate SFTP start paths and folder following on the Pi and Docker host. Compare cold and warm SSH timings using the existing per-stage instrumentation. Check installed Windows clipboard, window handling, native title bar and editor workflows before release.
 
 ## Recent releases and historical milestones
 

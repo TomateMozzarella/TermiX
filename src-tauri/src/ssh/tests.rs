@@ -495,6 +495,24 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         entry.file_name().to_string_lossy().starts_with(".termix-upload-")
     }));
     assert!(!terminal.is_closed());
+
+    let unconfirmed = format!("unconfirmed-replace-{}.txt", uuid::Uuid::new_v4());
+    let destination = _fixture.join("remote-files").join(&unconfirmed);
+    std::fs::write(&destination, b"old contents").unwrap();
+    crate::sftp::start_dropped_upload(
+        Arc::clone(&terminal),
+        format!("/{unconfirmed}"),
+        b"replacement without acknowledgement".to_vec(),
+        true,
+        None,
+    )
+    .unwrap();
+    let result = finish(&terminal);
+    assert_eq!(result.state, "failed");
+    assert_eq!(result.error.as_deref(), Some("sftp_replace_unconfirmed"));
+    assert_eq!(std::fs::read(destination).unwrap(), b"replacement without acknowledgement");
+    assert!(!terminal.is_closed());
+
     let folder = dir.join(format!("tree-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(folder.join("nested/empty")).unwrap();
     std::fs::write(folder.join("nested/example.txt"), b"folder bytes").unwrap();
