@@ -1,5 +1,7 @@
 //! Bounded SFTP work over the already verified/authenticated SSH transport.
 //! Local paths come only from owner-bound native pickers, never from IPC.
+mod atomic_rename;
+
 use crate::ssh::SshTerminal;
 use serde::Serialize;
 use std::{
@@ -712,23 +714,27 @@ fn transfer(
             verify_upload_file(file.as_ref(), original.as_ref())?;
             retry(terminal, cancelled, || destination.close())?;
             verify_upload()?;
-            let flags = if overwrite {
-                ssh2::RenameFlags::ATOMIC | ssh2::RenameFlags::OVERWRITE | ssh2::RenameFlags::NATIVE
-            } else {
-                ssh2::RenameFlags::empty()
-            };
-            if overwrite && before.is_some() {
-                retry_with_sftp_failure(terminal, cancelled, "sftp_failure", || {
-                    sftp.rename(&temporary, remote, Some(flags))
-                }).map_err(|error| {
-                    if matches!(error.as_str(), "sftp_unsupported" | "sftp_failure") {
-                        "sftp_replace_refused".into()
-                    } else {
-                        error
+            if !overwrite || before.is_none() {
+                return retry(terminal, cancelled, || {
+                    sftp.rename(&temporary, remote, Some(ssh2::RenameFlags::empty()))
+                });
+            }
+
+            let result = retry_with_sftp_failure(terminal, cancelled, "sftp_failure", || {
+                sftp.rename(&temporary, remote, Some(
+                    ssh2::RenameFlags::ATOMIC | ssh2::RenameFlags::OVERWRITE | ssh2::RenameFlags::NATIVE,
+                ))
+            });
+            match result {
+                Err(error) if matches!(error.as_str(), "sftp_failure" | "sftp_unsupported") => {
+                    // SFTP v3 cannot transmit the overwrite flags. Use the
+                    // advertised extension only after a definitive refusal.
+                    match atomic_rename::replace(terminal, &temporary, remote, &task.cancel, verify_upload) {
+                        Err(error) if error == "sftp_unsupported" => Err("sftp_replace_refused".into()),
+                        result => result,
                     }
-                })
-            } else {
-                retry(terminal, cancelled, || sftp.rename(&temporary, remote, Some(flags)))
+                }
+                result => result,
             }
         })();
         drop(destination);

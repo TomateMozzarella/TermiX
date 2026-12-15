@@ -442,23 +442,27 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     assert_eq!(finish(&terminal).state, "done");
     assert_eq!(std::fs::read(_fixture.join("remote-files").join(remote.trim_start_matches('/'))).unwrap(), b"new bytes");
 
-    std::fs::write(&upload, b"replacement").unwrap();
-    crate::sftp::start(
+    let replacement_content = vec![0x67; 2_161_529];
+    let replace_id = crate::sftp::start_dropped_upload(
         Arc::clone(&terminal),
         remote.clone(),
-        upload.clone(),
-        true,
-        true,
+        replacement_content.clone(),
+        false,
+        Some(crate::sftp::UploadConflictPolicy::Ask),
     )
     .unwrap();
-    let replacement = finish(&terminal);
-    // Servers without atomic overwrite must preserve the original.
-    assert!(replacement.state == "done" || replacement.error.as_deref() == Some("sftp_replace_refused"));
-    let expected = if replacement.state == "done" {
-        b"replacement".as_slice()
-    } else {
-        b"new bytes".as_slice()
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let conflict = loop {
+        if let Some(conflict) = crate::sftp::progress(&terminal).unwrap().unwrap().conflict {
+            break conflict;
+        }
+        assert!(Instant::now() < deadline, "Missing replacement confirmation");
+        std::thread::sleep(Duration::from_millis(10));
     };
+    crate::sftp::resolve_upload_conflict(&terminal, &replace_id, &conflict.id, true).unwrap();
+    let replacement = finish(&terminal);
+    assert_eq!(replacement.state, "done", "{:?}", replacement.error);
+    assert_eq!(replacement.bytes, replacement_content.len() as u64);
     crate::sftp::start(
         Arc::clone(&terminal),
         remote,
@@ -468,7 +472,29 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     )
     .unwrap();
     assert_eq!(finish(&terminal).state, "done");
-    assert_eq!(std::fs::read(downloaded).unwrap(), expected);
+    assert_eq!(std::fs::read(downloaded).unwrap(), replacement_content);
+
+    let refusal = format!("refuse-replace-{}.txt", uuid::Uuid::new_v4());
+    let fixture_files = _fixture.join("remote-files");
+    let original = fixture_files.join(&refusal);
+    std::fs::write(&original, b"original").unwrap();
+    crate::sftp::start_dropped_upload(
+        Arc::clone(&terminal),
+        format!("/{refusal}"),
+        b"new contents".to_vec(),
+        true,
+        None,
+    )
+    .unwrap();
+    let failed = finish(&terminal);
+    assert_eq!(failed.bytes, 12);
+    assert_eq!(failed.state, "failed");
+    assert_eq!(failed.error.as_deref(), Some("sftp_replace_refused"));
+    assert_eq!(std::fs::read(original).unwrap(), b"original");
+    assert!(!std::fs::read_dir(fixture_files).unwrap().flatten().any(|entry| {
+        entry.file_name().to_string_lossy().starts_with(".termix-upload-")
+    }));
+    assert!(!terminal.is_closed());
     let folder = dir.join(format!("tree-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(folder.join("nested/empty")).unwrap();
     std::fs::write(folder.join("nested/example.txt"), b"folder bytes").unwrap();

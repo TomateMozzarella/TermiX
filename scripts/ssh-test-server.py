@@ -1,6 +1,7 @@
 """Loopback-only SSH protocol fixture. Never uses or prints real credentials."""
 import argparse, json, pathlib, socket, threading, time, os, errno, sys
 import paramiko
+from paramiko.sftp import CMD_INIT, CMD_VERSION
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption, BestAvailableEncryption
 
@@ -43,6 +44,18 @@ class SlowHandle(FileHandle):
     def read(self, offset, length):
         time.sleep(.01)
         return super().read(offset, length)
+
+class SftpServer(paramiko.SFTPServer):
+    def _send_server_version(self):
+        kind, data = self._read_packet()
+        if kind != CMD_INIT or len(data) < 4:
+            raise ValueError("Invalid SFTP INIT")
+        message = paramiko.Message()
+        message.add_int(3)
+        message.add_string("posix-rename@openssh.com")
+        message.add_string("1")
+        self._send_packet(CMD_VERSION, message)
+        return int.from_bytes(data[:4], "big")
 
 class Files(paramiko.SFTPServerInterface):
     def local(self, value):
@@ -96,6 +109,8 @@ class Files(paramiko.SFTPServerInterface):
             self.local(source).rename(self.local(target)); return paramiko.SFTP_OK
         except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
     def posix_rename(self, source, target):
+        if self.local(target).name.startswith('refuse-replace-'):
+            return paramiko.SFTP_FAILURE
         try: os.replace(self.local(source), self.local(target)); return paramiko.SFTP_OK
         except OSError as e:
             print('fixture SFTP atomic replacement failed:', repr(e), file=sys.stderr, flush=True)
@@ -167,7 +182,7 @@ def forward_pair(tcp,channel):
 def connection(sock):
     transport = paramiko.Transport(sock)
     transport.add_server_key(host_key)
-    transport.set_subsystem_handler("sftp", paramiko.SFTPServer, Files)
+    transport.set_subsystem_handler("sftp", SftpServer, Files)
     server = Server(); server.transport=transport
     try:
         transport.start_server(server=server)
