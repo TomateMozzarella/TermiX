@@ -160,9 +160,10 @@ impl Tunnels {
             .lock()
             .map_err(|_| "tunnel_state")?
             .insert(info.id.clone(), tunnel.clone());
+        let worker_config = info.config.clone();
         thread::spawn(move || {
             let _permit = permit;
-            listen(tunnel, bound)
+            listen(tunnel, bound, worker_config)
         });
         Ok(info)
     }
@@ -207,40 +208,50 @@ impl Drop for Tunnels {
         self.stop_all();
     }
 }
-fn listen(t: Arc<Tunnel>, mut listener: Bound) {
+fn listen(t: Arc<Tunnel>, mut listener: Bound, config: Config) {
+    // A remote tunnel already validated its local destination as a numeric IP.
+    let target = config.target_host.parse::<IpAddr>().ok()
+        .map(|ip| SocketAddr::new(ip, config.target_port));
     while !t.stop.load(Ordering::Acquire) && !t.terminal.is_closed() {
         if t.peers.load(Ordering::Acquire) >= 8 || t.global_peers.load(Ordering::Acquire) >= 64 {
             thread::sleep(Duration::from_millis(25));
             continue;
         }
-        let config = match t.info.lock() {
-            Ok(i) => i.config.clone(),
-            Err(_) => break,
-        };
         let pair = match &mut listener {
-            Bound::Local(l) => match l.accept() {
-                Ok((tcp, source)) => match open_ssh_resource(&t.terminal, || {
-                    t.terminal.ssh_session().channel_direct_tcpip(
-                        &config.target_host,
-                        config.target_port,
-                        Some((&source.ip().to_string(), source.port())),
-                    )
-                }) {
-                    Ok(channel) => Some((tcp, channel)),
-                    Err(e) => {
-                        if let Ok(mut i) = t.info.lock() {
-                            i.error = Some(e);
+            Bound::Local(l) => {
+                // libssh2 shares the pending channel-open state with SFTP
+                // and monitoring. Leave a peer in the TCP backlog until
+                // this request can own that state through EAGAIN retries.
+                let Ok(_gate) = t.terminal.remote.gate.try_lock() else {
+                    thread::sleep(Duration::from_millis(20));
+                    continue;
+                };
+                match l.accept() {
+                    Ok((tcp, source)) => match open_ssh_resource(&t.terminal, || {
+                        t.terminal.ssh_session().channel_direct_tcpip(
+                            &config.target_host,
+                            config.target_port,
+                            Some((&source.ip().to_string(), source.port())),
+                        )
+                    }) {
+                        Ok(channel) => Some((tcp, channel)),
+                        Err(e) => {
+                            if let Ok(mut i) = t.info.lock() {
+                                i.error = Some(e);
+                            }
+                            None
                         }
-                        None
-                    }
-                },
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => None,
-                Err(_) => break,
-            },
+                    },
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => None,
+                    Err(_) => break,
+                }
+            }
             Bound::Remote(l) => match l.accept() {
                 Ok(mut channel) => {
-                    let address =
-                        SocketAddr::new(config.target_host.parse().unwrap(), config.target_port);
+                    let Some(address) = target else {
+                        close_channel(&t.terminal, &mut channel);
+                        break;
+                    };
                     match TcpStream::connect_timeout(&address, Duration::from_secs(2)) {
                         Ok(tcp) => Some((tcp, channel)),
                         Err(_) => {

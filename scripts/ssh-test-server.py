@@ -117,6 +117,8 @@ class Files(paramiko.SFTPServerInterface):
             self.local(source).rename(self.local(target)); return paramiko.SFTP_OK
         except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
     def posix_rename(self, source, target):
+        if self.local(target).name.startswith('unsupported-replace-'):
+            return paramiko.SFTP_OP_UNSUPPORTED
         if self.local(target).name.startswith('refuse-replace-'):
             return paramiko.SFTP_FAILURE
         try:

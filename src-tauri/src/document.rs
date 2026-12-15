@@ -1,6 +1,6 @@
 //! Session-bound UTF-8 documents. No frontend-provided local paths or executable arguments.
 use crate::{
-    sftp::{path, retry, retry_replace},
+    sftp::{path, replace_staged, retry},
     ssh::SshTerminal,
 };
 use serde::Serialize;
@@ -329,28 +329,19 @@ pub fn save(terminal: &SshTerminal, token: &str, text: String) -> Result<(), Str
                 },
             )
         })?;
-        let (now, now_mode) = read(terminal, sftp, &document.path)?;
-        if digest(&now) != document.hash || now_mode != document.mode {
-            return Err("editor_conflict".into());
-        }
+        let verify_target = || {
+            let (now, now_mode) = read(terminal, sftp, &document.path)?;
+            if digest(&now) != document.hash || now_mode != document.mode {
+                return Err("editor_conflict".into());
+            }
+            Ok(())
+        };
         let new_hash = digest(text.as_bytes());
-        let replace = retry_replace(terminal, || {
-            sftp.rename(
-                &temporary,
-                &document.path,
-                Some(
-                    ssh2::RenameFlags::ATOMIC
-                        | ssh2::RenameFlags::OVERWRITE
-                        | ssh2::RenameFlags::NATIVE,
-                ),
-            )
-        });
+        let replace = replace_staged(terminal, sftp, &temporary, &document.path, None, verify_target);
         if let Err(error) = replace {
-            // Some SFTP v3 servers report a refused overwrite as generic
-            // FAILURE (4), rather than OP_UNSUPPORTED (8). Only enter the
-            // verified backup path after the existing content and staged
-            // content have both been re-read and matched below.
-            if !matches!(error.as_str(), "sftp_unsupported" | "sftp_failure") {
+            // Retain the verified editor backup path for servers without the
+            // extension. An explicit refusal or missing reply stops the save.
+            if error != "sftp_unsupported" {
                 return Err(error);
             }
             let (current, current_mode) = read(terminal, sftp, &document.path)?;

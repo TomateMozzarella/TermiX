@@ -147,14 +147,30 @@ pub fn retry<T>(
 ) -> Result<T, String> {
     retry_with_sftp_failure(terminal, cancelled, "sftp_failed", operation)
 }
-pub fn retry_replace<T>(
+/// Commit a fully written staged file, with the caller's conflict check
+/// immediately before each possible rename.
+pub(crate) fn replace_staged(
     terminal: &SshTerminal,
-    operation: impl FnMut() -> Result<T, ssh2::Error>,
-) -> Result<T, String> {
-    // Replacement uses this scoped mapping because SFTP v3 servers may report
-    // a refused overwrite as generic FAILURE (4). Other SFTP operations retain
-    // the established error mapping.
-    retry_with_sftp_failure(terminal, None, "sftp_failure", operation)
+    sftp: &ssh2::Sftp,
+    temporary: &Path,
+    target: &Path,
+    cancelled: Option<&AtomicBool>,
+    verify_target: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    verify_target()?;
+    match retry_with_sftp_failure(terminal, cancelled, "sftp_failure", || {
+        sftp.rename(temporary, target, Some(
+            ssh2::RenameFlags::ATOMIC | ssh2::RenameFlags::OVERWRITE | ssh2::RenameFlags::NATIVE,
+        ))
+    }) {
+        Err(error) if matches!(error.as_str(), "sftp_failure" | "sftp_unsupported") => {
+            // SFTP v3 cannot transmit overwrite flags. Use the advertised
+            // extension after a definitive rejection of the standard rename.
+            atomic_rename::replace(terminal, temporary, target, cancelled, verify_target)
+        }
+        Err(error) if error == "sftp_timeout" => Err("sftp_replace_unconfirmed".into()),
+        result => result,
+    }
 }
 fn retry_with_sftp_failure<T>(
     terminal: &SshTerminal,
@@ -713,28 +729,16 @@ fn transfer(
             wait_for_transfer(terminal, task)?;
             verify_upload_file(file.as_ref(), original.as_ref())?;
             retry(terminal, cancelled, || destination.close())?;
-            verify_upload()?;
-            if !overwrite || before.is_none() {
-                return retry(terminal, cancelled, || {
+            if overwrite && before.is_some() {
+                replace_staged(terminal, sftp, &temporary, remote, cancelled, verify_upload)
+                    .map_err(|error| {
+                        if error == "sftp_unsupported" { "sftp_replace_refused".into() } else { error }
+                    })
+            } else {
+                verify_upload()?;
+                retry(terminal, cancelled, || {
                     sftp.rename(&temporary, remote, Some(ssh2::RenameFlags::empty()))
-                });
-            }
-
-            let result = retry_with_sftp_failure(terminal, cancelled, "sftp_failure", || {
-                sftp.rename(&temporary, remote, Some(
-                    ssh2::RenameFlags::ATOMIC | ssh2::RenameFlags::OVERWRITE | ssh2::RenameFlags::NATIVE,
-                ))
-            });
-            match result {
-                Err(error) if matches!(error.as_str(), "sftp_failure" | "sftp_unsupported") => {
-                    // SFTP v3 cannot transmit the overwrite flags. Use the
-                    // advertised extension only after a definitive refusal.
-                    match atomic_rename::replace(terminal, &temporary, remote, &task.cancel, verify_upload) {
-                        Err(error) if error == "sftp_unsupported" => Err("sftp_replace_refused".into()),
-                        result => result,
-                    }
-                }
-                result => result,
+                })
             }
         })();
         drop(destination);

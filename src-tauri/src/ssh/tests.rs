@@ -674,6 +674,21 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
         crate::document::reload(&terminal, &doc.token).unwrap().text,
         "remote change"
     );
+    for (prefix, expected_error) in [
+        ("unsupported-replace-", None),
+        ("unconfirmed-replace-", Some("sftp_replace_unconfirmed")),
+        ("refuse-replace-", Some("sftp_replace_refused")),
+    ] {
+        let name = format!("{prefix}editor-{}.txt", uuid::Uuid::new_v4());
+        let target = fixture.join("remote-files").join(&name);
+        std::fs::write(&target, b"original").unwrap();
+        let remote = crate::document::open(&terminal, &format!("/{name}")).unwrap();
+        let result = crate::document::save(&terminal, &remote.token, "new contents".into());
+        assert_eq!(result.err().as_deref(), expected_error, "{prefix}");
+        let expected = if prefix == "refuse-replace-" { "original" } else { "new contents" };
+        assert_eq!(std::fs::read_to_string(target).unwrap(), expected);
+        crate::document::close(&terminal, &remote.token, false).unwrap();
+    }
     assert!(crate::document::save(&terminal, "another-token", "no".into()).is_err());
     std::fs::write(&fixture_file, [0, 255, 0]).unwrap();
     assert!(crate::document::open(&terminal, &remote).is_err());
@@ -758,6 +773,18 @@ fn tcp_tunnels_forward_both_directions_and_stop_without_restarting_ssh() {
             )
             .unwrap();
         let address = format!("127.0.0.1:{}", info.config.bind_port);
+        if direction == "local" {
+            let gate = terminal.remote.gate.try_lock().unwrap();
+            let mut waiting = TcpStream::connect(&address).unwrap();
+            waiting.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            waiting.write_all(b"queued").unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            assert_eq!(tunnels.list(&id)[0].connections, 0);
+            drop(gate);
+            let mut reply = [0; 6];
+            waiting.read_exact(&mut reply).unwrap();
+            assert_eq!(&reply, b"queued");
+        }
         let mut stream = TcpStream::connect(&address).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(5)))

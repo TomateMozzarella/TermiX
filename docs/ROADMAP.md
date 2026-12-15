@@ -79,15 +79,15 @@ Last reviewed: 2026-12-13
 | External editor temporary-file permissions and child process cleanup | Implemented. Explicit cleanup and copy-path recovery are available. Restart recovery and safe removal of abandoned copies remain open. |
 | Session import and export, SFTP lazy initialization, credential-slot ordering, transfer lock and handle lifecycle, root editor staging, preferences errors and monitor cleanup | Implemented. |
 | Folder upload conflict policy | The separate folder-merge confirmation is intentional. The remembered file policy governs individual file collisions. |
-| Tunnel timeout scope | Established channel cleanup is fixed. Timeouts while creating a channel or listener still need an isolated recovery design. |
-| Polling and shared SSH lock | Measure terminal, SFTP, monitoring and tunnel contention; prototype binary IPC with backpressure before deciding on an async SSH migration. |
-| Persistence and API | Open review of duplicate normalization, store and lock boundaries, revisions, stale references, typed transports, session schemas, error codes, IPC contracts and blocking disk I/O. |
+| Tunnel timeout scope | Established channel cleanup is fixed. Local tunnel peer opens serialize with other SSH channel operations so one pending request cannot acquire another peer's channel. Timeouts while creating a channel or listener still need an isolated recovery design. |
+| Polling and shared SSH lock | Tunnel listeners reuse their validated configuration instead of cloning it under a mutex on every poll. Measure terminal, SFTP, monitoring and tunnel contention; prototype binary IPC with backpressure before deciding on an async SSH migration. |
+| Persistence and API | Catalog validation now normalizes sessions once per pass. Store and lock boundaries, revisions, stale references, typed transports, session schemas, error codes, IPC contracts and blocking disk I/O remain open. |
 | Module boundaries, platform separation, Unix feature gaps and foundation archive | Open. SQLite remains a separate decision based on persistence requirements. |
 
 ### SFTP replacement design for v0.13.0
 
 - Keep staging and atomic server-side rename. The OpenSSH extension uses the already authenticated SSH transport. The current Rust binding does not expose the native libssh2 operation or the owned SFTP handle, so the extension uses a short-lived SFTP channel with bounded packets and waits. Keep this isolated until a maintained binding exposes the native operation or an evaluated backend migration provides it.
-- Confirm successful replacement, refusal with the original intact and loss of the server acknowledgement. Verify the affected server in an installed Windows build and distinguish server permissions, extension support and dropped replies.
+- Uploads and remote editor saves share atomic replacement and recheck conflicts before sending the extension request. Servers without the extension retain the editor’s verified backup workflow. Confirm successful replacement, refusal with the original intact and loss of the server acknowledgement. Verify the affected server in an installed Windows build and distinguish server permissions, extension support and dropped replies.
 - Validate SFTP start paths and folder following on the Pi and Docker host. Compare cold and warm SSH timings using the existing per-stage instrumentation. Check installed Windows clipboard, window handling, native title bar and editor workflows before release.
 
 ## Recent releases and historical milestones

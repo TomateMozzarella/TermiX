@@ -15,7 +15,7 @@ pub(super) fn replace(
     terminal: &SshTerminal,
     temporary: &Path,
     target: &Path,
-    cancel: &AtomicBool,
+    cancel: Option<&AtomicBool>,
     verify_target: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     let source = remote_string(temporary)?;
@@ -27,9 +27,9 @@ pub(super) fn replace(
         request.extend_from_slice(field);
     }
 
-    let mut channel = retry(terminal, Some(cancel), || terminal.ssh_session().channel_session())?;
+    let mut channel = retry(terminal, cancel, || terminal.ssh_session().channel_session())?;
     let result = (|| {
-        retry(terminal, Some(cancel), || channel.subsystem("sftp"))?;
+        retry(terminal, cancel, || channel.subsystem("sftp"))?;
         let deadline = Instant::now() + Duration::from_secs(10);
         write_packet(&mut channel, deadline, &[1, 0, 0, 0, 3])?; // SSH_FXP_INIT
         let version = read_packet(&mut channel, deadline)?;
@@ -46,14 +46,14 @@ pub(super) fn replace(
             return Err("sftp_unsupported".into());
         }
         verify_target()?;
-        if cancel.load(Ordering::Acquire) {
+        if cancel.is_some_and(|cancel| cancel.load(Ordering::Acquire)) {
             return Err("sftp_cancelled".into());
         }
 
         // After sending the request, wait for the outcome even if cancelled.
         // Never retry with a different operation if the outcome is unknown.
         let deadline = Instant::now() + Duration::from_secs(10);
-        write_packet(&mut channel, deadline, &request)?;
+        write_packet(&mut channel, deadline, &request).map_err(|_| "sftp_replace_unconfirmed")?;
         let status = read_packet(&mut channel, deadline).map_err(|_| "sftp_replace_unconfirmed")?;
         let mut body = status
             .strip_prefix(&[101, 0, 0, 0, 1])

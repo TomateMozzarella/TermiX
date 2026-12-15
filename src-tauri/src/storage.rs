@@ -129,7 +129,7 @@ impl SessionStore {
         decode(serde_json::from_slice(&bytes)?, true)
     }
     pub fn import(&mut self, mut incoming: Catalog) -> Result<Catalog, AppError> {
-        validate(&incoming)?;
+        normalize_catalog(&mut incoming)?;
         let mut next = self.catalog.clone();
         let mut ids = HashMap::new();
         for folder in &mut incoming.folders {
@@ -182,10 +182,7 @@ impl SessionStore {
             return Err(invalid("session_changed"));
         }
         next.revision = self.catalog.revision.saturating_add(1);
-        for session in &mut next.sessions {
-            normalize_session(session)?;
-        }
-        validate(&next)?;
+        normalize_catalog(&mut next)?;
         let bytes = serde_json::to_vec_pretty(&next)?;
         if bytes.len() > MAX_BYTES {
             return Err(invalid("session_limit"));
@@ -283,7 +280,7 @@ fn normalize_session(session: &mut Session) -> Result<(), AppError> {
     }
     Ok(())
 }
-fn validate(catalog: &Catalog) -> Result<(), AppError> {
+fn normalize_catalog(catalog: &mut Catalog) -> Result<(), AppError> {
     if catalog.schema_version != 2 {
         return Err(invalid("session_version"));
     }
@@ -302,9 +299,8 @@ fn validate(catalog: &Catalog) -> Result<(), AppError> {
         }
     }
     let mut session_ids = HashSet::new();
-    for session in &catalog.sessions {
-        let mut normalized = session.clone();
-        normalize_session(&mut normalized)?;
+    for session in &mut catalog.sessions {
+        normalize_session(session)?;
         if !session_ids.insert(session.id.clone()) {
             return Err(invalid("session_invalid"));
         }
@@ -375,10 +371,7 @@ fn decode(value: serde_json::Value, strict_import: bool) -> Result<Catalog, AppE
     } else {
         serde_json::from_value::<Catalog>(value)?
     };
-    for session in &mut catalog.sessions {
-        normalize_session(session)?;
-    }
-    validate(&catalog)?;
+    normalize_catalog(&mut catalog)?;
     Ok(catalog)
 }
 
