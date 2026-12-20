@@ -70,7 +70,7 @@ export function OutputEditor({ title, text, language, theme, onClose }: { title:
   </Modal>;
 }
 
-export function EditorDialog({ id, initialPath, request, visible, onHide, language, theme, externalAvailable }: { id: string; initialPath: string; request: string; visible: boolean; onHide: () => void; language: Language; theme: "light" | "dark"; externalAvailable: boolean }) {
+export function EditorDialog({ id, initialPath, request, visible, onHide, onSaved, language, theme, externalAvailable }: { id: string; initialPath: string; request: string; visible: boolean; onHide: () => void; onSaved: (canHide: boolean) => void; language: Language; theme: "light" | "dark"; externalAvailable: boolean }) {
   const de = language === "de", tr = (en: string, german: string) => de ? german : en;
   const confirmation = useConfirmation(language);
   const [docs, setDocs] = useState<Document[]>([]), [active, setActive] = useState(""), [path, setPath] = useState(initialPath), [busy, setBusy] = useState(false), [error, setError] = useState(""), [note, setNote] = useState("");
@@ -81,6 +81,7 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, langua
   const diffHost = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null), editor = useRef<monaco.editor.IStandaloneCodeEditor>(), live = useRef(true), current = useRef(docs); current.current = docs;
   const saveAction = useRef(() => {});
+  const saving = useRef(false);
   const pendingOpen = useRef(Promise.resolve());
   const dirty = (d: Document) => d.text !== d.saved;
   function open(value: string) {
@@ -116,7 +117,7 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, langua
     while (live.current) {
       try {
         await invoke("editor_save", { id, token: document.token, text });
-        return;
+        return true;
       } catch (error) {
         if (String(error) !== "sftp_busy" || performance.now() >= stop) throw error;
         await new Promise(resolve => setTimeout(resolve, 250));
@@ -173,7 +174,27 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, langua
   useEffect(() => { if (visible) { editor.current?.layout(); editor.current?.focus(); } }, [visible]);
   useEffect(() => { for (const doc of docs) doc.model?.updateOptions({ tabSize: indent }); }, [indent, docs.length]);
   const document = docs.find(d => d.token === active);
-  async function save() { if (!document || document.local || busy || compare) return; setBusy(true); setError(""); const text = document.text; setNote(""); try { await saveRemoteFile(document, text); if (live.current) { setDocs(old => old.map(d => d.token === document.token ? { ...d, saved: text } : d)); setNote(tr("Saved to server", "Auf dem Server gespeichert")); } } catch (e) { setError(String(e)); } finally { if (live.current) setBusy(false); } }
+  async function save() {
+    if (!document || document.local || busy || saving.current || compare || !dirty(document)) return;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    setNote("");
+    const text = document.text;
+    try {
+      const saved = await saveRemoteFile(document, text);
+      if (live.current && saved) {
+        setDocs(old => old.map(d => d.token === document.token ? {...d, saved: text} : d));
+        setNote(tr("Saved to server", "Auf dem Server gespeichert"));
+        onSaved(document.model?.getValue(undefined, true) === text);
+      }
+    } catch (e) {
+      if (live.current) setError(String(e));
+    } finally {
+      saving.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
   saveAction.current = () => void save();
   async function reloadServer() { if (!document || busy || (dirty(document) && !await confirmation.confirm(tr("Discard this buffer and reload the current server file?", "Diesen Inhalt verwerfen und die aktuelle Serverdatei neu laden?")))) return; setBusy(true); setError(""); setNote(""); try { const fresh = await invoke<{token: string; path: string; text: string}>("editor_reload", { id, token: document.token }); document.model?.setValue(fresh.text); setDocs(old => old.map(d => d.token === document.token ? { ...d, text: document.model!.getValue(undefined, true), saved: document.model!.getValue(undefined, true) } : d)); } catch (e) { setError(String(e)); } finally { if (live.current) setBusy(false); } }
   async function closeDocument(token: string) { const doc = docs.find(d => d.token === token); if (!doc || busy || ((dirty(doc) || doc.external) && !await confirmation.confirm(tr("Discard unsaved changes and remove the external working copy?", "Ungespeicherte Änderungen verwerfen und externe Arbeitskopie entfernen?")))) return; doc.model?.dispose(); if (!doc.local) void invoke("editor_close", { id, token, discardExternal: doc.external === true }).catch(() => {}); const remaining = docs.filter(d => d.token !== token); setDocs(remaining); setCompare(false); if (active === token) setActive(remaining[remaining.length - 1]?.token ?? ""); }

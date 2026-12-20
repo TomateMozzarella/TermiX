@@ -125,6 +125,8 @@ test('Monaco editing saves explicitly and a server conflict preserves the dirty 
  await connected(page); await page.getByRole('button', { name: 'Edit: hello.txt', exact: true }).click(); const dialog = page.getByRole('dialog', { name: 'TermiX Editor', exact: true }); await expect(dialog.locator('.monaco-editor')).toBeVisible();
  const editor = dialog.locator('.monaco-editor textarea').first(); await editor.focus(); await page.keyboard.press('Control+A'); await page.keyboard.type('my new content');
  expect(await page.evaluate(() => (window as any).editorSaved)).toBeUndefined(); await dialog.getByRole('button', { name: 'Save to server', exact: true }).click(); await expect.poll(() => page.evaluate(() => (window as any).editorSaved)).toBe('my new content');
+ await expect(dialog).toBeHidden();
+ await page.getByRole('button', {name:'TermiX Editor', exact:true}).click();
  await editor.focus(); await page.keyboard.press('Control+End'); await page.keyboard.type(' pending'); await page.evaluate(() => { (window as any).editorConflict = true; }); await dialog.getByRole('button', { name: 'Save to server', exact: true }).click(); await expect(dialog.getByRole('alert')).toContainText('server file changed'); await expect(dialog.getByRole('tab')).toContainText('•'); await preview(page, 'TermiX-0.6.0-Editor');
  await page.setViewportSize({ width: 900, height: 600 }); await page.evaluate(() => document.documentElement.style.setProperty('--ui-scale', '1.5')); await expect(dialog.getByRole('button', { name: 'Save to server', exact: true })).toBeInViewport({ ratio: 1 });
 
@@ -138,6 +140,8 @@ test('editor save retries briefly while another SFTP operation owns the connecti
  await page.evaluate(() => { (window as any).editorBusyCount = 2; });
  await dialog.getByRole('button', { name: 'Save to server', exact: true }).click();
  await expect.poll(() => page.evaluate(() => (window as any).editorSaved)).toBe('saved after SFTP clears');
+ await expect(dialog).toBeHidden();
+ await page.getByRole('button', {name:'TermiX Editor', exact:true}).click();
  await expect(dialog.getByRole('button', { name: 'Save to server', exact: true })).toBeDisabled();
 });
 
@@ -192,4 +196,47 @@ test('opens a local file without SSH and provides visible search and line naviga
  await search.getByRole('button', {name: 'Go', exact: true}).click();
  await expect(search).toBeHidden();
  await expect(dialog.locator('.monaco-editor .cursor')).toBeVisible();
+});
+
+test('successful Ctrl+S or button save refreshes the current SFTP folder and honors hide preference', async ({page}) => {
+ await connected(page);
+ const refreshCount = () => page.evaluate(() => (window as any).testCalls.filter((c: any) => c.command === 'sftp_list' && c.args.path === '/home/test').length);
+ await page.getByRole('button', {name:'Edit: hello.txt', exact:true}).click();
+ const dialog = page.getByRole('dialog', {name:'TermiX Editor', exact:true});
+ const textarea = dialog.locator('.monaco-editor textarea').first();
+ await expect(textarea).toBeVisible();
+ let before = await refreshCount();
+ await textarea.focus();
+ await page.keyboard.press('Control+A');
+ await page.keyboard.type('first change');
+ await page.keyboard.press('Control+s');
+ await expect.poll(() => page.evaluate(() => (window as any).editorSaved)).toBe('first change');
+ await expect(dialog).toBeHidden();
+ await expect.poll(refreshCount).toBeGreaterThan(before);
+ await expect(page.getByLabel('Remote directory', {exact:true})).toHaveValue('/home/test');
+
+ await page.getByRole('button', {name:'Settings', exact:true}).click();
+ await page.getByRole('tab', {name:'Preferred editor', exact:true}).click();
+ await page.getByLabel('Hide editor after successful save', {exact:true}).uncheck();
+ await page.getByRole('button', {name:'Save changes', exact:true}).click();
+ expect(await page.evaluate(() => JSON.parse(localStorage.getItem('test-preferences')!).editorHideAfterSave)).toBe(false);
+ await page.getByRole('button', {name:'TermiX Editor', exact:true}).click();
+ await expect(dialog.getByRole('tab')).toHaveCount(1);
+ await expect(dialog.getByRole('button', {name:'Save to server', exact:true})).toBeDisabled();
+ before = await refreshCount();
+ await textarea.focus();
+ await page.keyboard.press('Control+End');
+ await page.keyboard.type(' again');
+ await dialog.getByRole('button', {name:'Save to server', exact:true}).click();
+ await expect(dialog.getByRole('button', {name:'Save to server', exact:true})).toBeDisabled();
+ await expect(dialog).toBeVisible();
+ await expect.poll(refreshCount).toBeGreaterThan(before);
+ before = await refreshCount();
+ await textarea.focus();
+ await page.keyboard.type(' conflict');
+ await page.evaluate(() => { (window as any).editorConflict = true; });
+ await dialog.getByRole('button', {name:'Save to server', exact:true}).click();
+ await expect(dialog.getByRole('alert')).toContainText('server file changed');
+ await expect(dialog).toBeVisible();
+ expect(await refreshCount()).toBe(before);
 });

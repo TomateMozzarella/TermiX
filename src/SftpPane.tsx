@@ -21,13 +21,14 @@ export type ConflictPolicy = "ask" | "replace" | "skip";
 type UploadConflict = { id: string; path: string; directory: boolean };
 type Progress = { id: string; name: string; direction: string; state: string; bytes: number; total: number; error?: string; skippedLinks?:number; conflict?: UploadConflict };
 export function SftpPane({
-  id, language, initialPath, viewState, terminalFolder, onListingSettled, defaultFollow, scriptButtons, scriptTarget, onRunScript, onEdit, onClose, showHidden, onShowHiddenChange, conflictPolicy, canRememberConflict, onRememberConflict,
+  id, language, initialPath, viewState, terminalFolder, refreshRevision, onListingSettled, defaultFollow, scriptButtons, scriptTarget, onRunScript, onEdit, onClose, showHidden, onShowHiddenChange, conflictPolicy, canRememberConflict, onRememberConflict,
 }: {
   id: string;
   language: Language;
   initialPath: string;
   viewState: SftpViewState;
   terminalFolder?: TerminalFolderReport;
+  refreshRevision: number;
   onListingSettled: () => void;
   defaultFollow: boolean;
   showHidden: boolean;
@@ -56,14 +57,16 @@ export function SftpPane({
   const [tree, setTree] = useState<Record<string, Entry[]>>({}), [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const follow = viewState.follow ?? defaultFollow;
   const attemptedFolder = useRef<TerminalFolderReport>();
+  const refreshedRevision = useRef(refreshRevision);
   const [script, setScript] = useState<{ path: string; command: string } | null>(null);
   const [scriptPending, setScriptPending] = useState(false);
   const scriptBusy = useRef(false);
   const history=useRef<string[]>([]),returning=useRef(false);
   const epoch = useRef(0), alive = useRef(true), currentPath = useRef(listing.path);
+  const navigating = useRef(false);
   const failure = (value: unknown) => { if (alive.current) setError(String(value)); };
   async function navigate(path: string, report?: TerminalFolderReport) {
-    const request = ++epoch.current; setBusy(true); setError("");
+    const request = ++epoch.current; navigating.current = true; setBusy(true); setError("");
     try {
       for (let attempt = 0; alive.current && epoch.current === request; attempt++) {
         let result: Listing;
@@ -94,6 +97,7 @@ export function SftpPane({
     catch (e) { if (epoch.current === request) failure(e); }
     finally {
       if (alive.current && epoch.current === request) {
+        navigating.current = false;
         setBusy(false);
         onListingSettled();
       }
@@ -187,6 +191,12 @@ export function SftpPane({
       void navigate(terminalFolder.path, terminalFolder);
     }
   }, [follow, terminalFolder, running, busy]);
+
+  useEffect(() => {
+    if (busy || running || navigating.current || refreshedRevision.current === refreshRevision) return;
+    refreshedRevision.current = refreshRevision;
+    void navigate(currentPath.current);
+  }, [refreshRevision, busy, running]);
 
   const eligibleScript = (entry?: Entry) =>
     entry?.regular && !entry.directory && !entry.link

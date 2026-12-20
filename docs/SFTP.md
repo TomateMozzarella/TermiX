@@ -11,3 +11,5 @@ The **File details** button in the SFTP header shows the available owner and gro
 The SFTP toolbar eye button toggles dotfiles and preserves the choice across app restarts. To run a regular `.sh` file, use **Run script** on the file and confirm the path and session when that terminal is at an empty POSIX shell prompt. The shortcut in the file row can be hidden under **Settings → Files**.
 
 Uploads ask when a regular file already exists. Replace, skip or cancel from the dialog. You can remember the file rule for the current host key and account. Reset it in **Settings → Files → Active SSH session → Ask again on upload conflicts**. An existing folder has a separate merge confirmation. Files unique to either folder stay in place.
+
+Successful integrated editor saves refresh the current SFTP directory. The editor hides by default and retains open tabs. Disable **Hide editor after successful save** under **Settings → Preferred editor** to keep it visible.

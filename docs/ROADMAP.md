@@ -51,6 +51,7 @@ Last reviewed: 2026-12-13
 
 ## Planned v0.13.0 stability release
 
+- Successful integrated editor saves refresh SFTP for the matching connection. The editor hides by default and retains open tabs. The setting is persisted and older preferences inherit the enabled default.
 - Folder following tracks a successful listing and accepts a fresh report after a failed listing. An explicit starting path takes priority at startup. SFTP settings take effect on save and the first listing takes priority over monitoring.
 - With debug logging enabled for the SSH timing target, TermiX records resolution, TCP, handshake, authentication, SSH shell startup, first terminal data and listing durations. The timing messages contain no hostnames, paths, credentials or terminal contents.
 - Windows project links use the system URL handler. SSH host key writes share an OS lock and opening a connection reserves capacity before changing credential state. Unix local file opens reject symlinks in path components. External editor launch failures remove their temporary directory, Unix directories are private from creation, and the launcher reaps child processes.

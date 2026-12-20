@@ -22,6 +22,8 @@ pub struct Preferences {
     pub editor_path: String,
     #[serde(default = "default_editor")]
     pub editor_open_mode: String,
+    #[serde(default = "default_editor_hide_after_save")]
+    pub editor_hide_after_save: bool,
     #[serde(default = "default_sftp_layout")]
     pub sftp_layout: String,
     #[serde(default = "default_ui_scale")]
@@ -42,6 +44,9 @@ pub struct Preferences {
     pub external_file_reminders: bool,
 }
 
+fn default_editor_hide_after_save() -> bool {
+    true
+}
 fn default_sftp_open_on_connect() -> bool {
     true
 }
@@ -183,6 +188,7 @@ mod tests {
             editor: default_editor(),
             editor_path: String::new(),
             editor_open_mode: default_editor(),
+            editor_hide_after_save: true,
             sftp_layout: default_sftp_layout(),
             ui_scale: 100,
             sftp_side: default_sftp_side(),
@@ -203,6 +209,7 @@ mod tests {
         store.save(value()).unwrap();
         let mut updated = value();
         updated.font_size = 18;
+        updated.editor_hide_after_save = false;
         store.save(updated.clone()).unwrap();
         assert_eq!(
             PreferencesStore::new(dir.join("preferences.json"))
@@ -239,9 +246,11 @@ mod tests {
     fn v7_defaults_and_choices_preserve_previous_settings() {
         let mut old = serde_json::to_value(value()).unwrap();
         old.as_object_mut().unwrap().remove("editorOpenMode");
+        old.as_object_mut().unwrap().remove("editorHideAfterSave");
         old.as_object_mut().unwrap().remove("sftpLayout");
         let migrated: Preferences = serde_json::from_value(old).unwrap();
         assert_eq!(migrated.editor_open_mode, "integrated");
+        assert!(migrated.editor_hide_after_save);
         assert_eq!(migrated.sftp_layout, "shared");
         let mut bad = migrated.clone();
         bad.sftp_layout = "arbitrary".into();

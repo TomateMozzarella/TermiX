@@ -14,6 +14,7 @@ export interface Preferences {
   editorPath: string;
   uiScale: number;
   editorOpenMode: "integrated" | "external";
+  editorHideAfterSave: boolean;
   sftpLayout: "shared" | "panel";
   sftpSide: "left" | "right";
   sftpStart: string;
@@ -24,7 +25,7 @@ export interface Preferences {
   terminalPalette: "auto" | "dark" | "light";
 }
 
-export const defaults = (shell: string): Preferences => ({ schemaVersion: 2, setupComplete: false, setupVersion: 0, defaultShell: shell, fontSize: 15, language: "en", theme: "system", accent: "#71c9bd", editor: "integrated", editorPath: "", uiScale: 100, editorOpenMode: "integrated", sftpLayout: "shared", sftpSide: "left", sftpStart: ".", sftpOpenOnConnect: true, sftpScriptButtons: true, sftpFollowTerminal: false, externalFileReminders: true, terminalPalette: "auto" });
+export const defaults = (shell: string): Preferences => ({ schemaVersion: 2, setupComplete: false, setupVersion: 0, defaultShell: shell, fontSize: 15, language: "en", theme: "system", accent: "#71c9bd", editor: "integrated", editorPath: "", uiScale: 100, editorOpenMode: "integrated", editorHideAfterSave: true, sftpLayout: "shared", sftpSide: "left", sftpStart: ".", sftpOpenOnConnect: true, sftpScriptButtons: true, sftpFollowTerminal: false, externalFileReminders: true, terminalPalette: "auto" });
 
 export const getPreferences = () => invoke<Preferences | null>("get_preferences");
 export const savePreferences = (preferences: Preferences) => invoke<Preferences>("save_preferences", { preferences });

@@ -12,6 +12,8 @@ TermiX verbindet lokale Terminals, SSH, SFTP und einen integrierten Editor in ei
 
 ## Funktionen
 
+[v0.13.0](releases/v0.13.0.md) verbessert das atomare Ersetzen per SFTP. Nach erfolgreichem Speichern aktualisiert sich der Dateibrowser und der Editor wird standardmäßig ausgeblendet. Das Verhalten ist in den Editor-Einstellungen abschaltbar.
+
 [v0.12.2](releases/v0.12.2.md) bringt eine eigene Editorsuche, einen klareren Dateivergleich und schreibgeschützte lokale Datei-Tabs.
 
 [v0.12.1](releases/v0.12.1.md) bringt Makroaufzeichnung direkt im Terminal, erhaltene Editor-Tabs, frei wählbare Vergleichsdateien und eine durchsuchbare lokale SFTP-Ansicht.

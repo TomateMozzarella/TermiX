@@ -69,6 +69,7 @@ export default function App() {
     try { localStorage.setItem("termix-sftp-show-hidden", String(value)); } catch { /* unavailable storage */ }
   }
   const sftpViews = useRef(new Map<string, SftpViewState>());
+  const [sftpRefreshes, setSftpRefreshes] = useState<Record<string, number>>({});
   const [terminalFolders, setTerminalFolders] = useState<Record<string, TerminalFolderReport>>({});
   const [listingsSettled, setListingsSettled] = useState<string[]>([]);
   const activeTerminal = tabs.find(tab => tab.id === activeTab);
@@ -107,6 +108,8 @@ export default function App() {
       if (!live.has(id)) sftpViews.current.delete(id);
     }
     setListingsSettled(old => old.some(id => !live.has(id)) ? old.filter(id => live.has(id)) : old);
+    setSftpRefreshes(old => Object.keys(old).some(id => !live.has(id))
+      ? Object.fromEntries(Object.entries(old).filter(([id]) => live.has(id))) : old);
     setTerminalFolders(old => Object.keys(old).some(id => !live.has(id))
       ? Object.fromEntries(Object.entries(old).filter(([id]) => live.has(id)))
       : old);
@@ -502,7 +505,7 @@ export default function App() {
         if (value) setIncoming(folder ? {...value, folders: [folder], sessions: value.sessions.map(session => ({...session, group: folder.id}))} : value);
       })}
       onExport={scope => void run(async () => { if (await exportSessions(scope)) setNotice("exportDone"); })}/></div>{visible.sftpLayout === "shared" && filesOpen && activeTransport && <Suspense fallback={<span>SFTP…</span>}><SftpPane key={activeTransport} id={activeTransport} language={lang} initialPath={activeTerminal?.connection?.sftpStart ?? preferences?.sftpStart ?? "."}
-      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]}
+      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]} refreshRevision={sftpRefreshes[activeTransport] ?? 0}
       onListingSettled={() => setListingsSettled(old => old.includes(activeTransport) ? old : [...old, activeTransport])}
       defaultFollow={preferences?.sftpFollowTerminal ?? false}
       showHidden={sftpShowHidden} onShowHiddenChange={updateSftpShowHidden}
@@ -532,7 +535,7 @@ export default function App() {
       }} active={activeTab === tab.id && !modalOpen} focusOnActivate={!keyboardTabs} fontSize={tab.fontSize ?? visible.fontSize} theme={visible.terminalPalette === "auto" ? theme : visible.terminalPalette} accent={visible.accent} language={lang} onReconnect={() => { const session = tab.temporary ? tab.connection : catalog.sessions.find(s => s.id === tab.sessionId) ?? tab.connection; if (session) setSshTarget({ session, replaces: tab.id, temporary: tab.temporary }); if (popouts[tab.id]) window.focus(); }}/></Suspense></TerminalWindow></div>)}</div>{visible.sftpLayout === "panel" && filesOpen && activeTransport && <><PaneResizer label={ui("Resize file browser", "Dateibrowser vergrößern")} width={filesWidth}
       constrain={width => Math.max(280, Math.min(window.innerWidth * .6, width))} resize={setFilesWidth}
       direction={visible.sftpSide === "right" ? -1 : 1}/><div className="files-container" style={{ width: filesWidth }}><Suspense fallback={<span>SFTP…</span>}><SftpPane key={activeTransport} id={activeTransport} language={lang} initialPath={activeTerminal?.connection?.sftpStart ?? preferences?.sftpStart ?? "."}
-      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]}
+      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]} refreshRevision={sftpRefreshes[activeTransport] ?? 0}
       onListingSettled={() => setListingsSettled(old => old.includes(activeTransport) ? old : [...old, activeTransport])}
       defaultFollow={preferences?.sftpFollowTerminal ?? false}
       showHidden={sftpShowHidden} onShowHiddenChange={updateSftpShowHidden}
@@ -636,7 +639,11 @@ export default function App() {
     {tunnelId&&tunnelTarget&&<Suspense fallback={null}><TunnelDialog id={tunnelId} title={tunnelTarget?.connection?`${tunnelTarget.title} · ${tunnelTarget.connection.username}@${tunnelTarget.connection.host}:${tunnelTarget.connection.port}`:tunnelTarget?.title??"SSH"} language={lang} onClose={()=>setTunnelId(null)}/></Suspense>}
     <Suspense fallback={null}>{Object.entries(editorRequests).map(([id, request]) =>
       <EditorDialog key={id} id={id} initialPath={request.path} request={request.nonce}
-        visible={remoteEditor === id} onHide={() => setVisibleEditor(null)} language={lang} theme={theme}
+        visible={remoteEditor === id} onHide={() => setVisibleEditor(old => old === id ? null : old)} language={lang} theme={theme}
+        onSaved={canHide => {
+          setSftpRefreshes(old => ({...old, [id]: (old[id] ?? 0) + 1}));
+          if ((visible.editorHideAfterSave ?? true) && canHide) setVisibleEditor(old => old === id ? null : old);
+        }}
         externalAvailable={visible.editor !== "integrated" && !!visible.editorPath}/>
     )}</Suspense>
     {!!closeWarnings.length && <Modal className="confirmation-dialog" title={ui("Close TermiX?", "TermiX schließen?")} closeLabel={tr("cancel")}
