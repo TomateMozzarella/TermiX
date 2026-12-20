@@ -50,3 +50,43 @@ for (const status of ['known', 'changed'] as const) {
     }
   });
 }
+
+for (const trigger of ['key', 'button', 'changed'] as const) {
+  test(`reconnect after disconnect uses saved credentials only after host verification (${trigger})`, async ({page}) => {
+    await mockDesktop(page, true);
+    await page.addInitScript(() => {
+      const mock = window as any;
+      mock.hostStatus = 'known';
+      mock.savedSessions = [{id:'reconnect-stored', name:'Reconnect host', host:'example.test', port:22, username:'test', kind:'ssh', group:'', authMethod:'stored'}];
+    });
+    await page.goto('/');
+    await page.getByRole('button', {name:'Open session: Reconnect host', exact:true}).click();
+    await expect(page.getByRole('tab', {name:'Reconnect host', exact:true})).toBeVisible();
+    await page.getByRole('button', {name:'SFTP', exact:true}).click();
+    await page.getByRole('button', {name:'Edit: hello.txt', exact:true}).click();
+    const editor = page.getByRole('dialog', {name:'TermiX Editor', exact:true});
+    await editor.getByRole('button', {name:'Close editor', exact:true}).click();
+    await expect(editor).toBeHidden();
+    await page.evaluate(() => { (window as any).disconnectSsh = true; });
+    const reconnect = page.getByRole('button', {name:/^Reconnect/});
+    await expect(reconnect).toBeVisible();
+    await page.evaluate(changed => {
+      const mock = window as any;
+      mock.disconnectSsh = false;
+      mock.hostStatus = changed ? 'changed' : 'known';
+      mock.sshResult = 'ssh-reconnected';
+    }, trigger === 'changed');
+    if (trigger === 'key') await page.getByRole('textbox', {name:'Terminal input'}).press('r');
+    else await reconnect.click();
+    const calls = () => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === 'ssh_open').map((call: any) => call.args));
+    if (trigger === 'changed') {
+      await expect(page.getByRole('button', {name:'Replace trusted key and continue', exact:true})).toBeDisabled();
+      expect(await calls()).toHaveLength(1);
+    } else {
+      await expect.poll(calls).toHaveLength(2);
+      expect((await calls())[1]).toEqual(expect.objectContaining({decision:'known', auth:expect.objectContaining({method:'stored',password:''})}));
+      await expect(reconnect).toHaveCount(0);
+      await expect(page.getByRole('tab', {name:'Reconnect host', exact:true})).toHaveCount(1);
+    }
+  });
+}

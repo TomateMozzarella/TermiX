@@ -98,7 +98,7 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "read_terminal" && mock.terminalOutput) { const text = mock.terminalOutput; mock.terminalOutput = ""; return {type: "data", bytes: Array.from(new TextEncoder().encode(text))}; }
       if (command === "read_terminal") return new Promise(resolve => setTimeout(() => resolve({ type: "pending" }), 50));
       if (command === "ssh_probe") return { ticket: "test-ticket", host: "example.test", port: 22, algorithm: "Ed25519", fingerprint: "SHA256:new-test-fingerprint", previousFingerprint: mock.hostStatus === "changed" ? "SHA256:old-test-fingerprint" : null, status: mock.hostStatus };
-      if (command === "ssh_open") return mock.sshDelay ? new Promise(resolve => { mock.resolveSsh = resolve; }) : "ssh-test-connection";
+      if (command === "ssh_open") return mock.sshDelay ? new Promise(resolve => { mock.resolveSsh = resolve; }) : mock.sshResult ?? "ssh-test-connection";
       return undefined;
     } };
   }, { configured, legacy, sftpOpenOnConnect });

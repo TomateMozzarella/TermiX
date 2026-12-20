@@ -2,9 +2,9 @@
 
 Last reviewed: 2026-12-13
 
-## Current published baseline: v0.12.9
+## Current published baseline: v0.13.0
 
-[v0.12.9](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.12.9) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/48979467300) passed for source commit `8c87a846c04d2a313ca6420252031d3ff803e432`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
+[v0.13.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.13.0) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/50643507908) passed for source commit `17c7c3e80de9057835eeb0bbae7bf1fda6473ede`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
 
 - A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
 - The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
@@ -49,7 +49,7 @@ Last reviewed: 2026-12-13
 - The shell reaches `prusa_connect` while TermiX stays at `/home`. Check whether following was enabled and whether the shell provided a directory report. In TermiX, confirm the report against a successful SFTP listing before marking it consumed so a failed listing can be retried. Test relative and failed directory changes, saved settings and switching tabs. Investigate reporting without a persistent server-side setup. MobaXterm documents Follow SSH path, but its checkbox is off in this recording and the pointer is over the target folder before the pane changes.
 - In this single recording, TermiX shows the shell prompt and first files about 3–3.5 seconds after the session starts. MobaXterm shows the prompt about 1.5–2 seconds after start and SFTP files about 2–2.5 seconds after start. Measure TCP/key exchange, authentication, PTY/shell launch, first terminal output and first SFTP listing separately over several comparable cold and warm runs. Keep monitoring out of the first-listing path if measurements show contention. The probe and authentication already reuse one SSH transport.
 
-## Planned v0.13.0 stability release
+## v0.13.0 stability release (published)
 
 - Successful integrated editor saves refresh SFTP for the matching connection. The editor hides by default and retains open tabs. The setting is persisted and older preferences inherit the enabled default.
 - Folder following tracks a successful listing and accepts a fresh report after a failed listing. An explicit starting path takes priority at startup. SFTP settings take effect on save and the first listing takes priority over monitoring.
@@ -90,6 +90,11 @@ Last reviewed: 2026-12-13
 - Keep staging and atomic server-side rename. The OpenSSH extension uses the already authenticated SSH transport. The current Rust binding does not expose the native libssh2 operation or the owned SFTP handle, so the extension uses a short-lived SFTP channel with bounded packets and waits. Keep this isolated until a maintained binding exposes the native operation or an evaluated backend migration provides it.
 - Uploads and remote editor saves share atomic replacement and recheck conflicts before sending the extension request. Servers without the extension retain the editor’s verified backup workflow. Confirm successful replacement, refusal with the original intact and loss of the server acknowledgement. Verify the affected server in an installed Windows build and distinguish server permissions, extension support and dropped replies.
 - Validate SFTP start paths and folder following on the Pi and Docker host. Compare cold and warm SSH timings using the existing per-stage instrumentation. Check installed Windows clipboard, window handling, native title bar and editor workflows before release.
+
+## v0.13.1 terminal follow-up
+
+- Adjust terminal text contrast dynamically for colored backgrounds and preserve the original terminal byte stream. Test ANSI progress labels in both themes.
+- Reconnect with R even when the editor retains hidden dialogs. The Reconnect button and shortcut reuse saved passwords after host-key verification; changed keys require explicit confirmation.
 
 ## Recent releases and historical milestones
 

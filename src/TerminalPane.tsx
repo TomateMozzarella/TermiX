@@ -32,6 +32,8 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
     if (!host.current) return;
     const element = host.current;
     const terminal = new Terminal({ cursorBlink: true, cursorStyle:"block",cursorInactiveStyle:"outline",allowProposedApi:true,scrollback: 5000,
+      // Respect ANSI backgrounds while ensuring ordinary text remains readable.
+      minimumContrastRatio: 4.5,
       fontFamily: '"Cascadia Code", Consolas, monospace', fontSize,
       theme: terminalTheme(visual.current.theme, visual.current.accent) });
     const fit = new FitAddon(); terminal.loadAddon(fit); const search = new SearchAddon(); terminal.loadAddon(search); controls.current = { terminal, search }; terminal.open(element);const highlights=terminalHighlights(terminal,()=>visual.current);
@@ -143,7 +145,11 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
     const retry = (event: Event) => {
       if (!active && layer?.ownerDocument === document) return;
       const key = event as KeyboardEvent;
-      if (key.key.toLowerCase() !== "r" || key.ctrlKey || key.altKey || key.metaKey || key.repeat || layer?.ownerDocument.querySelector("[role=dialog], [role=menu]")) return;
+      if (key.key.toLowerCase() !== "r" || key.ctrlKey || key.altKey || key.metaKey || key.repeat) return;
+      // The integrated editor keeps hidden dialogs mounted to retain buffers.
+      // Only a visible dialog or menu should prevent terminal shortcuts.
+      if (Array.from(layer?.ownerDocument.querySelectorAll("[role=dialog], [role=menu]") ?? [])
+          .some(element => element.getClientRects().length > 0)) return;
       if ((key.target as HTMLElement)?.closest("input, select, [contenteditable], textarea:not(.xterm-helper-textarea)")) return;
       key.preventDefault();
       key.stopPropagation();

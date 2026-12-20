@@ -121,3 +121,38 @@ test("settings keep their dimensions across categories and scroll the content", 
 test("six terminals share a grid without restarting; one close listener respects unsaved buffers", async ({ page }) => { await ssh(page); for (let i = 0; i < 4; i++)
     await page.getByRole("button", { name: "New tab", exact: true }).click(); await page.getByRole("button", { name: "New tab", exact: true }).click(); await expect(page.locator(".tab")).toHaveCount(6); await page.locator(".tab").nth(1).click({ button: "right" }); await page.getByRole("menuitem", { name: "Show up to 6 terminals", exact: true }).click(); await expect(page.locator(".terminal-layer:visible")).toHaveCount(6); const boxes = await page.locator(".terminal-layer:visible").evaluateAll(es => es.map(e => { const r = e.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; })); expect(new Set(boxes).size).toBe(6); await expect(page.locator(".split-pane-heading")).toHaveCount(6); await page.locator(".tab").last().click({ button: "middle" }); await expect(page.locator(".terminal-layer:visible")).toHaveCount(5); expect(await page.evaluate(() => (window as any).testCalls.filter((c: any) => c.command === "open_terminal").length)).toBe(5); await page.getByRole("tab", { name: "Linux", exact: true }).click(); await page.getByRole("button", { name: "SFTP", exact: true }).click(); await page.getByRole("button", { name: "Edit: hello.txt", exact: true }).click(); await page.locator(".monaco-editor textarea").first().focus(); await page.keyboard.press("Control+End"); await page.keyboard.type("dirty"); const close = () => page.evaluate(async () => { const w = window as any; const entries = Object.values(w.listeners).filter((e: any) => e.event === "tauri://close-requested") as any[]; if (entries.length !== 1)
     throw Error(`Expected one close listener, got ${entries.length}`); await w.callbacks[entries[0].handler]({ event: "tauri://close-requested", id: entries[0].handler, payload: {} }); }); await close(); await page.getByRole("dialog", {name: "Close TermiX?", exact: true}).getByRole("button", {name: "Cancel", exact: true}).last().click(); expect(await page.evaluate(() => (window as any).testCalls.some((c: any) => c.command === "plugin:window|destroy"))).toBe(false); await close(); await page.getByRole("button", {name: "Close TermiX", exact: true}).click(); await expect.poll(() => page.evaluate(() => (window as any).testCalls.some((c: any) => c.command === "plugin:window|destroy"))).toBe(true); });
+
+test('ANSI progress labels remain readable on colored and inverse backgrounds in both themes', async ({page}) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await ssh(page);
+    await page.evaluate(() => {
+        (window as any).sshTerminalOutput = "\x1b[42;30mProgress: [ 88%]\x1b[0m [██████░░]\r\n\x1b[47;37mWhite background\x1b[0m\r\n\x1b[7mInverse status\x1b[0m\r\n";
+    });
+    const rows = page.locator('.terminal-layer:visible .xterm-rows');
+    await expect(rows).toContainText('Progress: [ 88%]');
+    const labels = ['Progress: [ 88%]', 'White background', 'Inverse status'];
+    const ratios = () => rows.locator('span').evaluateAll((spans, names) => {
+        const luminance = (color: string) => {
+            const values = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => {
+                const channel = v / 255;
+                return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+            });
+            return values[0] * .2126 + values[1] * .7152 + values[2] * .0722;
+        };
+        return names.map(name => {
+            const span = spans.find(element => element.textContent?.includes(name));
+            if (!span) return 0;
+            const style = getComputedStyle(span);
+            const fg = luminance(style.color);
+            const bg = luminance(style.backgroundColor);
+            return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+        });
+    }, labels);
+    await expect.poll(async () => Math.min(...await ratios())).toBeGreaterThanOrEqual(4.5);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect.poll(() => rows.locator('span').evaluateAll(spans => spans.some(s => s.textContent?.includes('Progress: [ 88%]') && getComputedStyle(s).backgroundColor === 'rgb(35, 111, 72)'))).toBe(true);
+    await expect.poll(async () => Math.min(...await ratios())).toBeGreaterThanOrEqual(4.5);
+    await expect(rows).toContainText('[██████░░]');
+});

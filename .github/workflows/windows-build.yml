@@ -89,6 +89,7 @@ jobs:
           restore-keys: |
             windows-msvc-${{ hashFiles('src-tauri/Cargo.lock') }}-
             windows-release-${{ hashFiles('src-tauri/Cargo.lock') }}-
+            windows-msvc-
       - name: Fetch locked Rust sources and collect native licenses
         run: |
           cargo fetch --locked --manifest-path src-tauri/Cargo.toml
