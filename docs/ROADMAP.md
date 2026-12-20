@@ -2,9 +2,9 @@
 
 Last reviewed: 2026-12-13
 
-## Current published baseline: v0.13.0
+## Current published baseline: v0.13.1
 
-[v0.13.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.13.0) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/50643507908) passed for source commit `17c7c3e80de9057835eeb0bbae7bf1fda6473ede`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
+[v0.13.1](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.13.1) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/50646137125) passed for source commit `d480cbdc5bf555211da84944483c00af2ff84b1d`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
 
 - A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
 - The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
@@ -91,7 +91,7 @@ Last reviewed: 2026-12-13
 - Uploads and remote editor saves share atomic replacement and recheck conflicts before sending the extension request. Servers without the extension retain the editor’s verified backup workflow. Confirm successful replacement, refusal with the original intact and loss of the server acknowledgement. Verify the affected server in an installed Windows build and distinguish server permissions, extension support and dropped replies.
 - Validate SFTP start paths and folder following on the Pi and Docker host. Compare cold and warm SSH timings using the existing per-stage instrumentation. Check installed Windows clipboard, window handling, native title bar and editor workflows before release.
 
-## v0.13.1 terminal follow-up
+## v0.13.1 terminal follow-up (published)
 
 - Adjust terminal text contrast dynamically for colored backgrounds and preserve the original terminal byte stream. Test ANSI progress labels in both themes.
 - Reconnect with R even when the editor retains hidden dialogs. The Reconnect button and shortcut reuse saved passwords after host-key verification; changed keys require explicit confirmation.
