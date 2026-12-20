@@ -96,6 +96,12 @@ Last reviewed: 2026-12-13
 - Adjust terminal text contrast dynamically for colored backgrounds and preserve the original terminal byte stream. Test ANSI progress labels in both themes.
 - Reconnect with R even when the editor retains hidden dialogs. The Reconnect button and shortcut reuse saved passwords after host-key verification; changed keys require explicit confirmation.
 
+## New feedback after v0.13.1 (awaiting implementation approval)
+
+- **Secure connection: keyboard submit.** In the SSH authentication form, Enter in the password field should trigger the same validated connection action as Connect. Keep new or changed host-key confirmation, disabled/busy states and manual credential fallback intact. Verify that one keypress starts a single attempt.
+- **Application context menus.** Replace the default WebView browser context menu shown when right-clicking selected text in Secure connection with a consistent TermiX-styled menu. Preserve Copy and appropriate editing actions in input fields, including keyboard shortcuts. Do not expose password contents through the menu or override terminal/SFTP-specific context actions.
+- **Session library folder navigation.** Display folder-assigned sessions within their respective folders in the regular library tree. Show sessions without a folder directly at the root and remove the redundant Unassigned filter. Clicking a selected folder again should clear its selection/filter and allow returning to the root view. Preserve access to favorites, recent sessions and search as intentional cross-folder views. Validate navigation, empty folders, folder assignment and session changes.
+
 ## Recent releases and historical milestones
 
 ### Terminal clipboard in v0.12.3
