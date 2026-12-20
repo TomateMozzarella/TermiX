@@ -102,6 +102,27 @@ Last reviewed: 2026-12-13
 - **Application context menus.** Replace the default WebView browser context menu shown when right-clicking selected text in Secure connection with a consistent TermiX-styled menu. Preserve Copy and appropriate editing actions in input fields, including keyboard shortcuts. Do not expose password contents through the menu or override terminal/SFTP-specific context actions.
 - **Session library folder navigation.** Display folder-assigned sessions within their respective folders in the regular library tree. Show sessions without a folder directly at the root and remove the redundant Unassigned filter. Clicking a selected folder again should clear its selection/filter and allow returning to the root view. Preserve access to favorites, recent sessions and search as intentional cross-folder views. Validate navigation, empty folders, folder assignment and session changes.
 
+## External v0.13.1 follow-up review (awaiting implementation approval)
+
+Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.9). The reviewer confirmed the previously addressed security and bug findings summarized above, including the shared SFTP replacement, transfer ownership, monitoring cleanup, validation and tunnel changes. The following are review findings and proposals to investigate and implement after the user gives the signal.
+
+### Priority bug and safety follow-up
+
+- **Folder uploads and Replace/Skip.** The review notes that an existing destination root triggers a merge prompt whenever a file policy is present, even when it is Replace or Skip. Confirm the desired folder-merge behavior against the documented separate folder confirmation and remembered per-file policy. Test explicit and remembered Replace/Skip, cancellation and nested file conflicts before changing the semantics.
+- **Windows UploadPath file identity.** The reviewer flags the Windows branch of the SFTP upload worker because it checks symlinks before opening a file without using the existing verified-open helper. Check every reachable upload entry point, including recursive folder uploads. Reuse Windows file identity and reparse-point safeguards and cover symlinks, junctions and path swaps with regression tests.
+- **Atomic rename channel lifecycle.** In `sftp/atomic_rename.rs`, check the closed-session state during bounded WouldBlock retries. Retain ownership of a channel whose close acknowledgement is pending and finish cleanup safely, following the monitoring cleanup pattern. Preserve the distinction between refusal and an unconfirmed replacement outcome.
+- **External editor recovery.** Working copies intentionally survive when the user has not explicitly discarded them. Investigate private recovery storage, recovery after app restart and safe cleanup of obsolete `termix-edit-*` directories without deleting active or unsaved work.
+
+### Architecture and maintainability
+
+- Keep Rust for networking, OS integration, validation and security, and TypeScript/React for xterm.js, Monaco and the interface. Retain the current Tauri separation.
+- Reduce duplicated address normalization (`src/address.ts` and Rust) and evaluate moving OpenSSH, PuTTY and MobaXterm import parsing/validation into Rust, with equivalent behavior and fixtures.
+- Split oversized IPC command and frontend modules gradually by feature. Consolidate Windows platform integration. Assess the purpose of the tracked foundation archive and existing Linux stubs, including vault, files, ping, shortcuts, clipboard and RDP.
+- Introduce a consistent typed API error and generated Rust/TypeScript contract (evaluate tauri-specta or ts-rs). Consolidate direct frontend invoke calls behind typed services. Preserve existing compatibility and localized error messages.
+- Address the remaining terminal pull IPC and JSON byte-array overhead with measured binary streaming and backpressure. Review tunnel polling and shared SSH lock contention. The documented libssh2 timeout limitation during tunnel channel/listener creation remains open.
+- Review persistence locking and revisions across the five JSON stores, including cross-process preference and workspace writes, references, strict session schema fields and typed enums. Consider migrations with backward-compatible fixtures before changing data formats.
+- Evaluate consolidation of build/release helpers (Python with minimal Windows PowerShell wrappers, or a Rust xtask if justified). Keep the existing Paramiko SSH fixture where it is practical. Preserve package verification, checksums and release automation.
+
 ## Recent releases and historical milestones
 
 ### Terminal clipboard in v0.12.3
