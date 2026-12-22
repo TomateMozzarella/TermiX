@@ -133,7 +133,9 @@ test('ANSI progress labels remain readable on colored and inverse backgrounds in
     const labels = ['Progress: [ 88%]', 'White background', 'Inverse status'];
     const ratios = () => rows.locator('span').evaluateAll((spans, names) => {
         const luminance = (color: string) => {
-            const values = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => {
+            const components = color.match(/[\d.]+/g);
+            if (!components || components.length < 3) return null;
+            const values = components.slice(0, 3).map(Number).map(v => {
                 const channel = v / 255;
                 return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
             });
@@ -145,6 +147,7 @@ test('ANSI progress labels remain readable on colored and inverse backgrounds in
             const style = getComputedStyle(span);
             const fg = luminance(style.color);
             const bg = luminance(style.backgroundColor);
+            if (fg === null || bg === null) return 0;
             return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
         });
     }, labels);

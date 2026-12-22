@@ -62,17 +62,18 @@ fn open_windows_file(path: &Path, share: u32) -> Result<fs::File, String> {
     use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
     // Open the selected file once. Validate the final name of that handle before transfer,
     // so changing a directory or replacing the file by a junction cannot redirect the upload.
+    let path = windows_long_path(path)?;
     let file = fs::OpenOptions::new()
         .read(true)
         .share_mode(share)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(path)
+        .open(&path)
         .map_err(|_| "sftp_local")?;
     let metadata = file.metadata().map_err(|_| "sftp_local")?;
     if !metadata.is_file() || is_link(&metadata) {
         return Err("sftp_type".into());
     }
-    verify_windows_path(&file, path)?;
+    verify_windows_path(&file, &path)?;
     Ok(file)
 }
 
@@ -273,6 +274,25 @@ pub(crate) fn windows_display_path(path: &Path) -> String {
 }
 
 #[cfg(windows)]
+fn windows_long_path(path: &Path) -> Result<PathBuf, String> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
+    let absolute = std::path::absolute(path).map_err(|_| "sftp_local")?;
+    let input: Vec<u16> = absolute.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut output = vec![0u16; 32768];
+    // Expand 8.3 aliases (including Windows runner temporary directories)
+    // before opening. This expands names, without canonicalizing junction targets.
+    // SAFETY: input is NUL-terminated and output is writable for its declared length.
+    let length = unsafe {
+        GetLongPathNameW(input.as_ptr(), output.as_mut_ptr(), output.len() as u32)
+    } as usize;
+    if length == 0 || length >= output.len() {
+        return Ok(absolute);
+    }
+    Ok(PathBuf::from(std::ffi::OsString::from_wide(&output[..length])))
+}
+
+#[cfg(windows)]
 fn verify_windows_path(file: &fs::File, path: &Path) -> Result<(), String> {
     use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
@@ -303,6 +323,8 @@ fn verify_windows_path(file: &fs::File, path: &Path) -> Result<(), String> {
         final_path.clone()
     };
     if requested != final_path && requested != plain {
+        #[cfg(test)]
+        eprintln!("Verified path mismatch: requested={requested:?}, handle={final_path:?}");
         return Err("sftp_local".into());
     }
     Ok(())
