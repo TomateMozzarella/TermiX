@@ -111,6 +111,7 @@ impl PreferencesStore {
 
     pub fn save(&self, value: Preferences) -> Result<Preferences, String> {
         validate(&value, true)?;
+        let _lock = crate::atomic::lock_store(&self.path).map_err(|_| "preferences_save_failed")?;
         let bytes = serde_json::to_vec_pretty(&value).map_err(|_| "preferences_save_failed")?;
         crate::atomic::write(&self.path, &bytes).map_err(|_| "preferences_save_failed")?;
         Ok(value)
@@ -209,6 +210,10 @@ mod tests {
         store.save(value()).unwrap();
         let mut updated = value();
         updated.font_size = 18;
+        let guard = crate::atomic::lock_store(&store.path).unwrap();
+        assert!(store.save(updated.clone()).is_err());
+        assert_eq!(store.read().unwrap(), Some(value()));
+        drop(guard);
         updated.editor_hide_after_save = false;
         store.save(updated.clone()).unwrap();
         assert_eq!(

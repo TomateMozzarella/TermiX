@@ -352,6 +352,14 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         .entries
         .iter()
         .any(|e| e.name == "folder" && e.directory));
+    let details = crate::sftp::list_with_details(&terminal, ".", true).unwrap();
+    let hello = details.entries.iter().find(|entry| entry.name == "hello.txt").unwrap();
+    if let Some(uid) = hello.owner_id {
+        assert_eq!(hello.owner_name.as_deref(), Some(format!("fixture-user-{uid}").as_str()));
+    }
+    if let Some(gid) = hello.group_id {
+        assert_eq!(hello.group_name.as_deref(), Some(format!("fixture-group-{gid}").as_str()));
+    }
     fn finish(terminal: &SshTerminal) -> crate::sftp::Progress {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
@@ -546,8 +554,29 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     crate::sftp::start_folder(Arc::clone(&terminal), "/".into(), folder.clone(), false).unwrap();
     assert_eq!(finish(&terminal).state, "done");
     std::fs::write(folder.join("root.txt"), b"edit").unwrap();
-    crate::sftp::start_folder(Arc::clone(&terminal), "/".into(), folder, false).unwrap();
+    crate::sftp::start_folder(Arc::clone(&terminal), "/".into(), folder.clone(), false).unwrap();
     assert_eq!(finish(&terminal).error.as_deref(), Some("sftp_exists"));
+    for (policy, expected) in [
+        (crate::sftp::UploadConflictPolicy::Skip, b"root".as_slice()),
+        (crate::sftp::UploadConflictPolicy::Replace, b"edit".as_slice()),
+    ] {
+        let task = crate::sftp::start_managed_folder(
+            Arc::clone(&terminal), "/".into(), folder.clone(), false, false, Some(policy),
+        ).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let conflict = loop {
+            if let Some(conflict) = crate::sftp::progress(&terminal).unwrap().unwrap().conflict {
+                break conflict;
+            }
+            assert!(Instant::now() < deadline, "Missing folder merge confirmation");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert!(conflict.directory);
+        crate::sftp::resolve_upload_conflict(&terminal, &task, &conflict.id, true).unwrap();
+        let result = finish(&terminal);
+        assert_eq!(result.state, "done", "{:?}", result.error);
+        assert_eq!(std::fs::read(_fixture.join("remote-files").join(remote_folder.trim_start_matches('/')).join("root.txt")).unwrap(), expected);
+    }
     let target = dir.join("cancel.bin");
     std::fs::write(&target, b"preserve").unwrap();
     let task = crate::sftp::start(

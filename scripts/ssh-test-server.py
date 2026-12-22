@@ -1,7 +1,7 @@
 """Loopback-only SSH protocol fixture. Never uses or prints real credentials."""
 import argparse, json, pathlib, socket, threading, time, os, errno, sys
 import paramiko
-from paramiko.sftp import CMD_INIT, CMD_VERSION
+from paramiko.sftp import CMD_INIT, CMD_VERSION, CMD_EXTENDED, CMD_EXTENDED_REPLY
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption, BestAvailableEncryption
 
@@ -52,6 +52,21 @@ class SftpServer(paramiko.SFTPServer):
             return
         return super()._send_status(request_number, code, desc)
 
+    def _process(self, kind, request_number, message):
+        if kind == CMD_EXTENDED:
+            copy = paramiko.Message(message.get_remainder())
+            if copy.get_text() == "users-groups-by-id@openssh.com":
+                names = []
+                for prefix in ("fixture-user-", "fixture-group-"):
+                    ids = copy.get_binary()
+                    values = paramiko.Message()
+                    for offset in range(0, len(ids), 4):
+                        values.add_string(prefix + str(int.from_bytes(ids[offset:offset+4], "big")))
+                    names.append(values.asbytes())
+                self._response(request_number, CMD_EXTENDED_REPLY, *names)
+                return
+        return super()._process(kind, request_number, message)
+
     def _send_server_version(self):
         kind, data = self._read_packet()
         if kind != CMD_INIT or len(data) < 4:
@@ -59,6 +74,8 @@ class SftpServer(paramiko.SFTPServer):
         message = paramiko.Message()
         message.add_int(3)
         message.add_string("posix-rename@openssh.com")
+        message.add_string("1")
+        message.add_string("users-groups-by-id@openssh.com")
         message.add_string("1")
         self._send_packet(CMD_VERSION, message)
         return int.from_bytes(data[:4], "big")

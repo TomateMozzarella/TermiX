@@ -286,10 +286,23 @@ fn verify_windows_path(file: &fs::File, path: &Path) -> Result<(), String> {
             0,
         )
     } as usize;
-    if length == 0
-        || length >= target.len()
-        || PathBuf::from(std::ffi::OsString::from_wide(&target[..length])) != *path
-    {
+    if length == 0 || length >= target.len() {
+        return Err("sftp_local".into());
+    }
+    let final_path = PathBuf::from(std::ffi::OsString::from_wide(&target[..length]));
+    // Native file pickers return ordinary DOS or UNC paths, whereas the
+    // handle API returns a verbatim path. Compare lexical forms only; a
+    // filesystem canonicalize here would follow a replaced junction.
+    let requested = std::path::absolute(path).map_err(|_| "sftp_local")?;
+    let actual = final_path.to_str().ok_or("sftp_local")?;
+    let plain = if let Some(unc) = actual.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{unc}"))
+    } else if let Some(dos) = actual.strip_prefix(r"\\?\") {
+        PathBuf::from(dos)
+    } else {
+        final_path.clone()
+    };
+    if requested != final_path && requested != plain {
         return Err("sftp_local".into());
     }
     Ok(())

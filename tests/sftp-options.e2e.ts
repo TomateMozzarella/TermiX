@@ -10,10 +10,13 @@ test("SFTP remembers visibility, returns to its configured start folder and conf
     mock.sftpListings = {
       ".": {path: "/home/test", entries: [
         {name: ".env", path: "/home/test/.env", directory: false, link: false, size: 12},
-        {name: "project", path: "/home/test/project", directory: true, link: false, ownerId: 0, groupId: 1001, mode: 0o40750, modified: 0},
+        {name: "project", path: "/home/test/project", directory: true, link: false, ownerId: 0, groupId: 1001, ownerName: "root", groupName: "ops", mode: 0o40750, modified: 0},
+        {name: "config.yaml", path: "/home/test/config.yaml", directory: false, link: false, size: 31285, ownerId: 1000, groupId: 1001, ownerName: "deploy", groupName: "ops", mode: 0o100644, modified: 1766000000},
+        {name: "docker-compose.yaml", path: "/home/test/docker-compose.yaml", directory: false, link: false, size: 1298, ownerId: 1000, groupId: 1001, ownerName: "deploy", groupName: "ops", mode: 0o100640, modified: 1766040000},
       ]},
       "/home/test/project": {path: "/home/test/project", entries: []},
     };
+    mock.sftpListings["/home/test"] = mock.sftpListings["."];
   });
   const files = page.getByRole("region", {name: "Files", exact: true});
   const hidden = files.getByRole("button", {name: "Show hidden files and folders"});
@@ -29,12 +32,12 @@ test("SFTP remembers visibility, returns to its configured start folder and conf
   const details = files.getByRole("button", {name: "File details"});
   await expect(details).toHaveAttribute("aria-pressed", "false");
   await details.click();
-  const projectDetails = files.getByRole("button", {name: "project", exact: true}).locator("..").locator("dl");
+  const projectDetails = files.getByRole("button", {name: "project", exact: true}).locator("../..").locator("dl");
   await expect(projectDetails.locator("dd")).toHaveText([
-    "0", "1001", "0750",
+    "root", "ops", "rwxr-x---",
     await page.evaluate(() => new Intl.DateTimeFormat("en", {dateStyle: "short", timeStyle: "short"}).format(0)),
   ]);
-  await expect(files.getByRole("button", {name: /^\.env\b/}).locator("..").locator("dl dd")).toHaveText(["—", "—", "—", "—"]);
+  await expect(files.getByRole("button", {name: /^\.env\b/}).locator("../..").locator("dl dd")).toHaveText(["", "", "", ""]);
   await hidden.click();
   await page.reload();
   await connect();
@@ -49,6 +52,20 @@ test("SFTP remembers visibility, returns to its configured start folder and conf
   await page.getByRole("menuitem", {name: "Open SFTP start folder"}).click();
   await expect(path).toHaveValue("/home/test");
   await preview(page, "TermiX-SFTP-sidebar");
+  await page.emulateMedia({colorScheme:"dark"});
+  await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
+  await expect(files.getByText("rwxr-x---", {exact:true})).toBeVisible();
+  await page.setViewportSize({width: 1600, height: 900});
+  const sidebar = page.getByRole("separator", {name: "Resize sidebar"});
+  const bounds = await sidebar.boundingBox();
+  if (bounds) {
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + 480, bounds.y + 100);
+    await page.mouse.up();
+  }
+  await page.mouse.move(900, 200);
+  await preview(page, "TermiX-SFTP-details");
 
   await files.getByRole("button", {name: "Upload file…", exact: true}).click();
   await expect.poll(() => page.evaluate(() => (window as any).testCalls
@@ -84,4 +101,23 @@ test("SFTP remembers visibility, returns to its configured start folder and conf
   await expect(reset).toBeVisible();
   await reset.click();
   await expect(reset).toHaveCount(0);
+});
+
+test("immediate SFTP upload completion refreshes the current folder", async ({page}) => {
+  await mockDesktop(page, true, false, true);
+  await page.addInitScript(() => {
+    const mock = window as any;
+    mock.hostStatus = "known";
+    mock.savedSessions = [{id:"refresh-test", name:"Refresh host", host:"example.test", port:22, username:"test", kind:"ssh", group:""}];
+    mock.immediateUpload = true;
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name:"Open session: Refresh host", exact:true}).click();
+  await page.getByRole("button", {name:"Connect", exact:true}).click();
+  await expect(page.getByLabel("Remote directory")).toHaveValue("/home/test");
+  const count = () => page.evaluate(() => (window as any).testCalls.filter((c:any) => c.command === "sftp_list" && c.args.path === "/home/test").length);
+  const before = await count();
+  await page.getByRole("button", {name:"Upload file…", exact:true}).click();
+  await expect.poll(count).toBeGreaterThan(before);
+  await expect(page.getByLabel("Remote directory")).toHaveValue("/home/test");
 });

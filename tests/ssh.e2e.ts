@@ -90,3 +90,32 @@ for (const trigger of ['key', 'button', 'changed'] as const) {
     }
   });
 }
+
+test("SSH password Enter submits once and themed context menu protects secrets", async ({page}) => {
+  await start(page, "known");
+  await page.getByLabel("Authentication", {exact:true}).selectOption("password");
+  const password = page.getByLabel("Password", {exact:true});
+  await password.fill("fixture-password");
+  await password.selectText();
+  await password.click({button:"right"});
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", {name:"Copy",exact:true})).toBeDisabled();
+  await expect(menu.getByRole("menuitem", {name:"Cut",exact:true})).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(password).toHaveValue("fixture-password");
+  await page.evaluate(() => {
+    const title = document.querySelector(".ssh-dialog .preferences-brand span")!;
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+  });
+  await page.locator(".ssh-dialog .preferences-brand span").click({button:"right"});
+  await expect(menu.getByRole("menuitem", {name:"Copy",exact:true})).toBeEnabled();
+  await menu.getByRole("menuitem", {name:"Copy",exact:true}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).testCalls.find((c:any) => c.command === "write_terminal_clipboard")?.args.text)).toBe("Secure connection");
+  await password.press("Enter");
+  await expect.poll(() => page.evaluate(() => (window as any).testCalls.filter((c:any) => c.command === "ssh_open").length)).toBe(1);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

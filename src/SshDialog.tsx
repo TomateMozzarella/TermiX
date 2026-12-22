@@ -11,6 +11,7 @@ export function SshDialog({ session, language, onClose, onConnected, temporary =
   const [username, setUsername] = useState(session.username), [method, setMethod] = useState<SshAuth["method"]>(session.authMethod ?? "agent"), [password, setPassword] = useState(""), [keyPath, setKeyPath] = useState(session.keyPath ?? ""), [passphrase, setPassphrase] = useState(""), [savePassword, setSavePassword] = useState(false);
   const alive = useRef(true), ticket = useRef<string | null>(null), panel = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null);
   const attemptedStored = useRef(false);
+  const submitting = useRef(false);
   const tr = (key: Message) => t(language, key);
   const check = async () => {
     setBusy(true); setError(""); setProbe(null); setStage("host"); setApproved(false); setConfirmation("");
@@ -34,12 +35,15 @@ export function SshDialog({ session, language, onClose, onConnected, temporary =
     void check();
     return () => { alive.current = false; if (ticket.current) void sshApi.cancel(ticket.current); previous?.focus(); };
   }, []);
+  const canConnect = !!probe && stage === "auth" && !busy && !!username && !(method === "password" && !password) && !(method === "key" && !keyPath);
   const connect = async () => {
-    if (!probe || busy) return;
+    if (!canConnect || !probe || submitting.current) return;
     const auth: SshAuth = { username, method, password, keyPath, passphrase, savePassword: !temporary && method === "password" && savePassword };
     await submit(probe, auth, confirmation);
   };
   async function submit(host: HostProbe, auth: SshAuth, hostConfirmation = "") {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true); setError("");
     // Clear visible secret fields before crossing IPC. No React state, session
     // metadata or browser storage retains them after the submitted request.
@@ -50,10 +54,14 @@ export function SshDialog({ session, language, onClose, onConnected, temporary =
       if (!alive.current) { await terminalApi.close(id); return; }
       onConnected(id, { username: auth.username, authMethod: auth.savePassword ? "stored" : auth.method, keyPath: auth.method === "key" ? auth.keyPath : undefined }, host.fingerprint);
     } catch (e) { if (alive.current) { setError(String(e)); setProbe(null); ticket.current = null; if (auth.method === "stored") setMethod("password"); } }
-    finally { auth.password = ""; auth.passphrase = ""; if (alive.current) setBusy(false); }
+    finally { submitting.current = false; auth.password = ""; auth.passphrase = ""; if (alive.current) setBusy(false); }
   };
   return <div className="preferences-backdrop" onKeyDown={e => {
     if (e.key === "Escape") onClose();
+    if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.type !== "checkbox" && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (!e.repeat) void connect();
+    }
     if (e.key !== "Tab") return;
     const controls = panel.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled])');
     if (!controls?.length) return;
@@ -80,7 +88,7 @@ export function SshDialog({ session, language, onClose, onConnected, temporary =
     </div><footer className="preferences-footer"><span>SSH · {tr("localSaved")}</span><div className="preferences-actions"><button className="btn secondary" onClick={onClose}>{tr("cancel")}</button>
       {!probe && !busy && <button className="btn primary" onClick={() => void check()}>{tr("retry")}</button>}
       {probe && stage === "host" && <button className={`btn ${probe.status === "changed" ? "danger" : "primary"}`} disabled={!approved || (probe.status === "changed" && confirmation !== probe.host)} onClick={() => setStage("auth")}>{tr(probe.status === "changed" ? "replaceHost" : "trustContinue")}</button>}
-      {probe && stage === "auth" && <button className="btn primary" disabled={busy || !username || (method === "password" && !password) || (method === "key" && !keyPath)} onClick={() => void connect()}>{tr(busy ? "connecting" : "connect")}</button>}
+      {probe && stage === "auth" && <button className="btn primary" disabled={!canConnect} onClick={() => void connect()}>{tr(busy ? "connecting" : "connect")}</button>}
     </div></footer>
   </div></div>;
 }

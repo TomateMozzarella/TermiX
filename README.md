@@ -31,7 +31,7 @@ The [v0.13.0 release notes](docs/releases/v0.13.0.md) cover atomic SFTP replacem
 | --- | --- |
 | **Terminals** | Open PowerShell, CMD or SSH. Arrange up to six panes, detach live terminals or send a confirmed command to selected panes. |
 | **Sessions** | Connect with a saved password after host-key verification, organize connections in folders, import compatible OpenSSH, PuTTY and MobaXterm entries, or launch saved RDP sessions in Windows Remote Desktop. |
-| **SFTP** | Open SFTP automatically after SSH sign-in (configurable under Settings → Files), set a starting folder per connection and optionally [follow the terminal folder](docs/SFTP.md). Browse local and remote files, upload folders, resume verified partial downloads and compare files in the integrated editor. |
+| **SFTP** | Open SFTP automatically after SSH sign-in (configurable under Settings → Files), set a starting folder per connection and optionally [follow the terminal folder](docs/SFTP.md). Browse local and remote files with an optional details table, upload folders, resume verified partial downloads and compare files in the integrated editor. |
 | **Editor** | Find, replace, jump to a line and compare open files. Review local files in read-only tabs and explicitly save remote edits. |
 | **Commands and tunnels** | Record terminal input as an editable macro, import or export saved commands, and manage local and remote SSH forwards. |
 | **Monitoring** | View available read-only metrics from Linux, FreeBSD, macOS or Windows SSH hosts. |

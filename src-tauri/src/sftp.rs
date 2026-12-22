@@ -18,6 +18,8 @@ use std::{
 pub struct Remote {
     pub gate: Arc<tokio::sync::Mutex<()>>,
     pub(crate) monitor_cleanup: Mutex<Option<ssh2::Channel>>,
+    pub(crate) extension_cleanup: Mutex<Option<ssh2::Channel>>,
+    account_names: Mutex<AccountNames>,
     pub(crate) monitor_platform: Mutex<Option<crate::monitor::Platform>>,
     pub local_browser: Mutex<Option<crate::local_files::Browser>>,
     pub(crate) subsystem: Mutex<Option<ssh2::Sftp>>,
@@ -115,6 +117,8 @@ pub struct Entry {
     pub modified: Option<u64>,
     pub owner_id: Option<u32>,
     pub group_id: Option<u32>,
+    pub owner_name: Option<String>,
+    pub group_name: Option<String>,
     pub mode: Option<u32>,
 }
 #[derive(Serialize)]
@@ -216,6 +220,10 @@ pub(crate) fn subsystem(terminal: &SshTerminal) -> Result<std::sync::MutexGuard<
 }
 
 pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
+    list_with_details(terminal, value, false)
+}
+
+pub fn list_with_details(terminal: &SshTerminal, value: &str, details: bool) -> Result<Listing, String> {
     let started = Instant::now();
     let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
     let requested = path(value)?;
@@ -262,9 +270,13 @@ pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
             modified: stat.mtime,
             owner_id: stat.uid,
             group_id: stat.gid,
+            owner_name: None,
+            group_name: None,
             mode: stat.perm,
         });
     }
+    drop(directory);
+    if details { fill_account_names(terminal, &mut entries); }
     entries.sort_by(|a, b| {
         b.directory
             .cmp(&a.directory)
@@ -276,6 +288,43 @@ pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
         entries,
     })
 }
+#[derive(Default)]
+struct AccountNames {
+    unsupported: bool,
+    users: std::collections::HashMap<u32, Option<String>>,
+    groups: std::collections::HashMap<u32, Option<String>>,
+}
+
+fn fill_account_names(terminal: &SshTerminal, entries: &mut [Entry]) {
+    let Ok(mut cache) = terminal.remote.account_names.lock() else { return };
+    if cache.unsupported { return; }
+    // Bound the optional request and cache. Unresolved IDs remain usable.
+    let missing = |ids: Vec<u32>, names: &std::collections::HashMap<u32, Option<String>>| {
+        let mut ids = ids;
+        ids.sort_unstable();
+        ids.dedup();
+        ids.retain(|id| !names.contains_key(id));
+        ids.truncate(128.min(1024usize.saturating_sub(names.len())));
+        ids
+    };
+    let users = missing(entries.iter().filter_map(|entry| entry.owner_id).collect(), &cache.users);
+    let groups = missing(entries.iter().filter_map(|entry| entry.group_id).collect(), &cache.groups);
+    if !users.is_empty() || !groups.is_empty() {
+        match atomic_rename::account_names(terminal, &users, &groups) {
+            Ok((user_names, group_names)) => {
+                cache.users.extend(users.into_iter().zip(user_names));
+                cache.groups.extend(groups.into_iter().zip(group_names));
+            }
+            Err(error) if error == "sftp_unsupported" => { cache.unsupported = true; }
+            Err(_) => {}
+        }
+    }
+    for entry in entries {
+        entry.owner_name = entry.owner_id.and_then(|id| cache.users.get(&id).cloned().flatten());
+        entry.group_name = entry.group_id.and_then(|id| cache.groups.get(&id).cloned().flatten());
+    }
+}
+
 pub fn progress(terminal: &SshTerminal) -> Result<Option<Progress>, String> {
     let task = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
     task.as_ref()
@@ -586,19 +635,7 @@ fn transfer(
         let mut source_file = match local {
             LocalTransfer::UploadFile(file) => (Some(file), None),
             LocalTransfer::UploadBytes(bytes) => (None, Some(std::io::Cursor::new(bytes))),
-            #[cfg(unix)]
             LocalTransfer::UploadPath(path) => (Some(crate::local_files::open_verified_file(path)?), None),
-            #[cfg(not(unix))]
-            LocalTransfer::UploadPath(path) => {
-                let metadata = std::fs::symlink_metadata(path).map_err(|_| "sftp_local")?;
-                if !metadata.is_file() || metadata.file_type().is_symlink() {
-                    return Err("sftp_type".into());
-                }
-                (
-                    Some(std::fs::File::open(path).map_err(|_| "sftp_local")?),
-                    None,
-                )
-            }
             LocalTransfer::Download(_) => unreachable!(),
         };
         let start_bytes = task.status.lock().map_err(|_| "ssh_state")?.bytes;

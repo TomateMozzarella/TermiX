@@ -86,6 +86,7 @@ pub fn read(path: &Path) -> Result<Option<Workspace>, String> {
 }
 pub fn save(path: &Path, value: Workspace) -> Result<(), String> {
     validate(&value)?;
+    let _lock = crate::atomic::lock_store(path).map_err(|_| "workspace_save_failed")?;
     let bytes = serde_json::to_vec(&value).map_err(|_| "workspace_invalid")?;
     crate::atomic::write(path, &bytes).map_err(|_| "workspace_save_failed".into())
 }
@@ -117,6 +118,11 @@ mod tests {
         let loaded = read(&path).unwrap().unwrap();
         assert_eq!(loaded.tabs[0].session_id.as_deref(), Some("server-ref"));
         assert_eq!(loaded.sidebar_width, 350);
+        let guard = crate::atomic::lock_store(&path).unwrap();
+        value.sidebar_width = 450;
+        assert!(save(&path, value.clone()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+        drop(guard);
         value.sidebar_width = 0;
         assert!(save(&path, value).is_err());
         assert_eq!(fs::read(&path).unwrap(), before);

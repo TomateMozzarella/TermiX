@@ -1,5 +1,13 @@
 use std::{fs, io::Write, path::Path};
 
+/// Hold a stable sibling lock while the data file is atomically replaced.
+pub fn lock_store(path: &Path) -> std::io::Result<fs::File> {
+    let lock = fs::OpenOptions::new().read(true).write(true)
+        .create(true).truncate(false).open(path.with_extension("lock"))?;
+    lock.try_lock().map_err(std::io::Error::other)?;
+    Ok(lock)
+}
+
 pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| {

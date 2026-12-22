@@ -594,9 +594,10 @@ pub async fn sftp_list(
     state: State<'_, crate::ssh::SshManager>,
     id: String,
     path: String,
+    details: Option<bool>,
 ) -> Result<crate::sftp::Listing, String> {
     let terminal = state.get(&id)?;
-    tauri::async_runtime::spawn_blocking(move || crate::sftp::list(&terminal, &path))
+    tauri::async_runtime::spawn_blocking(move || crate::sftp::list_with_details(&terminal, &path, details.unwrap_or(false)))
         .await
         .map_err(|_| "sftp_failed".to_owned())?
 }

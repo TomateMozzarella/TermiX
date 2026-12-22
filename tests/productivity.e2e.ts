@@ -5,7 +5,7 @@ async function ssh(page: import('@playwright/test').Page, external = false, sftp
  await page.goto('/'); await page.getByRole('button', {name:'Open session: Editor host', exact:true}).click(); await page.getByRole('button', {name:'Connect', exact:true}).click();
 }
 test('shared SFTP replaces the library, expandable directories do not change the current path', async ({page}) => {
- await ssh(page); await page.getByRole('button', {name:'Expand folder: Production', exact:true}).click(); await expect(page.locator('.folder-children').getByText('Editor host', {exact:true})).toBeVisible();
+ await ssh(page); await expect(page.locator('.folder-children').getByText('Editor host', {exact:true})).toBeVisible();
  await page.getByRole('button', {name:"SFTP", exact:true}).click(); await expect(page.locator('.sidebar')).toBeHidden(); await expect(page.locator('.files-container')).toHaveCount(0);
  await page.getByRole('button', {name:'Expand folder: docs', exact:true}).click(); await expect(page.getByText('nested.txt', {exact:true})).toBeVisible(); await expect(page.locator('.sftp-row')).toHaveCount(3); await expect(page.getByLabel('Remote directory', {exact:true})).toHaveValue('/home/test');
  await page.getByRole('button', {name:'Expand folder: docs', exact:true}).click(); await expect(page.getByText('nested.txt', {exact:true})).toHaveCount(0); await page.getByRole('button', {name:'Sessions', exact:true}).click(); await expect(page.locator('.sidebar')).toBeVisible();

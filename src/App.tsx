@@ -14,6 +14,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Activity, BookOpen, ChevronLeft, ChevronRight, Columns2, Download, ExternalLink, FileText, Globe, GitFork, HardDrive, HelpCircle, MoreHorizontal, Network, Plus, Settings, Terminal, X, Pencil, Copy, Pin, ArrowLeft, ArrowRight, Maximize, RotateCw } from "lucide-react";
 import { ContextMenu } from "./ContextMenu";
+import { TextContextMenu } from "./TextContextMenu";
 import { Modal, useConfirmation } from "./Modal";
 import { PreferencesDialog } from "./PreferencesDialog";
 import { SessionDialog } from "./SessionDialog";
@@ -218,7 +219,6 @@ export default function App() {
     return catalog.sessions.filter(s => {
       if (!query.trim() && view === "favorites" && !s.favorite) return false;
       if (!query.trim() && view === "recent" && !s.lastUsed) return false;
-      if (!query.trim() && view === "unassigned" && s.group) return false;
       if (!query.trim() && view.startsWith("folder:") && s.group !== view.slice(7)) return false;
       return `${s.name} ${s.host} ${s.username} ${folderNames.get(s.group) ?? ""}`.toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang));
     }).sort((a, b) => view === "recent" ? (b.lastUsed ?? 0) - (a.lastUsed ?? 0) : a.name.localeCompare(b.name, lang));
@@ -457,6 +457,7 @@ export default function App() {
     setMultiBusy(false);
   }
   return <div className={`app-shell ${workspaceFull ? "workspace-full" : ""}`}>
+    <TextContextMenu language={lang}/>
     <header className="topbar"><div className="brand"><img className="brand-logo" src="/termix.svg" alt=""/><span>Termi<span className="brand-x">X</span></span><span className="version">{version}</span></div><div className="topbar-actions">{previousWorkspace?.tabs.length ? <button className="settings-button" onClick={restoreWorkspace}>{ui("Restore workspace", "Arbeitsbereich wiederherstellen")}</button> : null}</div></header>
     <nav className="workspace-tools" aria-label={ui("Workspace tools", "Werkzeugleiste")}>
       <button className="btn primary" disabled={!configured || busy} onClick={() => createSession()}><Plus size={16}/>{ui("New connection", "Neue Verbindung")}</button>
@@ -666,7 +667,7 @@ export default function App() {
     {editor && <SessionDialog key={editor.session.id} initial={editor.session} editing={editor.editing} folders={catalog.folders} profiles={profiles} language={lang} onSave={persistSession} onClose={() => setEditor(null)}/>}
     {folderEditor && <FolderDialog initial={folderEditor} language={lang} onClose={() => setFolderEditor(null)} onSave={async folder => { updateCatalog(await library(saveFolder(folder))); setFolderEditor(null); }}/ >}
     {confirm && <ConfirmDialog title={`${tr(confirm.kind === "folder" ? "deleteFolder" : "deleteSession")} · ${confirm.name}`} note={tr(confirm.kind === "folder" ? "folderDeleteNote" : "confirmDeleteSession")} language={lang} onClose={() => setConfirm(null)} onConfirm={async () => {
-      if (confirm.kind === "folder") { updateCatalog(await library(deleteFolder(confirm.id))); if (view === `folder:${confirm.id}`) setView("unassigned"); }
+      if (confirm.kind === "folder") { updateCatalog(await library(deleteFolder(confirm.id))); if (view === `folder:${confirm.id}`) setView("all"); }
       else { await library(deleteSession(confirm.id)); updateCatalog(await getCatalog()); }
       setConfirm(null);
     }}/ >}

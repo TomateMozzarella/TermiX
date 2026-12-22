@@ -6,10 +6,18 @@ test("move sessions into folders, collapse groups, resize and preserve terminals
   await page.addInitScript(() => { (window as any).savedSessions = [{ id: "s1", name: "Operations", kind: "local", host: "", port: 22, username: "", group: "Production" }]; });
   await page.goto("/");
   const session = page.getByRole("button", { name: "Open session: Operations", exact: true }); await expect(session).toBeVisible();
-  await session.locator("..").dragTo(page.getByRole("button", { name: "Unassigned", exact: true }));
+  await session.locator("..").dragTo(page.getByRole("region", { name: "SAVED SESSIONS", exact: true }));
   await expect.poll(() => page.evaluate(() => (window as any).catalog.sessions[0].group)).toBe("");
   await session.locator("..").dragTo(page.getByRole("button", { name: "Production", exact: true }));
   await expect.poll(() => page.evaluate(() => (window as any).catalog.sessions[0].group)).toBe("Production");
+  await expect(session).toHaveCount(1);
+  await expect(page.locator(".folder-children").getByRole("button", { name: "Open session: Operations", exact: true })).toBeVisible();
+  const folder = page.getByRole("button", {name: "Production", exact: true});
+  await folder.click();
+  await expect(folder).toHaveAttribute("aria-pressed", "true");
+  await folder.click();
+  await expect(folder).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", {name: "Unassigned", exact: true})).toHaveCount(0);
   await page.getByRole("button", { name: "CONNECTIONS", exact: true }).click();
   for (const section of ["CONNECTIONS", "FOLDERS", "SAVED SESSIONS"]) { const button = page.getByRole("button", { name: section, exact: true }); await button.click(); await expect(button).toHaveAttribute("aria-expanded", "false"); await button.click(); }
   const separator = page.getByRole("separator", { name: "Resize sidebar" }); const before = await page.locator(".sidebar").boundingBox();

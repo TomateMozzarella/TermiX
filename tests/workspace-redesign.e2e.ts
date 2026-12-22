@@ -49,6 +49,7 @@ test("search reveals sessions in folded folders and R opens SSH verification aft
     mock.savedSessions = [{ id: "demo", name: "Server", kind: "ssh", host: "server.test", port: 22, username: "deploy", group: "Production" }];
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "Collapse folder: Production", exact: true }).click();
   const expand = page.getByRole("button", { name: "Expand folder: Production", exact: true });
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("textbox", { name: /search/i }).fill("deploy");
