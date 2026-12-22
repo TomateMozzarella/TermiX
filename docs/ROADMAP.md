@@ -1,10 +1,10 @@
 # TermiX – Product Roadmap and Project Handoff
 
-Last reviewed: 2026-12-13
+Last reviewed: 2026-12-22
 
-## Current published baseline: v0.13.1
+## Current published baseline: v0.13.2
 
-[v0.13.1](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.13.1) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/50646137125) passed for source commit `d480cbdc5bf555211da84944483c00af2ff84b1d`. GitHub Releases provides the EXE installer, MSI, portable ZIP, checksums and build receipt.
+[v0.13.2](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.13.2) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51133877577) passed for source commit `fc2268a14bda482101946cbf3e06e1f93da4293b`. [Publication](https://github.com/TomateMozzarella/TermiX/actions/runs/51135384127) verified the source and build receipt before publishing the EXE, MSI, portable ZIP, and checksums. The native suite passed 49 tests, the frontend unit suite 41 tests, and the production browser suite 87 tests. Manual testing with the user's Pi and additional Windows installations remains open.
 
 - A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
 - The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
@@ -62,7 +62,7 @@ Last reviewed: 2026-12-13
 
 - **High priority for v0.13.0: replacing an existing file during SFTP upload fails.** The user reported the failure again on 2026-12-13. After confirming Replace, the transfer reached 2,161,529 / 2,161,529 bytes, then changed to Failed with "The server could not complete this SFTP operation." The directory listing still showed the old file size (2,161,465 bytes). Reproduce with an existing destination and different file contents, identify the exact finalization step and server response, and verify that the confirmed replacement installs the complete new file. Cancellation, refusal, or interruption must preserve the original; avoid deleting it as a fallback. Verify the fix with an SFTP integration test and on the affected server before marking this resolved.
 - Upload replacement now negotiates the OpenSSH atomic rename extension on SFTP v3. The loopback regression covers confirmed replacement of a 2.16 MB upload and refusal with the original intact. If a server loses the reply after applying the rename, TermiX asks the user to verify the destination before retrying. Verify the installed build on the affected server before closing the report.
-- **File details view.** Implemented for the next release. The optional details view shows owner/group IDs, permissions and modification time with empty cells for unavailable server metadata. The v0.13.2 candidate resolves names through the OpenSSH account-name extension when supported, with numeric fallbacks.
+- **File details view.** Implemented for the next release. The optional details view shows owner/group IDs, permissions and modification time with empty cells for unavailable server metadata. v0.13.2 resolves names through the OpenSSH account-name extension when supported, with numeric fallbacks.
 - **Terminal output shifts while resizing SFTP.** Widening the sidebar narrows the terminal, and the screenshot shows Docker Compose duration values wrapping onto separate lines. Previously, the resize observer refit xterm and forwarded dimensions to SSH during dragging. The dividers now show a guide during dragging and commit the width on release. The browser test checks that SSH receives one resize after release. Verify live Compose output on the installed Windows app.
 
 ### Review follow-up before release
@@ -96,7 +96,7 @@ Last reviewed: 2026-12-13
 - Adjust terminal text contrast dynamically for colored backgrounds and preserve the original terminal byte stream. Test ANSI progress labels in both themes.
 - Reconnect with R even when the editor retains hidden dialogs. The Reconnect button and shortcut reuse saved passwords after host-key verification; changed keys require explicit confirmation.
 
-## v0.13.2 GUI and SFTP follow-up (implemented, verification pending)
+## v0.13.2 GUI and SFTP follow-up (published)
 
 - **Secure connection.** Enter submits the validated SSH authentication form once. New or changed host keys still require confirmation.
 - **Context menus.** TermiX-styled text/input context menu, with password copy and cut unavailable and dedicated terminal/editor actions preserved.
@@ -107,12 +107,12 @@ Last reviewed: 2026-12-13
 
 ## External v0.13.1 follow-up review
 
-Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.9). The reviewer confirmed the previously addressed security and bug findings summarized above, including the shared SFTP replacement, transfer ownership, monitoring cleanup, validation and tunnel changes. The v0.13.2 candidate addresses the concrete upload and channel lifecycle findings below. Remaining proposals stay open.
+Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.9). The reviewer confirmed the previously addressed security and bug findings summarized above, including the shared SFTP replacement, transfer ownership, monitoring cleanup, validation and tunnel changes. v0.13.2 addresses the concrete upload and channel lifecycle findings below. Remaining proposals stay open.
 
 ### Priority bug and safety follow-up
 
 - **Folder uploads and Replace/Skip.** The review notes that an existing destination root triggers a merge prompt whenever a file policy is present, even when it is Replace or Skip. The separate merge confirmation is intentional. Added native coverage for both Replace and Skip after explicit folder merge approval.
-- **Windows UploadPath file identity.** The reviewer flags the Windows branch of the SFTP upload worker because it checks symlinks before opening a file without using the existing verified-open helper. The direct UploadPath worker now uses the same verified file-open helper as recursive transfers, including Windows handle identity and reparse-point checks. Native direct upload coverage added.
+- **Windows UploadPath file identity.** The reviewer flags the Windows branch of the SFTP upload worker because it checks symlinks before opening a file without using the existing verified-open helper. The direct UploadPath worker now uses the same verified file-open helper as recursive transfers, including Windows handle identity and reparse-point checks. The Windows direct upload and conflict regression passed. The verified-open code expands Windows short path aliases before opening.
 - **Atomic rename channel lifecycle.** The extension channel checks the closed-session state during bounded retries and retains pending channel cleanup. The replacement outcome distinction is preserved.
 - **External editor recovery.** Working copies intentionally survive when the user has not explicitly discarded them. Investigate private recovery storage, recovery after app restart and safe cleanup of obsolete `termix-edit-*` directories without deleting active or unsaved work.
 
