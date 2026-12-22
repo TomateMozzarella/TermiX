@@ -105,6 +105,11 @@ Last reviewed: 2026-12-22
 - **SFTP details.** Optional compact table with aligned name, size, owner, group, access and modification columns, horizontal scrolling at narrow widths, symbolic permissions and octal tooltip. Resolve owner and group names on supporting OpenSSH servers, fall back to numeric IDs, and leave unavailable cells empty.
 - **SFTP toolbar.** Distribute four action groups across the available width in softly tinted groups with symmetric padding. All previous file actions and tooltips remain available.
 
+## Feedback after v0.13.2 (recorded for the next implementation run)
+
+- **Session folders collapsed by default.** Start with individual session folders collapsed, including newly created folders. Users can expand them normally; search must continue to find sessions inside collapsed folders.
+- **Clipboard notice without terminal layout shift.** When a paste finds no text ("The clipboard contains no text."), display the notice as a themed overlay/toast anchored to the affected terminal. Showing or dismissing it must not change the terminal viewport, scroll position, PTY dimensions or move existing output. Check both themes and workspace/detached terminal views.
+
 ## External v0.13.1 follow-up review
 
 Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.9). The reviewer confirmed the previously addressed security and bug findings summarized above, including the shared SFTP replacement, transfer ownership, monitoring cleanup, validation and tunnel changes. v0.13.2 addresses the concrete upload and channel lifecycle findings below. Remaining proposals stay open.
