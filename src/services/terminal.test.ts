@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { connectTerminal, type TerminalApi, type TerminalOutput } from "./terminal";
+import { connectTerminal, decodeTerminalOutput, type TerminalApi, type TerminalOutput } from "./terminal";
 
 function mockApi() {
   return {
@@ -68,5 +68,18 @@ describe("PTY connection lifecycle", () => {
     connection.write("echo test"); await connection.ready;
     expect(ended).toHaveBeenCalledWith(expect.stringContaining("Cannot launch"));
     expect(api.write).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("binary terminal IPC", () => {
+  it("preserves arbitrary raw bytes and exit/error status", () => {
+    const packet = (...bytes: number[]) => Uint8Array.of(...bytes).buffer;
+    expect(decodeTerminalOutput(packet(0))).toEqual({type: "pending"});
+    expect(decodeTerminalOutput(packet(1, 0, 255, 0xe2, 0x82))).toEqual({type: "data", bytes: Uint8Array.of(0, 255, 0xe2, 0x82)});
+    expect(decodeTerminalOutput(packet(2))).toEqual({type: "exit", code: null});
+    expect(decodeTerminalOutput(packet(2, 0x78, 0x56, 0x34, 0x12))).toEqual({type: "exit", code: 0x12345678});
+    expect(decodeTerminalOutput(packet(3, ...new TextEncoder().encode("SSH failed")))).toEqual({type: "error", message: "SSH failed"});
+    expect(() => decodeTerminalOutput(packet(2, 1))).toThrow("Invalid terminal response");
   });
 });

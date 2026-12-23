@@ -54,7 +54,7 @@ fn validate(value: &Library) -> Result<(), String> {
     Ok(())
 }
 pub fn read(path: &Path) -> Result<Library, String> {
-    let value = match fs::read(path) {
+    let value = match crate::atomic::read_bounded(path, 600_000) {
         Ok(bytes) if bytes.len() <= 600_000 => {
             serde_json::from_slice(&bytes).map_err(|_| "snippets_invalid")?
         }
@@ -104,15 +104,7 @@ pub fn save(path: &Path, value: Library) -> Result<Library, String> {
 }
 
 fn lock(path: &Path) -> Result<fs::File, String> {
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path.with_file_name("commands.lock"))
-        .map_err(|_| "snippets_save_failed")?;
-    lock.try_lock().map_err(|_| "snippets_save_failed")?;
-    Ok(lock)
+    crate::atomic::lock_store(path).map_err(|_| "snippets_save_failed".into())
 }
 
 fn write(path: &Path, value: Library) -> Result<Library, String> {

@@ -664,6 +664,7 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
             &terminal,
             &doc.token,
             executable.to_string_lossy().into_owned(),
+            &dir,
         )
         .unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -676,6 +677,10 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(20));
         }
+        let recovered = crate::document::recovery_copies(&dir).unwrap();
+        assert_eq!(recovered.len(), 1);
+        assert_eq!(recovered[0].remote_path, doc.path);
+        assert_eq!(std::fs::read_to_string(&recovered[0].local_path).unwrap(), "external fixture edit");
         let changed = crate::document::external_state(&terminal, &doc.token, "").unwrap();
         assert_eq!(changed.text.as_deref(), Some("external fixture edit"));
         assert!(
@@ -723,6 +728,7 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     assert!(crate::document::open(&terminal, &remote).is_err());
     assert!(crate::document::open(&terminal, "/large.bin").is_err());
     crate::document::close(&terminal, &doc.token, true).unwrap();
+    assert!(crate::document::recovery_copies(&dir).unwrap().is_empty());
     assert!(crate::document::save(&terminal, &doc.token, "closed".into()).is_err());
     manager.close(&id);
 }

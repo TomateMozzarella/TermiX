@@ -5,7 +5,11 @@ test("move sessions into folders, collapse groups, resize and preserve terminals
   await mockDesktop(page, true);
   await page.addInitScript(() => { (window as any).savedSessions = [{ id: "s1", name: "Operations", kind: "local", host: "", port: 22, username: "", group: "Production" }]; });
   await page.goto("/");
-  const session = page.getByRole("button", { name: "Open session: Operations", exact: true }); await expect(session).toBeVisible();
+  const session = page.getByRole("button", { name: "Open session: Operations", exact: true });
+  await expect(session).toHaveCount(0);
+  await preview(page, "TermiX-Collapsed-Folders");
+  await page.getByRole("button", {name: "Expand folder: Production", exact: true}).click();
+  await expect(session).toBeVisible();
   await session.locator("..").dragTo(page.getByRole("region", { name: "SAVED SESSIONS", exact: true }));
   await expect.poll(() => page.evaluate(() => (window as any).catalog.sessions[0].group)).toBe("");
   await session.locator("..").dragTo(page.getByRole("button", { name: "Production", exact: true }));
@@ -66,7 +70,7 @@ test("drag tabs and middle click closes exactly that tab", async ({ page }) => {
 
 test("detaches and returns the live terminal without reopening its process", async ({page}) => {
   await mockDesktop(page, true);
-  await page.addInitScript(() => { (window as any).terminalOutput = "preserved output\r\n"; });
+  await page.addInitScript(() => { (window as any).terminalOutput = "preserved output\r\n"; localStorage.setItem("termix-terminal-clipboard-consent", "allow"); });
   await page.goto("/");
   await page.getByRole("button", {name: "New tab", exact: true}).click();
   await expect(page.locator(".xterm-rows")).toContainText("preserved output");
@@ -76,6 +80,15 @@ test("detaches and returns the live terminal without reopening its process", asy
   const popup = await popupPromise;
   await expect(popup.locator(".xterm-rows")).toContainText("preserved output");
   await expect(page.locator(".xterm-rows")).toHaveCount(0);
+  const terminal = popup.locator(".terminal-host");
+  const before = await terminal.boundingBox();
+  await popup.getByRole("textbox", {name: "Terminal input"}).press("Control+v");
+  const notice = popup.getByRole("status").filter({hasText: "The clipboard contains no text."});
+  await expect(notice).toBeVisible();
+  expect(await terminal.boundingBox()).toEqual(before);
+  await notice.click();
+  await expect(notice).toHaveCount(0);
+  expect(await terminal.boundingBox()).toEqual(before);
   await popup.getByRole("textbox", {name: "Terminal input"}).press("x");
   await expect.poll(() => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === "write_terminal").length)).toBeGreaterThan(0);
   await page.locator(".tab").first().click({button: "right"});

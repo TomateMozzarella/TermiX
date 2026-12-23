@@ -17,6 +17,7 @@ test("tab colour, scoped menus, command import and output viewer are reachable",
   await action("Export this folder").click();
   await expect.poll(() => page.evaluate(() => (window as any).testCalls.find((call: any) =>
     call.command === "export_sessions")?.args.folderId)).toBeTruthy();
+  await button("Expand folder: Lab").click();
   await button("Open session: Test console").click({ button: "right" });
   await action("Open session").click();
   await expect(page.locator(".xterm-rows")).toContainText("Output available in the editor");
@@ -49,7 +50,6 @@ test("search reveals sessions in folded folders and R opens SSH verification aft
     mock.savedSessions = [{ id: "demo", name: "Server", kind: "ssh", host: "server.test", port: 22, username: "deploy", group: "Production" }];
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Collapse folder: Production", exact: true }).click();
   const expand = page.getByRole("button", { name: "Expand folder: Production", exact: true });
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("textbox", { name: /search/i }).fill("deploy");

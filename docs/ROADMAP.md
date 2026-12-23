@@ -105,10 +105,15 @@ Last reviewed: 2026-12-22
 - **SFTP details.** Optional compact table with aligned name, size, owner, group, access and modification columns, horizontal scrolling at narrow widths, symbolic permissions and octal tooltip. Resolve owner and group names on supporting OpenSSH servers, fall back to numeric IDs, and leave unavailable cells empty.
 - **SFTP toolbar.** Distribute four action groups across the available width in softly tinted groups with symmetric padding. All previous file actions and tooltips remain available.
 
-## Feedback after v0.13.2 (recorded for the next implementation run)
+## v0.14.0 workspace and architecture update (candidate)
 
-- **Session folders collapsed by default.** Start with individual session folders collapsed, including newly created folders. Users can expand them normally; search must continue to find sessions inside collapsed folders.
-- **Clipboard notice without terminal layout shift.** When a paste finds no text ("The clipboard contains no text."), display the notice as a themed overlay/toast anchored to the affected terminal. Showing or dismissing it must not change the terminal viewport, scroll position, PTY dimensions or move existing output. Check both themes and workspace/detached terminal views.
+- **Session folders collapsed by default.** Individual session folders start collapsed on every launch and newly created folders default to collapsed. Search still finds sessions in closed folders.
+- **Clipboard notice without terminal layout shift.** Clipboard notices now overlay their affected terminal in workspace and detached windows. Showing or dismissing the notice does not occupy layout space.
+
+- **Recovery.** New external-editor copies and their local recovery records reside in the app data directory. On restart TermiX lists recoverable file paths for manual recovery and comparison. Automatic upload and removal of abandoned copies remain excluded; older temporary copies remain discoverable manually.
+- **IPC structure.** The Rust commands are now organized into eight feature modules. Terminal and preference commands return the same serialized error codes through AppError; external-editor IPC calls now use a typed frontend service. Full generated Rust/TypeScript contracts and remaining command error migration are open.
+- **Terminal throughput.** Output is carried as binary IPC responses rather than JSON byte arrays. The read loop remains demand-driven and waits for xterm parsing before requesting additional bytes. Real workload benchmarking and push-channel evaluation remain open.
+- **Storage.** Preference, session workspace and command-library reads are bounded. The command library uses the common atomic store lock. Cross-process stale revisions and schema migration remain open.
 
 ## External v0.13.1 follow-up review
 
@@ -119,15 +124,15 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - **Folder uploads and Replace/Skip.** The review notes that an existing destination root triggers a merge prompt whenever a file policy is present, even when it is Replace or Skip. The separate merge confirmation is intentional. Added native coverage for both Replace and Skip after explicit folder merge approval.
 - **Windows UploadPath file identity.** The reviewer flags the Windows branch of the SFTP upload worker because it checks symlinks before opening a file without using the existing verified-open helper. The direct UploadPath worker now uses the same verified file-open helper as recursive transfers, including Windows handle identity and reparse-point checks. The Windows direct upload and conflict regression passed. The verified-open code expands Windows short path aliases before opening.
 - **Atomic rename channel lifecycle.** The extension channel checks the closed-session state during bounded retries and retains pending channel cleanup. The replacement outcome distinction is preserved.
-- **External editor recovery.** Working copies intentionally survive when the user has not explicitly discarded them. Investigate private recovery storage, recovery after app restart and safe cleanup of obsolete `termix-edit-*` directories without deleting active or unsaved work.
+- **External editor recovery.** Working copies intentionally survive when the user has not explicitly discarded them. v0.14.0 adds durable app-data working copies with restart discovery. Safe cleanup of previously abandoned and active/unsaved copies remains open.
 
 ### Architecture and maintainability
 
 - Keep Rust for networking, OS integration, validation and security, and TypeScript/React for xterm.js, Monaco and the interface. Retain the current Tauri separation.
 - Reduce duplicated address normalization (`src/address.ts` and Rust) and evaluate moving OpenSSH, PuTTY and MobaXterm import parsing/validation into Rust, with equivalent behavior and fixtures.
-- Split oversized IPC command and frontend modules gradually by feature. Consolidate Windows platform integration. Assess the purpose of the tracked foundation archive and existing Linux stubs, including vault, files, ping, shortcuts, clipboard and RDP.
-- Introduce a consistent typed API error and generated Rust/TypeScript contract (evaluate tauri-specta or ts-rs). Consolidate direct frontend invoke calls behind typed services. Preserve existing compatibility and localized error messages.
-- Address the remaining terminal pull IPC and JSON byte-array overhead with measured binary streaming and backpressure. Review tunnel polling and shared SSH lock contention. The documented libssh2 timeout limitation during tunnel channel/listener creation remains open.
+- The Rust IPC command module is split by feature in v0.14.0. Continue splitting oversized frontend and backend implementations where justified. Consolidate Windows platform integration. Assess the purpose of the tracked foundation archive and existing Linux stubs, including vault, files, ping, shortcuts, clipboard and RDP.
+- Continue migrating command errors to AppError and introduce a generated Rust/TypeScript contract (evaluate tauri-specta or ts-rs). Consolidate direct frontend invoke calls behind typed services. Preserve existing compatibility and localized error messages.
+- v0.14.0 adopts binary output responses and retains pull backpressure. Measure real workloads and evaluate streaming channels plus binary input. Review tunnel polling and shared SSH lock contention. The documented libssh2 timeout limitation during tunnel channel/listener creation remains open.
 - Preference and workspace writes now use a stable cross-process lock. Remaining persistence work includes revisions across the five JSON stores, references, strict session schema fields and typed enums. Consider migrations with backward-compatible fixtures before changing data formats.
 - Evaluate consolidation of build/release helpers (Python with minimal Windows PowerShell wrappers, or a Rust xtask if justified). Keep the existing Paramiko SSH fixture where it is practical. Preserve package verification, checksums and release automation.
 

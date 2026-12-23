@@ -1,0 +1,130 @@
+use tauri::State;
+use crate::{error::AppError, terminal::{Output, ShellProfile, TerminalManager}};
+
+#[tauri::command]
+pub fn terminal_profiles() -> Vec<ShellProfile> {
+    crate::terminal::profiles()
+}
+
+// Blocking PTY operations run on the blocking pool, never the UI thread.
+
+#[tauri::command]
+pub async fn open_terminal(
+    profile: String,
+    cols: u16,
+    rows: u16,
+    app: tauri::AppHandle,
+) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        app.state::<TerminalManager>().open(&profile, cols, rows)
+    })
+    .await
+    .map_err(|_| "PTY startup worker failed")?.map_err(AppError::from)
+}
+
+#[tauri::command]
+pub async fn read_terminal(
+    ssh: State<'_, crate::ssh::SshManager>,
+    state: State<'_, TerminalManager>,
+    id: String,
+) -> Result<tauri::ipc::Response, AppError> {
+    let output = if id.starts_with("ssh-") {
+        let session = ssh.get(&id)?;
+        tauri::async_runtime::spawn_blocking(move || session.read())
+            .await
+            .map_err(|_| "ssh_failed".to_string())??
+    } else {
+        let session = state.get(&id)?;
+        tauri::async_runtime::spawn_blocking(move || session.read())
+            .await
+            .map_err(|_| "PTY read worker failed".to_string())??
+    };
+    Ok(tauri::ipc::Response::new(encode_output(output)))
+}
+
+// A one-byte discriminator, followed by raw data, an optional little-endian
+// exit code, or a UTF-8 error. Pull only after xterm has parsed the previous
+// response, retaining the existing bounded queue and backpressure.
+fn encode_output(output: Output) -> Vec<u8> {
+    match output {
+        Output::Pending => vec![0],
+        Output::Data { mut bytes } => {
+            bytes.insert(0, 1);
+            bytes
+        }
+        Output::Exit { code } => {
+            let mut packet = vec![2];
+            if let Some(code) = code {
+                packet.extend_from_slice(&code.to_le_bytes());
+            }
+            packet
+        }
+        Output::Error { message } => {
+            let mut bytes = message.into_bytes();
+            bytes.insert(0, 3);
+            bytes
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn binary_output_preserves_bytes_and_status() {
+        assert_eq!(encode_output(Output::Pending), vec![0]);
+        assert_eq!(encode_output(Output::Data {bytes: vec![0, 255, 0xe2, 0x82]}), vec![1, 0, 255, 0xe2, 0x82]);
+        assert_eq!(encode_output(Output::Exit { code: None }), vec![2]);
+        assert_eq!(encode_output(Output::Exit {code: Some(0x12345678)}), vec![2, 0x78, 0x56, 0x34, 0x12]);
+        assert_eq!(encode_output(Output::Error {message: "SSH failed".into()}), b"\x03SSH failed");
+    }
+}
+
+#[tauri::command]
+pub async fn write_terminal(
+    ssh: State<'_, crate::ssh::SshManager>,
+    state: State<'_, TerminalManager>,
+    id: String,
+    data: Vec<u8>,
+) -> Result<(), AppError> {
+    if id.starts_with("ssh-") {
+        return ssh.get(&id)?.write(&data).map_err(AppError::from);
+    }
+    let session = state.get(&id)?;
+    tauri::async_runtime::spawn_blocking(move || session.write(&data))
+        .await
+        .map_err(|_| "PTY write worker failed")?.map_err(AppError::from)
+}
+
+#[tauri::command]
+pub async fn resize_terminal(
+    ssh: State<'_, crate::ssh::SshManager>,
+    state: State<'_, TerminalManager>,
+    id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), AppError> {
+    if id.starts_with("ssh-") {
+        return ssh.get(&id)?.resize(cols, rows).map_err(AppError::from);
+    }
+    let session = state.get(&id)?;
+    tauri::async_runtime::spawn_blocking(move || session.resize(cols, rows))
+        .await
+        .map_err(|_| "PTY resize worker failed")?.map_err(AppError::from)
+}
+
+#[tauri::command]
+pub async fn close_terminal(app: tauri::AppHandle, id: String) -> Result<(), AppError> {
+    if id.starts_with("ssh-") {
+        use tauri::Manager;
+        app.state::<crate::ssh::SshManager>().close(&id);
+        return Ok(());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        app.state::<TerminalManager>().close(&id)
+    })
+    .await
+    .map_err(|_| "PTY close worker failed")?.map_err(AppError::from)
+}

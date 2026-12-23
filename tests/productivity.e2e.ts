@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mockDesktop, preview } from "./desktop";
 async function ssh(page: import('@playwright/test').Page, external = false, sftpOpenOnConnect = false) {
  await mockDesktop(page, true, false, sftpOpenOnConnect); await page.addInitScript(({external}) => { const w = window as any; w.hostStatus = 'known'; w.savedSessions = [{id:'e1', name:'Editor host', host:'example.test', port:22, username:'test', kind:'ssh', group:'Production'}]; w.sftpListings = {'/home/test/docs': {path:'/home/test/docs', entries:[{name:'docs-cycle', path:'/home/test/docs', directory:true, link:false}, {name:'nested.txt', path:'/home/test/docs/nested.txt', directory:false, link:false, size:12}, {name:'nested-duplicate', path:'/home/test/docs/nested.txt', directory:false, link:false, size:12}]}}; if (external) localStorage.setItem('test-preferences', JSON.stringify({schemaVersion:2, setupVersion:2, setupComplete:true, defaultShell:'powershell', fontSize:15, language:'en', theme:'dark', accent:'#71c9bd', editor:'notepad++', editorPath:'C:\\Tools\\notepad++.exe', editorOpenMode:'external', uiScale:100})); }, {external});
- await page.goto('/'); await page.getByRole('button', {name:'Open session: Editor host', exact:true}).click(); await page.getByRole('button', {name:'Connect', exact:true}).click();
+ await page.goto('/'); await page.getByRole('button', {name:'Expand folder: Production', exact:true}).click(); await page.getByRole('button', {name:'Open session: Editor host', exact:true}).click(); await page.getByRole('button', {name:'Connect', exact:true}).click();
 }
 test('shared SFTP replaces the library, expandable directories do not change the current path', async ({page}) => {
  await ssh(page); await expect(page.locator('.folder-children').getByText('Editor host', {exact:true})).toBeVisible();
@@ -105,6 +105,7 @@ test('opens SFTP after SSH connection and remembers when disabled', async ({page
  await expect(dialog).toHaveCount(0);
 
  await page.reload();
+ await page.getByRole('button', {name: 'Expand folder: Production', exact:true}).click();
  await page.getByRole('button', {name: 'Open session: Editor host', exact: true}).click();
  await page.getByRole('button', {name: 'Connect', exact: true}).click();
  await expect(sftp).toBeEnabled();
@@ -146,4 +147,29 @@ test('uses the same remembered clipboard consent for right-click and Ctrl+V', as
  await expect(multiline).toContainText('Paste multiple lines');
  await multiline.getByRole('button', {name: 'Cancel', exact: true}).last().click();
  expect(await writes()).toEqual(['clipboard example', 'clipboard example']);
+ await page.evaluate(() => { (window as any).clipboardText = ''; });
+ await terminal.locator('.xterm-helper-textarea').focus();
+ const before = await terminal.boundingBox();
+ const resizeCount = () => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === 'resize_terminal').length);
+ const count = await resizeCount();
+ await page.keyboard.press('Control+v');
+ const toast = page.getByRole('status').filter({hasText: 'The clipboard contains no text.'});
+ await expect(toast).toBeVisible();
+ await preview(page, "TermiX-Clipboard-Notice");
+ expect(await terminal.boundingBox()).toEqual(before);
+ await toast.click();
+ await expect(toast).toHaveCount(0);
+ expect(await terminal.boundingBox()).toEqual(before);
+ expect(await resizeCount()).toBe(count);
+});
+
+test("recovered editor files appear on startup without SSH or automatic upload", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.addInitScript(() => { (window as any).recoveryCopies = [{remotePath: "/srv/config.yaml", localPath: "C:\\Recovery\\config.yaml"}]; });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Recovered files · 1"}).click();
+  const dialog = page.getByRole("dialog", {name: "Recovered external editor files"});
+  await expect(dialog.getByLabel("/srv/config.yaml")).toHaveValue("C:\\Recovery\\config.yaml");
+  await preview(page, "TermiX-Recovered-Files");
+  expect(await page.evaluate(() => (window as any).testCalls.some((c: any) => ["ssh_open", "editor_save", "editor_external"].includes(c.command)))).toBe(false);
 });

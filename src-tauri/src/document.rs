@@ -3,7 +3,7 @@ use crate::{
     sftp::{path, replace_staged, retry},
     ssh::SshTerminal,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
@@ -22,6 +22,10 @@ pub struct Document {
 }
 
 fn remove_working_copy(path: &std::path::Path) -> std::io::Result<()> {
+    let dir = path.parent().ok_or_else(|| std::io::Error::other("missing working directory"))?;
+    if !crate::local_files::safe_directory(dir) || dir.canonicalize()? != dir {
+        return Err(std::io::Error::other("working directory changed"));
+    }
     match std::fs::remove_file(path) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -29,7 +33,12 @@ fn remove_working_copy(path: &std::path::Path) -> std::io::Result<()> {
     }
     if let Some(dir) = path.parent() {
         // Other files may have been created by the external editor.
-        let _ = std::fs::remove_dir(dir);
+        if std::fs::remove_dir(dir).is_ok() && dir.file_name().and_then(|name| name.to_str()) == Some("contents") {
+            if let Some(record) = dir.parent() {
+                let _ = std::fs::remove_file(record.join("recovery.json"));
+                let _ = std::fs::remove_dir(record);
+            }
+        }
     }
     Ok(())
 }
@@ -388,7 +397,85 @@ pub struct ExternalCopy {
     pub local_path: String,
 }
 
-pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Result<ExternalCopy, String> {
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RecoveryRecord {
+    filename: String,
+    remote_path: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryCopy {
+    pub remote_path: String,
+    pub local_path: String,
+}
+
+fn recovery_root(root: &std::path::Path, create: bool) -> Result<Option<PathBuf>, String> {
+    let path = root.join("editor-recovery");
+    if create {
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        match builder.create(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return Err("sftp_local".into()),
+        }
+    }
+    match std::fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Ok(metadata) if metadata.is_dir() && !crate::local_files::is_link(&metadata) => {
+            let base = root.canonicalize().map_err(|_| "sftp_local")?;
+            let canonical = path.canonicalize().map_err(|_| "sftp_local")?;
+            if canonical != base.join("editor-recovery") {
+                return Err("sftp_local".into());
+            }
+            Ok(Some(canonical))
+        }
+        _ => Err("sftp_local".into()),
+    }
+}
+
+// Discover only TermiX-created recovery records. Paths are displayed locally
+// for explicit recovery; this never opens an editor or sends data to SSH.
+pub fn recovery_copies(root: &std::path::Path) -> Result<Vec<RecoveryCopy>, String> {
+    let Some(base) = recovery_root(root, false)? else { return Ok(Vec::new()) };
+    let mut copies = Vec::new();
+    for entry in std::fs::read_dir(&base).map_err(|_| "sftp_local")?.take(1000).flatten() {
+        let id = entry.file_name();
+        if id.to_str().and_then(|name| uuid::Uuid::parse_str(name).ok()).is_none() {
+            continue;
+        }
+        let dir = entry.path();
+        let contents = dir.join("contents");
+        if !crate::local_files::safe_directory(&dir) || !crate::local_files::safe_directory(&contents)
+            || contents.canonicalize().ok().as_deref() != Some(contents.as_path()) {
+            continue;
+        }
+        let Ok(file) = crate::local_files::open_verified_file(&dir.join("recovery.json")) else { continue };
+        let mut bytes = Vec::new();
+        if file.take(8193).read_to_end(&mut bytes).is_err() || bytes.len() > 8192 {
+            continue;
+        }
+        let Ok(record) = serde_json::from_slice::<RecoveryRecord>(&bytes) else { continue };
+        if record.filename != working_name(std::path::Path::new(&record.filename)) || record.filename.contains(['/', '\\']) {
+            continue;
+        }
+        let local = contents.join(&record.filename);
+        if !std::fs::symlink_metadata(&local).is_ok_and(|meta| meta.is_file() && !crate::local_files::is_link(&meta)) {
+            continue;
+        }
+        copies.push(RecoveryCopy {remote_path: record.remote_path, local_path: crate::local_files::windows_display_path(&local)});
+    }
+    copies.sort_by(|a, b| a.local_path.cmp(&b.local_path));
+    Ok(copies)
+}
+
+pub fn external(terminal: &SshTerminal, token: &str, executable: String, data_root: &std::path::Path) -> Result<ExternalCopy, String> {
     let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
     crate::editors::validate_path(&executable, true)?;
     let mut docs = terminal.documents.0.lock().map_err(|_| "ssh_state")?;
@@ -396,8 +483,8 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
     if doc.local.is_some() {
         return Err("editor_external_open".into());
     }
-    // The OS per-user temp directory inherits the current user's ACL. The
-    // random private subdirectory is never selected through frontend IPC.
+    // The recovery directory is selected by the backend inside the app data root.
+    // Random working directories inherit its permissions.
     let subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
     let (bytes, _) = read(
         terminal,
@@ -407,10 +494,8 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
     if digest(&bytes) != doc.hash {
         return Err("editor_conflict".into());
     }
-    let temp = std::env::temp_dir();
-    #[cfg(unix)]
-    let temp = temp.canonicalize().map_err(|_| "sftp_local")?;
-    let dir = temp.join(format!("termix-edit-{}", uuid::Uuid::new_v4()));
+    let base = recovery_root(data_root, true)?.ok_or("sftp_local")?;
+    let dir = base.join(uuid::Uuid::new_v4().to_string());
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -418,19 +503,30 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
         builder.mode(0o700);
     }
     builder.create(&dir).map_err(|_| "sftp_local")?;
+    let contents = dir.join("contents");
+    if builder.create(&contents).is_err() {
+        let _ = std::fs::remove_dir(&dir);
+        return Err("sftp_local".into());
+    }
     let filename = working_name(&doc.path);
-    let local = dir.join(&filename);
+    let local = contents.join(&filename);
     let mut cleanup = PendingWorkingCopy(Some(local.clone()));
-    let verified = dir.canonicalize().map_err(|_| "sftp_local")?.join(filename);
+    let verified = contents.canonicalize().map_err(|_| "sftp_local")?;
+    if verified != contents { return Err("sftp_local".into()); }
+    let verified = verified.join(&filename);
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&verified)
         .map_err(|_| "sftp_local")?;
     file.write_all(&bytes).map_err(|_| "sftp_local")?;
+    file.sync_all().map_err(|_| "sftp_local")?;
     drop(file);
+    let record = RecoveryRecord {filename, remote_path: doc.path.to_string_lossy().replace('\\', "/")};
+    let bytes = serde_json::to_vec(&record).map_err(|_| "sftp_local")?;
+    crate::atomic::write(&dir.join("recovery.json"), &bytes).map_err(|_| "sftp_local")?;
     let mut command = std::process::Command::new(executable);
-    command.arg(&local);
+    command.arg(crate::local_files::windows_display_path(&local));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -442,7 +538,7 @@ pub fn external(terminal: &SshTerminal, token: &str, executable: String) -> Resu
     });
     cleanup.0 = None;
     doc.local = Some(verified);
-    Ok(ExternalCopy { digest: doc.hash.clone(), local_path: local.to_string_lossy().into_owned() })
+    Ok(ExternalCopy { digest: doc.hash.clone(), local_path: crate::local_files::windows_display_path(&local) })
 }
 pub fn reload_external(terminal: &SshTerminal, token: &str) -> Result<String, String> {
     let docs = terminal.documents.0.lock().map_err(|_| "ssh_state")?;
@@ -544,7 +640,7 @@ mod filename_tests {
     fn failed_editor_launch_removes_the_pending_working_copy() {
         let path = std::env::temp_dir().join(format!("termix-edit-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&path).unwrap();
-        let file = path.join("working.txt");
+        let file = path.canonicalize().unwrap().join("working.txt");
         std::fs::write(&file, b"fixture data").unwrap();
         drop(super::PendingWorkingCopy(Some(file)));
         assert!(!path.exists());

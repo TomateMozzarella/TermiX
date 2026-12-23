@@ -574,3 +574,19 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
 
 
 .sftp-heading-actions { display: flex; flex: none; gap: 2px; align-items: center; }
+
+/* Terminal notices float above their own viewport in workspace and popouts. */
+.terminal-window-surface { position: relative; }
+.terminal-window-surface > .terminal-toast {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  z-index: 3;
+  max-width: calc(100% - 8px);
+  margin: 0;
+  box-shadow: 0 3px 14px #0003;
+}
+
+#external-files-slot { display: flex; align-items: center; gap: 6px; }
+.recovery-status { color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; font: inherit; }
+.recovery-list { max-height: 45vh; overflow-y: auto; }

@@ -94,7 +94,7 @@ impl PreferencesStore {
     }
 
     pub fn read(&self) -> Result<Option<Preferences>, String> {
-        match fs::read(&self.path) {
+        match crate::atomic::read_bounded(&self.path, 131_072) {
             Ok(bytes) => {
                 let mut value = serde_json::from_slice::<Preferences>(&bytes)
                     .map_err(|_| "preferences_invalid")?;

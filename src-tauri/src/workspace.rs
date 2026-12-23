@@ -74,7 +74,7 @@ fn validate(w: &Workspace) -> Result<(), String> {
     Ok(())
 }
 pub fn read(path: &Path) -> Result<Option<Workspace>, String> {
-    match fs::read(path) {
+    match crate::atomic::read_bounded(path, 16384) {
         Ok(bytes) if bytes.len() <= 16384 => {
             let value = serde_json::from_slice(&bytes).map_err(|_| "workspace_invalid")?;
             validate(&value)?;

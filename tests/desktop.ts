@@ -34,6 +34,7 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "pick_snippet_import") return mock.incomingCommands ?? null;
       if (command === "import_snippets") { localStorage.setItem("test-commands", JSON.stringify(args.library)); return structuredClone(args.library); }
       if (command === "export_snippets") return true;
+      if (command === "editor_recovery_copies") return mock.recoveryCopies ?? [];
       if (command === "editor_external") { if(mock.externalDelay) await new Promise(resolve=>setTimeout(resolve,200)); return {digest: "original", localPath: "C:\\Temp\\TermiX\\hello.txt"}; }
       if (command === "editor_external_state") { const digest=mock.externalVersion??"original"; return {digest,text:args.previousDigest===digest?null:mock.externalText??mock.editorText??"original text\n"}; }
       if (command === "sftp_file_action") { mock.lastFileAction=structuredClone(args); return; }
@@ -92,11 +93,11 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "sftp_cancel") { mock.sftpProgress.state = "cancelled"; return; }
       if (command === "open_terminal") return `terminal-${mock.testCalls.length}`;
       if (command === "read_terminal" && args.id.startsWith("ssh-") && mock.disconnectSsh) {
-        return { type: "exit", code: null };
+        return Uint8Array.of(2).buffer;
       }
-      if(command==="read_terminal"&&args.id.startsWith("ssh-")&&mock.sshTerminalOutput){const text=mock.sshTerminalOutput;mock.sshTerminalOutput="";return{type:"data",bytes:Array.from(new TextEncoder().encode(text))};}
-      if (command === "read_terminal" && mock.terminalOutput) { const text = mock.terminalOutput; mock.terminalOutput = ""; return {type: "data", bytes: Array.from(new TextEncoder().encode(text))}; }
-      if (command === "read_terminal") return new Promise(resolve => setTimeout(() => resolve({ type: "pending" }), 50));
+      if(command==="read_terminal"&&args.id.startsWith("ssh-")&&mock.sshTerminalOutput){const text=mock.sshTerminalOutput;mock.sshTerminalOutput="";return Uint8Array.of(1, ...new TextEncoder().encode(text)).buffer;}
+      if (command === "read_terminal" && mock.terminalOutput) { const text = mock.terminalOutput; mock.terminalOutput = ""; return Uint8Array.of(1, ...new TextEncoder().encode(text)).buffer; }
+      if (command === "read_terminal") return new Promise(resolve => setTimeout(() => resolve(Uint8Array.of(0).buffer), 50));
       if (command === "ssh_probe") return { ticket: "test-ticket", host: "example.test", port: 22, algorithm: "Ed25519", fingerprint: "SHA256:new-test-fingerprint", previousFingerprint: mock.hostStatus === "changed" ? "SHA256:old-test-fingerprint" : null, status: mock.hostStatus };
       if (command === "ssh_open") return mock.sshDelay ? new Promise(resolve => { mock.resolveSsh = resolve; }) : mock.sshResult ?? "ssh-test-connection";
       return undefined;

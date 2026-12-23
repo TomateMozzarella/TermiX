@@ -9,12 +9,11 @@ export function SessionSidebar({ catalog, sessions, language, view, setView, que
   onFiles: () => void; hasSsh: boolean; onMove: (session: Session, folder: string) => void; onNew: (folder?: string) => void; onOpen: (s: Session) => void; onEdit: (s: Session) => void; onDuplicate: (s: Session) => void; onFavorite: (s: Session) => void; onDelete: (s: Session) => void; onLocal: () => void; onFolder: (folder?: SessionFolder) => void; onDeleteFolder: (folder: SessionFolder) => void; onImport: (folder?: SessionFolder) => void; hasPreset: boolean; onSavePreset: (session?: Session) => void; onExternalImport: (format: 'openssh' | 'putty' | 'moba', folder?: SessionFolder) => void; onOpenFolder: (folder: SessionFolder) => void; onPickBatch: () => void; onPing: (session: Session) => void; onShortcut: (session: Session) => void; onExport: (scope?: {sessionId?: string; folderId?: string}) => void; onConnectAs: (s: Session) => void; onSftp: (s: Session) => void;
 }) {
   const [context, setContext] = useState<{ x: number; y: number; session?: Session; folder?: SessionFolder; more?: boolean } | null>(null);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => readFoldState("folders", {}));
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => readFoldState("sections", {connections: true}));
-  useEffect(() => writeFoldState("folders", expanded), [expanded]);
   const grouped = !query.trim() && (view === "all" || view.startsWith("folder:"));
-  const isExpanded = (id: string) => expanded[id] ?? true;
-  const toggleFolder = (id: string) => setExpanded(old => ({...old, [id]: !(old[id] ?? true)}));
+  const isExpanded = (id: string) => expanded[id] ?? false;
+  const toggleFolder = (id: string) => setExpanded(old => ({...old, [id]: !old[id]}));
   const rootSessions = grouped ? sessions.filter(session => !session.group) : sessions;
   useEffect(() => writeFoldState("sections", collapsed), [collapsed]);
   const heading = (key: "connections" | "folders" | "savedSessions") => <button className="section-label collapse-heading" aria-expanded={!collapsed[key]} onClick={() => setCollapsed(old => ({ ...old, [key]: !old[key] }))}><ChevronDown size={15} style={{ transform: collapsed[key] ? "rotate(-90deg)" : undefined }}/>{tr(key)}</button>;

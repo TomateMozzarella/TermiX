@@ -49,7 +49,7 @@ The [v0.13.0 release notes](docs/releases/v0.13.0.md) cover atomic SFTP replacem
 
 ## Security and development
 
-TermiX verifies SSH host keys and stores optional passwords in the Windows credential vault. Uploads from external editors require approval and check for server-side changes. [Security model](docs/SECURITY.md)
+TermiX verifies SSH host keys and stores optional passwords in the Windows credential vault. Uploads from external editors require approval and check for server-side changes. Recovered external working copies are listed after restarting TermiX. [Security model](docs/SECURITY.md)
 
 The application uses Tauri, Rust, React, TypeScript, xterm.js and Monaco. Development is primarily AI-assisted. GitHub Actions checks the browser workflows, native Windows integration, installer upgrades and portable startup before publishing. [Build history](docs/PROJECT-HISTORY.md) · [Contributor guide](AGENTS.md) · [Roadmap](docs/ROADMAP.md)
 

@@ -2,15 +2,33 @@ import { invoke } from "@tauri-apps/api/core";
 
 export interface ShellProfile { id: string; name: string }
 export type TerminalOutput =
-  | { type: "data"; bytes: number[] }
+  | { type: "data"; bytes: Uint8Array | number[] }
   | { type: "pending" }
   | { type: "exit"; code: number | null }
   | { type: "error"; message: string };
 
+export function decodeTerminalOutput(buffer: ArrayBuffer): TerminalOutput {
+  const bytes = new Uint8Array(buffer);
+  switch (bytes[0]) {
+    case 0:
+      if (bytes.length === 1) return {type: "pending"};
+      break;
+    case 1:
+      return {type: "data", bytes: bytes.subarray(1)};
+    case 2:
+      if (bytes.length === 1) return {type: "exit", code: null};
+      if (bytes.length === 5) return {type: "exit", code: new DataView(buffer).getUint32(1, true)};
+      break;
+    case 3:
+      return {type: "error", message: new TextDecoder().decode(bytes.subarray(1))};
+  }
+  throw new Error("Invalid terminal response");
+}
+
 export const terminalApi = {
   profiles: () => invoke<ShellProfile[]>("terminal_profiles"),
   open: (profile: string, cols: number, rows: number) => invoke<string>("open_terminal", { profile, cols, rows }),
-  read: (id: string) => invoke<TerminalOutput>("read_terminal", { id }),
+  read: (id: string) => invoke<ArrayBuffer>("read_terminal", { id }).then(decodeTerminalOutput),
   write: (id: string, data: number[]) => invoke<void>("write_terminal", { id, data }),
   resize: (id: string, cols: number, rows: number) => invoke<void>("resize_terminal", { id, cols, rows }),
   close: (id: string) => invoke<void>("close_terminal", { id }),
@@ -54,7 +72,7 @@ export function connectTerminal(api: TerminalApi, profile: string, cols: number,
     while (!disposed) {
       const result = await api.read(opened);
       if (disposed) break;
-      if (result.type === "data") await output(new Uint8Array(result.bytes));
+      if (result.type === "data") await output(result.bytes instanceof Uint8Array ? result.bytes : new Uint8Array(result.bytes));
       else if (result.type === "error") throw new Error(result.message);
       else if (result.type === "exit") {
         ended(format ? format("exit", result.code) : `Shell beendet${result.code === null ? "" : ` (Exit ${result.code})`}`);

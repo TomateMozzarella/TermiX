@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { useCloseGuard } from "./windowClosing";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { invoke } from "@tauri-apps/api/core";
+import { editorApi, type RecoveredCopy } from "./services/editors";
 import { Modal, useConfirmation } from "./Modal";
 import { remoteText, type RemoteKey } from "./remoteText";
 import type { Language } from "./i18n";
@@ -11,6 +11,16 @@ type Copy={id:string;token:string;path:string;localPath:string;digest:string;dis
 export function ExternalEditManager({request,language,onHandled,reminders=true}: {request:{id:string;path:string;nonce:string}|null;language:Language;onHandled:(nonce:string)=>void;reminders?:boolean}) {
  const confirmation = useConfirmation(language);
  const [localCopy, setLocalCopy] = useState<Copy | null>(null);
+ const [recovered, setRecovered] = useState<RecoveredCopy[]>([]);
+ const [showRecovery, setShowRecovery] = useState(false);
+ const [recoveryError, setRecoveryError] = useState(false);
+ useEffect(() => {
+  let active = true;
+  void editorApi.recoveryCopies().then(value => {
+   if (active) setRecovered(value);
+  }).catch(() => { if (active) setRecoveryError(true); });
+  return () => { active = false; };
+ }, []);
  const tr=(en:string,de:string)=>language==="de"?de:en;
  const [copies,setCopies]=useState<Copy[]>([]),[review,setReview]=useState<string|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[showFiles,setShowFiles]=useState(false);
  const snoozed=useRef(new Map<string,string|undefined>());
@@ -18,11 +28,11 @@ export function ExternalEditManager({request,language,onHandled,reminders=true}:
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{if(!request||opening.current.has(request.nonce))return;const pathKey=request.id+"|"+request.path;if(openingPaths.current.has(pathKey)){onHandled(request.nonce);return;}openingPaths.current.add(pathKey);opening.current.add(request.nonce);let token="";
   void(async()=>{try{const existing=current.current.find(c=>c.id===request.id&&c.path===request.path);if(existing){if(reminders)setShowFiles(true);return;}if(current.current.length>=8)throw "editor_limit";
-   const doc=await invoke<{token:string;path:string;text:string}>("editor_open",{id:request.id,path:request.path});token=doc.token;const {digest, localPath}=await invoke<{digest:string;localPath:string}>("editor_external",{id:request.id,token});
-   if(!alive.current){await invoke("editor_close",{id:request.id,token});return;}setCopies(old=>[...old,{id:request.id,token,path:doc.path,localPath,digest}]);token="";
-  }catch(e){if(alive.current)setError(String(e));if(token)void invoke("editor_close",{id:request.id,token}).catch(()=>{});}finally{openingPaths.current.delete(pathKey);opening.current.delete(request.nonce);onHandled(request.nonce);}})();
+   const doc=await editorApi.open(request.id, request.path);token=doc.token;const {digest, localPath}=await editorApi.external(request.id, token);
+   if(!alive.current){await editorApi.close(request.id, token);return;}setCopies(old=>[...old,{id:request.id,token,path:doc.path,localPath,digest}]);token="";
+  }catch(e){if(alive.current)setError(String(e));if(token)void editorApi.close(request.id, token).catch(()=>{});}finally{openingPaths.current.delete(pathKey);opening.current.delete(request.nonce);onHandled(request.nonce);}})();
  },[request?.nonce]);
- useEffect(()=>{async function check(force=false){if(polling.current||!alive.current||document.hidden||(!force&&!document.hasFocus()))return;polling.current=true;try{for(const c of current.current){if(failed.current.has(c.id+c.token))continue;try{let state=await invoke<{digest:string;text:string|null}>("editor_external_state",{id:c.id,token:c.token,previousDigest:c.digest});if(!alive.current)return;if(state.text!==null){await new Promise(resolve=>setTimeout(resolve,200));const stable=await invoke<{digest:string;text:string|null}>("editor_external_state",{id:c.id,token:c.token,previousDigest:c.digest});if(stable.digest!==state.digest||!alive.current||!current.current.some(x=>x.id===c.id&&x.token===c.token))continue;state=stable;setCopies(old=>old.map(x=>x.token===c.token&&x.id===c.id?{...x,digest:state.digest,text:state.text!,pendingDigest:state.digest}:x));setReview(key=>key??c.token);}}catch(e){const code = String(e);
+ useEffect(()=>{async function check(force=false){if(polling.current||!alive.current||document.hidden||(!force&&!document.hasFocus()))return;polling.current=true;try{for(const c of current.current){if(failed.current.has(c.id+c.token))continue;try{let state=await editorApi.state(c.id, c.token, c.digest);if(!alive.current)return;if(state.text!==null){await new Promise(resolve=>setTimeout(resolve,200));const stable=await editorApi.state(c.id, c.token, c.digest);if(stable.digest!==state.digest||!alive.current||!current.current.some(x=>x.id===c.id&&x.token===c.token))continue;state=stable;setCopies(old=>old.map(x=>x.token===c.token&&x.id===c.id?{...x,digest:state.digest,text:state.text!,pendingDigest:state.digest}:x));setReview(key=>key??c.token);}}catch(e){const code = String(e);
     if (code === "ssh_closed" || code === "editor_closed") {
       failed.current.add(c.id + c.token);
       if (alive.current) {
@@ -33,7 +43,7 @@ export function ExternalEditManager({request,language,onHandled,reminders=true}:
   const focus=()=>void check();window.addEventListener("focus",focus);document.addEventListener("visibilitychange",focus);let stopNative:(()=>void)|undefined,cancelled=false;try{void getCurrentWindow().onFocusChanged(event=>{if(event.payload)void check(true);}).then(fn=>{if(cancelled)fn();else stopNative=fn;}).catch(()=>{});}catch{/* browser */}const timer=setInterval(focus,4000);return()=>{cancelled=true;stopNative?.();clearInterval(timer);window.removeEventListener("focus",focus);document.removeEventListener("visibilitychange",focus);};},[]);
  useCloseGuard(()=>current.current.length?tr("Close TermiX? External files may still contain changes not transferred to the server.","TermiX schließen? Externe Dateien können noch nicht übertragene Änderungen enthalten."):null);
  const copy=copies.find(c=>c.token===review&&c.text!==undefined&&!c.disconnected);
- async function upload(c:Copy){setBusy(true);setError("");const text=c.text!,digest=c.pendingDigest;try{await invoke("editor_save",{id:c.id,token:c.token,text});setCopies(old=>old.map(x=>x.id===c.id&&x.token===c.token&&x.pendingDigest===digest?{...x,text:undefined,pendingDigest:undefined}:x));setReview(null);}catch(e){setError(String(e));}finally{setBusy(false);}}
+ async function upload(c:Copy){setBusy(true);setError("");const text=c.text!,digest=c.pendingDigest;try{await editorApi.save(c.id, c.token, text);setCopies(old=>old.map(x=>x.id===c.id&&x.token===c.token&&x.pendingDigest===digest?{...x,text:undefined,pendingDigest:undefined}:x));setReview(null);}catch(e){setError(String(e));}finally{setBusy(false);}}
  async function close(c: Copy) {
   const remove = await confirmation.confirm(tr(
    "Remove this local working copy? Changes not transferred to the server will be lost.",
@@ -42,7 +52,7 @@ export function ExternalEditManager({request,language,onHandled,reminders=true}:
   if (!remove) return;
   setBusy(true);
   try {
-   await invoke("editor_close", { id: c.id, token: c.token, discardExternal: true });
+   await editorApi.close(c.id, c.token, true);
    setCopies(old => old.filter(x => x !== c));
   } catch (e) {
    setError(String(e));
@@ -53,7 +63,17 @@ export function ExternalEditManager({request,language,onHandled,reminders=true}:
  useEffect(()=>{for(const key of snoozed.current.keys())if(!copies.some(c=>c.token===key))snoozed.current.delete(key);if(!review){const next=copies.find(c=>!c.disconnected&&c.text!==undefined&&snoozed.current.get(c.token)!==c.pendingDigest);if(next)setReview(next.token);}},[copies,review]);
  const later=()=>{if(copy)snoozed.current.set(copy.token,copy.pendingDigest);setReview(null);};
  const statusHost = document.getElementById("external-files-slot");
- return <>{confirmation.dialog}{statusHost && ((reminders&&copies.length>0)||error)&&createPortal(<aside className="external-status" aria-label={tr("External files","Externe Dateien")}><button aria-expanded={showFiles} onClick={()=>setShowFiles(v=>!v)}>{tr("External files","Externe Dateien")} · {copies.length}{pending.length?` (${pending.length} ${tr("changed","geändert")})`:""}<ChevronDown size={16} aria-hidden="true"/></button><div className="external-files-popover" hidden={!showFiles && !error}>{reminders&&showFiles&&copies.map(c=><div key={c.id+c.token}><span title={c.path}>{c.path}</span><button onClick={()=>setLocalCopy(c)}>{tr("Local copy","Lokale Kopie")}</button>{!c.disconnected&&c.text!==undefined&&<button onClick={()=>setReview(c.token)}>{tr("Review changes","Änderungen prüfen")}</button>}{c.disconnected
+ return <>{confirmation.dialog}
+ {statusHost && (recovered.length > 0 || recoveryError) && createPortal(
+  <button className="recovery-status" onClick={() => setShowRecovery(true)}>
+   {tr("Recovered files", "Wiederherstellbare Dateien")} · {recovered.length}
+  </button>, statusHost)}
+ {showRecovery && <Modal title={tr("Recovered external editor files", "Wiederherstellbare externe Editor-Dateien")} closeLabel={tr("Close", "Schließen")} onClose={() => setShowRecovery(false)}>
+  <p>{tr("Local working copies from earlier sessions are available at these paths. Open them manually to recover changes and compare them with the current server version.", "Lokale Arbeitskopien früherer Sitzungen sind unter diesen Pfaden verfügbar. Öffne sie manuell, um Änderungen wiederherzustellen und mit der aktuellen Serverversion zu vergleichen.")}</p>
+  {recoveryError && <p role="alert">{tr("Recovery files could not be listed.", "Wiederherstellbare Dateien konnten nicht angezeigt werden.")}</p>}
+  <div className="recovery-list">{recovered.map(item => <label className="field" key={item.localPath}>{item.remotePath}<input readOnly value={item.localPath}/></label>)}</div>
+ </Modal>}
+ {statusHost && ((reminders&&copies.length>0)||error)&&createPortal(<aside className="external-status" aria-label={tr("External files","Externe Dateien")}><button aria-expanded={showFiles} onClick={()=>setShowFiles(v=>!v)}>{tr("External files","Externe Dateien")} · {copies.length}{pending.length?` (${pending.length} ${tr("changed","geändert")})`:""}<ChevronDown size={16} aria-hidden="true"/></button><div className="external-files-popover" hidden={!showFiles && !error}>{reminders&&showFiles&&copies.map(c=><div key={c.id+c.token}><span title={c.path}>{c.path}</span><button onClick={()=>setLocalCopy(c)}>{tr("Local copy","Lokale Kopie")}</button>{!c.disconnected&&c.text!==undefined&&<button onClick={()=>setReview(c.token)}>{tr("Review changes","Änderungen prüfen")}</button>}{c.disconnected
    ? <button onClick={()=>{setCopies(old=>old.filter(item=>item.token!==c.token||item.id!==c.id));setReview(key=>key===c.token?null:key);}}>{tr("Hide reminder","Hinweis ausblenden")}</button>
    : <button disabled={busy} onClick={()=>void close(c)}>{tr("Finish editing","Bearbeitung beenden")}</button>}</div>)}{error&&<p role="alert">{remoteText(language,error as RemoteKey)}<button onClick={()=>setError("")}>{tr("Dismiss","Schließen")}</button></p>}</div></aside>, statusHost)}
  {localCopy && <Modal title={tr("Local working copy","Lokale Arbeitskopie")} closeLabel={tr("Close","Schließen")} onClose={()=>setLocalCopy(null)}>

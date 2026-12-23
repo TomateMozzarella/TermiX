@@ -1,0 +1,61 @@
+
+
+#[tauri::command]
+pub fn get_snippets(app: tauri::AppHandle) -> Result<crate::snippets::Library, String> {
+    crate::snippets::read(&crate::app_data::directory(&app)?.join("commands.json"))
+}
+
+#[tauri::command]
+pub fn save_snippets(
+    app: tauri::AppHandle,
+    library: crate::snippets::Library,
+) -> Result<crate::snippets::Library, String> {
+    crate::snippets::save(
+        &crate::app_data::directory(&app)?.join("commands.json"),
+        library,
+    )
+}
+
+#[tauri::command]
+pub async fn pick_snippet_import(
+    window: tauri::WebviewWindow,
+) -> Result<Option<crate::snippets::Library>, String> {
+    let Some(path) = crate::files::choose(window, crate::files::Choice::ImportCommands).await?
+    else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || crate::snippets::read_import(&path).map(Some))
+        .await
+        .map_err(|_| "snippets_invalid".to_string())?
+}
+
+#[tauri::command]
+pub fn import_snippets(
+    app: tauri::AppHandle,
+    library: crate::snippets::Library,
+) -> Result<crate::snippets::Library, String> {
+    crate::snippets::merge(
+        &crate::app_data::directory(&app)?.join("commands.json"),
+        library,
+    )
+}
+
+#[tauri::command]
+pub async fn export_snippets(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<bool, String> {
+    let source = crate::app_data::directory(&app)?.join("commands.json");
+    let Some(path) = crate::files::choose(window, crate::files::Choice::ExportCommands).await?
+    else {
+        return Ok(false);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let library = crate::snippets::read(&source)?;
+        let bytes = serde_json::to_vec_pretty(&library).map_err(|_| "snippets_invalid")?;
+        crate::atomic::write(&path, &bytes).map_err(|_| "snippets_save_failed")?;
+        Ok(true)
+    })
+    .await
+    .map_err(|_| "snippets_save_failed".to_string())?
+}

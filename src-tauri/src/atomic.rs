@@ -1,4 +1,4 @@
-use std::{fs, io::Write, path::Path};
+use std::{fs, io::{Read, Write}, path::Path};
 
 /// Hold a stable sibling lock while the data file is atomically replaced.
 pub fn lock_store(path: &Path) -> std::io::Result<fs::File> {
@@ -6,6 +6,15 @@ pub fn lock_store(path: &Path) -> std::io::Result<fs::File> {
         .create(true).truncate(false).open(path.with_extension("lock"))?;
     lock.try_lock().map_err(std::io::Error::other)?;
     Ok(lock)
+}
+
+pub fn read_bounded(path: &Path, max: usize) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)?.take(max as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > max {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "storage size limit exceeded"));
+    }
+    Ok(bytes)
 }
 
 pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
