@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Read, path::Path};
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Snippet {
     pub id: String,
@@ -9,7 +9,7 @@ pub struct Snippet {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub recorded: bool,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Library {
     pub schema_version: u8,
@@ -98,8 +98,14 @@ pub fn merge(path: &Path, incoming: Library) -> Result<Library, String> {
     write(path, current)
 }
 
+#[cfg(test)]
 pub fn save(path: &Path, value: Library) -> Result<Library, String> {
+    save_checked(path, value, &read(path)?)
+}
+
+pub fn save_checked(path: &Path, value: Library, expected: &Library) -> Result<Library, String> {
     let _lock = lock(path)?;
+    if &read(path)? != expected { return Err("snippets_changed".into()); }
     write(path, value)
 }
 
@@ -181,6 +187,11 @@ mod tests {
         });
         save(&path, library.clone()).unwrap();
         assert_eq!(read(&path).unwrap().entries[0].text, "sudo apt update");
+        let mut newer = library.clone();
+        newer.entries[0].text = "sudo apt upgrade".into();
+        save_checked(&path, newer, &library).unwrap();
+        assert!(matches!(save_checked(&path, library.clone(), &library), Err(error) if error == "snippets_changed"));
+        save_checked(&path, library.clone(), &read(&path).unwrap()).unwrap();
         let before = fs::read(&path).unwrap();
         library.entries[0].text = "password=do-not-save".into();
         assert!(save(&path, library).is_err());

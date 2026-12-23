@@ -59,7 +59,7 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
         const stored = localStorage.getItem("test-preferences");
         return stored ? JSON.parse(stored) : legacy ? { schemaVersion: 1, setupComplete: true, defaultShell: "cmd", fontSize: 18 } : configured ? { schemaVersion: 2, setupVersion: 2, setupComplete: true, defaultShell: "powershell", fontSize: 15, language: "en", theme: "system", accent: "#71c9bd", editor: "integrated", editorPath: "", uiScale: 100, sftpOpenOnConnect } : null;
       }
-      if (command === "save_preferences") { if (mock.failSave) throw "preferences_save_failed"; localStorage.setItem("test-preferences", JSON.stringify(args.preferences)); return structuredClone(args.preferences); }
+      if (command === "save_preferences") { if (mock.preferencesConflict) { mock.preferencesConflict = false; throw "preferences_changed"; } if (mock.failSave) throw "preferences_save_failed"; localStorage.setItem("test-preferences", JSON.stringify(args.preferences)); return structuredClone(args.preferences); }
       if (command === "detect_editor") return mock.detectedEditorPath ?? null;
       if (command === "choose_editor") return mock.editorPickedPath ?? null;
       if (command === "normalize_session_address" || command === "parse_session_import") {

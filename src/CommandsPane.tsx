@@ -69,11 +69,16 @@ export function CommandsPane({ language, target, targetId, onRun, captureInput }
         setError(tr("Commands could not be loaded.", "Befehle konnten nicht geladen werden.")); }).finally(() => { if (alive)
         setBusy(false); }); return () => { alive = false; }; }, []);
     async function save(entries: Command[]) { setBusy(true); setError(""); try {
-        setLibrary(await commandsApi.save({ schemaVersion: 1, entries }));
+        setLibrary(await commandsApi.save({ schemaVersion: 1, entries }, library));
         setDraft(null);
     }
     catch (e) {
-        setError(String(e).includes("secret") ? tr("Never store passwords, tokens or private keys here.", "Hier keine Passwörter, Tokens oder privaten Schlüssel speichern.") : tr("Commands could not be saved. Check the name and command.", "Befehle konnten nicht gespeichert werden. Prüfe Name und Befehl."));
+        if (String(e) === "snippets_changed") {
+            try { setLibrary(await commandsApi.get()); } catch { /* retain the current draft */ }
+            setError(tr("Another TermiX instance changed the commands. Review the refreshed list and try again.", "Eine andere TermiX-Instanz hat die Befehle geändert. Prüfe die aktualisierte Liste und versuche es erneut."));
+        } else {
+            setError(String(e).includes("secret") ? tr("Never store passwords, tokens or private keys here.", "Hier keine Passwörter, Tokens oder privaten Schlüssel speichern.") : tr("Commands could not be saved. Check the name and command.", "Befehle konnten nicht gespeichert werden. Prüfe Name und Befehl."));
+        }
     }
     finally {
         setBusy(false);

@@ -22,6 +22,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
 }) {
   const [keys, setKeys] = useState(shortcuts);
   const [draft, setDraft] = useState(initial);
+  const [needsReload, setNeedsReload] = useState(false);
   const [followChoice, setFollowChoice] = useState<{id: string; value?: boolean}>();
   const [setupStatus, setSetupStatus] = useState<{id: string; status: "sending" | "sent" | "no-report" | "unavailable"}>();
   const sessionFollow = sftpSession && (followChoice?.id === sftpSession.id ? followChoice?.value : sftpSession.follow);
@@ -71,11 +72,12 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
     finally { if (request === editorRequest.current) setFinding(false); }
   };
   const save = async () => {
+    if (needsReload) return;
     setBusy(true); setError("");
     if (!/^#[a-f0-9]{6}$/i.test(draft.accent)) { setError("invalid_accent"); setBusy(false); return; }
     if (shortcutConflict(keys)) { setError(lang === "de" ? "Jedes Tastenkürzel darf nur einmal belegt sein." : "Each shortcut can only be assigned once."); setBusy(false); return; }
     try { await onSave({ ...draft, schemaVersion: 2, setupComplete: true, setupVersion: 2 }, setup ? undefined : keys, sessionFollow); }
-    catch (e) { setError(String(e)); setBusy(false); }
+    catch (e) { setError(String(e)); if (String(e) === "preferences_changed") setNeedsReload(true); setBusy(false); }
   };
   const visible = (index: number) => setup ? step === index : step === [0, 1, 0, 2, 3, 4][index];
   return <><div className="preferences-backdrop" onClick={event => { if (event.target === event.currentTarget && !busy && !setup && draft === initial && keys === shortcuts) onClose?.(); }} onKeyDown={event => {
@@ -177,11 +179,14 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
           </>}
         </section>}
         {error && <div className="preferences-error" role="alert">{errorText(error, lang)}</div>}
+        {needsReload && <button className="btn secondary" onClick={() => {setDraft(initial); setKeys(shortcuts); setNeedsReload(false); setError("");}}>
+          {lang === "de" ? "Aktuelle Einstellungen laden" : "Reload latest settings"}
+        </button>}
       </div>
       <footer className="preferences-footer"><span>{tr(setup ? "later" : "localSaved")}</span><div className="preferences-actions">
         {setup && step > 0 && <button className="btn secondary" disabled={busy} onClick={() => setStep(v => v - 1)}><ArrowLeft size={15}/>{tr("back")}</button>}
         {!setup && <button className="btn secondary" disabled={busy} onClick={onClose}>{tr("cancel")}</button>}
-        <button className="btn primary" disabled={busy || finding} onClick={() => setup && step < 3 ? setStep(v => v + 1) : void save()}>{busy ? tr("saving") : tr(setup ? step < 3 ? "next" : "finish" : "saveChanges")}{!busy && (setup && step < 3 ? <ArrowRight size={15}/> : <Check size={15}/>)}</button>
+        <button className="btn primary" disabled={busy || finding || needsReload} onClick={() => setup && step < 3 ? setStep(v => v + 1) : void save()}>{busy ? tr("saving") : tr(setup ? step < 3 ? "next" : "finish" : "saveChanges")}{!busy && (setup && step < 3 ? <ArrowRight size={15}/> : <Check size={15}/>)}</button>
       </div></footer>
     </div>
   </div>{confirmation.dialog}</>;

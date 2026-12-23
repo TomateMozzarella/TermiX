@@ -16,12 +16,13 @@ pub fn get_preferences(
 pub fn save_preferences(
     state: State<'_, AppState>,
     preferences: crate::preferences::Preferences,
+    expected: Option<crate::preferences::Preferences>,
 ) -> Result<crate::preferences::Preferences, AppError> {
     state
         .preferences
         .lock()
         .map_err(|_| "preferences_save_failed")?
-        .save(preferences).map_err(AppError::from)
+        .save_checked(preferences, expected.as_ref()).map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -33,9 +34,11 @@ pub fn get_workspace(app: tauri::AppHandle) -> Result<Option<crate::workspace::W
 pub fn save_workspace(
     app: tauri::AppHandle,
     workspace: crate::workspace::Workspace,
+    expected: Option<crate::workspace::Workspace>,
 ) -> Result<(), AppError> {
-    crate::workspace::save(
+    crate::workspace::save_checked(
         &crate::app_data::directory(&app)?.join("workspace.json"),
         workspace,
+        expected.as_ref(),
     ).map_err(AppError::from)
 }

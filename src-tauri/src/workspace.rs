@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Tab {
     pub session_id: Option<String>,
@@ -8,7 +8,7 @@ pub struct Tab {
     pub pinned: bool,
     pub color: Option<String>,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Workspace {
     pub schema_version: u8,
@@ -20,7 +20,7 @@ pub struct Workspace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split_layout: Option<SplitLayout>,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SplitLayout {
     pub tabs: Vec<usize>,
@@ -84,9 +84,15 @@ pub fn read(path: &Path) -> Result<Option<Workspace>, String> {
         _ => Err("workspace_invalid".into()),
     }
 }
+#[cfg(test)]
 pub fn save(path: &Path, value: Workspace) -> Result<(), String> {
+    save_checked(path, value, read(path)?.as_ref())
+}
+
+pub fn save_checked(path: &Path, value: Workspace, expected: Option<&Workspace>) -> Result<(), String> {
     validate(&value)?;
     let _lock = crate::atomic::lock_store(path).map_err(|_| "workspace_save_failed")?;
+    if read(path)?.as_ref() != expected { return Err("workspace_changed".into()); }
     let bytes = serde_json::to_vec(&value).map_err(|_| "workspace_invalid")?;
     crate::atomic::write(path, &bytes).map_err(|_| "workspace_save_failed".into())
 }
@@ -118,6 +124,11 @@ mod tests {
         let loaded = read(&path).unwrap().unwrap();
         assert_eq!(loaded.tabs[0].session_id.as_deref(), Some("server-ref"));
         assert_eq!(loaded.sidebar_width, 350);
+        let mut newer = loaded.clone();
+        newer.sidebar_width = 400;
+        save_checked(&path, newer, Some(&loaded)).unwrap();
+        assert_eq!(save_checked(&path, loaded.clone(), Some(&loaded)).unwrap_err(), "workspace_changed");
+        save_checked(&path, loaded, read(&path).unwrap().as_ref()).unwrap();
         let guard = crate::atomic::lock_store(&path).unwrap();
         value.sidebar_width = 450;
         assert!(save(&path, value.clone()).is_err());

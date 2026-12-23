@@ -28,8 +28,8 @@ export interface Preferences {
 export const defaults = (shell: string): Preferences => ({ schemaVersion: 2, setupComplete: false, setupVersion: 0, defaultShell: shell, fontSize: 15, language: "en", theme: "system", accent: "#71c9bd", editor: "integrated", editorPath: "", uiScale: 100, editorOpenMode: "integrated", editorHideAfterSave: true, sftpLayout: "shared", sftpSide: "left", sftpStart: ".", sftpOpenOnConnect: true, sftpScriptButtons: true, sftpFollowTerminal: false, externalFileReminders: true, terminalPalette: "auto" });
 
 export const getPreferences = () => invoke<Preferences | null>("get_preferences");
-export const savePreferences = (preferences: Preferences) => invoke<Preferences>("save_preferences", { preferences });
+export const savePreferences = (preferences: Preferences, expected: Preferences | null) => invoke<Preferences>("save_preferences", { preferences, expected });
 
 export type Workspace = {schemaVersion: 1; tabs: {sessionId: string | null; profile: string | null; pinned: boolean; color: string | null}[]; active: number; sidebarWidth: number; filesWidth: number; verticalSplit: boolean; splitLayout?: {tabs: number[]; column: number; columnSecond?: number; row: number}};
 export const getWorkspace = () => invoke<Workspace | null>("get_workspace");
-export const saveWorkspace = (workspace: Workspace) => invoke<void>("save_workspace", {workspace});
+export const saveWorkspace = (workspace: Workspace, expected: Workspace | null) => invoke<void>("save_workspace", {workspace, expected});

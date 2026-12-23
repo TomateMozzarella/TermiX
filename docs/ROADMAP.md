@@ -113,7 +113,7 @@ Last reviewed: 2026-12-22
 - **Recovery.** New external-editor copies and their local recovery records reside in the app data directory. On restart TermiX lists recoverable file paths for manual recovery and comparison. Automatic upload and removal of abandoned copies remain excluded; older temporary copies remain discoverable manually.
 - **IPC structure.** The Rust commands are now organized into eight feature modules. All fallible Rust IPC handlers use AppError at the boundary, preserving serialized codes. React components call typed feature services; CI checks registered handler names, permissions and service coverage. Automatically generated Rust/TypeScript payload declarations remain open.
 - **Terminal throughput.** Output is carried as binary IPC responses rather than JSON byte arrays. The read loop remains demand-driven and waits for xterm parsing before requesting additional bytes. Real workload benchmarking and push-channel evaluation remain open.
-- **Storage.** Preference, session workspace and command-library reads are bounded. The command library uses the common atomic store lock. Cross-process stale revisions and schema migration remain open.
+- **Storage.** Preference, session workspace and command-library reads are bounded. The command library uses the common atomic store lock. Preference, workspace and command-library saves now compare the last loaded data under the writer lock and reject a stale snapshot. JSON schema remains unchanged; further reference and enum migrations remain open.
 
 ## External v0.13.1 follow-up review
 
@@ -133,7 +133,7 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - The Rust IPC command module is split by feature in v0.14.0. Continue splitting oversized frontend and backend implementations where justified. Consolidate Windows platform integration. Assess the purpose of the tracked foundation archive and existing Linux stubs, including vault, files, ping, shortcuts, clipboard and RDP.
 - The v0.14.0 candidate uses AppError at the IPC boundary and typed feature services throughout the frontend. Introduce a generated Rust/TypeScript payload contract (evaluate tauri-specta or ts-rs). Preserve existing compatibility and localized error messages.
 - v0.14.0 adopts binary output responses and retains pull backpressure. Measure real workloads and evaluate streaming channels plus binary input. Review tunnel polling and shared SSH lock contention. The documented libssh2 timeout limitation during tunnel channel/listener creation remains open.
-- Preference and workspace writes now use a stable cross-process lock. Remaining persistence work includes revisions across the five JSON stores, references, strict session schema fields and typed enums. Consider migrations with backward-compatible fixtures before changing data formats.
+- Preference and workspace writes now use a stable cross-process lock. Preference, workspace and command-library saves compare snapshots under the writer lock; the session catalog already checks revisions. Remaining persistence work includes stale references, strict session schema fields, typed enums and the host-key store behavior. Consider migrations with backward-compatible fixtures before changing data formats.
 - Evaluate consolidation of build/release helpers (Python with minimal Windows PowerShell wrappers, or a Rust xtask if justified). Keep the existing Paramiko SSH fixture where it is practical. Preserve package verification, checksums and release automation.
 
 ### Development build and release cadence

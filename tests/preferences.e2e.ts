@@ -107,3 +107,18 @@ test("settings keyboard focus is trapped and returns to its opener", async ({ pa
   await mockDesktop(page, true); await page.goto("/"); const opener = page.getByRole("button", { name: "Settings", exact: true }); await opener.click();
   await expect(page.getByRole("heading", { name: "Your workspace", exact: true })).toBeFocused(); await page.getByRole("tab", {name:"Appearance", exact:true}).focus(); await page.keyboard.press("ArrowRight"); await expect(page.getByRole("tab", {name:"Default terminal", exact:true})).toBeFocused(); await expect(page.getByRole("tab", {name:"Default terminal", exact:true})).toHaveAttribute("aria-selected", "true"); await page.getByRole("heading", {name:"Your workspace", exact:true}).focus(); await page.keyboard.press("Shift+Tab"); await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeFocused(); await page.keyboard.press("Tab"); await expect(page.getByRole("button", { name: "Close settings", exact: true })).toBeFocused(); await page.keyboard.press("Escape"); await expect(opener).toBeFocused();
 });
+
+test("settings changed in another instance require explicit reload before saving", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.goto("/");
+  await page.getByRole("button", {name: "Settings", exact: true}).click();
+  await page.evaluate(() => { (window as any).preferencesConflict = true; });
+  const save = page.getByRole("button", {name: "Save changes", exact: true});
+  await save.click();
+  await expect(page.getByRole("alert")).toContainText("Another TermiX instance");
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", {name: "Reload latest settings", exact: true}).click();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

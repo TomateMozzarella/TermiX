@@ -109,9 +109,17 @@ impl PreferencesStore {
         }
     }
 
+    #[cfg(test)]
     pub fn save(&self, value: Preferences) -> Result<Preferences, String> {
+        self.save_checked(value, self.read()?.as_ref())
+    }
+
+    pub fn save_checked(&self, value: Preferences, expected: Option<&Preferences>) -> Result<Preferences, String> {
         validate(&value, true)?;
         let _lock = crate::atomic::lock_store(&self.path).map_err(|_| "preferences_save_failed")?;
+        if self.read()?.as_ref() != expected {
+            return Err("preferences_changed".into());
+        }
         let bytes = serde_json::to_vec_pretty(&value).map_err(|_| "preferences_save_failed")?;
         crate::atomic::write(&self.path, &bytes).map_err(|_| "preferences_save_failed")?;
         Ok(value)
@@ -224,6 +232,19 @@ mod tests {
         );
         let content = fs::read_to_string(&store.path).unwrap();
         assert!(!content.contains("password"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn rejects_stale_preferences_from_another_process() {
+        let dir = std::env::temp_dir().join(format!("termix-settings-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        let store = PreferencesStore::new(dir.join("preferences.json"));
+        let original = store.save_checked(value(), None).unwrap();
+        let mut newer = original.clone();
+        newer.font_size = 18;
+        store.save_checked(newer.clone(), Some(&original)).unwrap();
+        assert_eq!(store.save_checked(original.clone(), Some(&original)).unwrap_err(), "preferences_changed");
+        assert_eq!(store.read().unwrap(), Some(newer));
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

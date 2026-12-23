@@ -8,10 +8,12 @@ pub fn get_snippets(app: tauri::AppHandle) -> Result<crate::snippets::Library, A
 pub fn save_snippets(
     app: tauri::AppHandle,
     library: crate::snippets::Library,
+    expected: crate::snippets::Library,
 ) -> Result<crate::snippets::Library, AppError> {
-    crate::snippets::save(
+    crate::snippets::save_checked(
         &crate::app_data::directory(&app)?.join("commands.json"),
         library,
+        &expected,
     ).map_err(AppError::from)
 }
 

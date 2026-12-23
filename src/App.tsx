@@ -77,7 +77,10 @@ export default function App() {
   const activeTerminalRef=useRef(activeTerminal);activeTerminalRef.current=activeTerminal;
   const [sidebarWidth, setSidebarWidth] = useState(310);
   const [previousWorkspace, setPreviousWorkspace] = useState<Workspace | null>(null), [workspaceReady, setWorkspaceReady] = useState(false);
-  useEffect(() => { let alive = true; void getWorkspace().then(value => { if (alive) setPreviousWorkspace(value); }).catch(() => {}).finally(() => { if (alive) setWorkspaceReady(true); }); return () => { alive = false; }; }, []);
+  const workspaceSnapshot = useRef<Workspace | null | undefined>(undefined);
+  const workspaceWrite = useRef(Promise.resolve());
+  const preferenceSnapshot = useRef<Preferences | null>(null);
+  useEffect(() => { let alive = true; void getWorkspace().then(value => { if (alive) { workspaceSnapshot.current = value; setPreviousWorkspace(value); } }).catch(() => {}).finally(() => { if (alive) setWorkspaceReady(true); }); return () => { alive = false; }; }, []);
   const inputs = useRef(new Map<string, TerminalWriter>());
   const [readyTabs, setReadyTabs] = useState<string[]>([]);
   const activeTransport = readyTabs.includes(activeTab) ? activeTerminal?.transportId : undefined;
@@ -194,6 +197,7 @@ export default function App() {
     void Promise.all([terminalApi.profiles(), getPreferences()]).then(([available, saved]) => {
       if (cancelled) return; if (!available.length) throw new Error("invalid_profile");
       setProfiles(available);
+      preferenceSnapshot.current = saved;
       const value = saved ? { ...defaults(available[0].id), ...saved, schemaVersion: 2 as const } : defaults(available[0].id);
       setPreferences(value);
       if (!value.setupComplete || value.setupVersion < 2) { setPreferencesMode("setup"); return; }
@@ -203,7 +207,18 @@ export default function App() {
   const uiShown=useRef(false);
   useEffect(()=>{if(uiShown.current||(!preferences&&!startupError))return;uiShown.current=true;queueMicrotask(()=>{void desktopApi.ready().catch(()=>{});});},[preferences,startupError]);
   async function applyPreferences(value: Preferences, keys?: Shortcuts, sessionFollow?: boolean) {
-    const saved = await savePreferences(value);
+    let saved: Preferences;
+    try {
+      saved = await savePreferences(value, preferenceSnapshot.current);
+    } catch (error) {
+      if (String(error) === "preferences_changed") {
+        const latest = await getPreferences();
+        preferenceSnapshot.current = latest;
+        setPreferences(latest ? {...defaults(latest.defaultShell), ...latest} : defaults(profiles[0]?.id ?? value.defaultShell));
+      }
+      throw error;
+    }
+    preferenceSnapshot.current = saved;
     setPreferences(saved);
     if (keys && JSON.stringify(keys) !== JSON.stringify(shortcuts)) {
       localStorage.setItem(shortcutsStorageKey, JSON.stringify(keys));
@@ -302,7 +317,28 @@ export default function App() {
   }
   useEffect(() => {
     if (!workspaceReady || !configured || (!tabs.length && previousWorkspace)) return;
-    const timer = setTimeout(() => { const savedTabs = tabs.filter(t => !t.temporary && (t.sessionId || t.kind === "local")).slice(0, 16); void saveWorkspace({schemaVersion: 1, tabs: savedTabs.slice(0,16).map(t => ({sessionId: t.sessionId ?? null, profile: t.sessionId ? null : t.profile ?? visible.defaultShell, pinned: !!t.pinned, color: t.color ?? null})), active: Math.max(0, savedTabs.findIndex(t => t.id === activeTab)), sidebarWidth: Math.round(sidebarWidth), filesWidth: Math.round(filesWidth), verticalSplit, splitLayout: {tabs: (split ?? []).map(id => savedTabs.findIndex(tab => tab.id === id)).filter(index => index >= 0), column: splitColumn, columnSecond: splitColumnSecond, row: splitRow}}).catch(() => {}); }, 500);
+    const timer = setTimeout(() => {
+      const savedTabs = tabs.filter(t => !t.temporary && (t.sessionId || t.kind === "local")).slice(0, 16);
+      const next: Workspace = {
+        schemaVersion: 1,
+        tabs: savedTabs.map(t => ({sessionId: t.sessionId ?? null, profile: t.sessionId ? null : t.profile ?? visible.defaultShell, pinned: !!t.pinned, color: t.color ?? null})),
+        active: Math.max(0, savedTabs.findIndex(t => t.id === activeTab)),
+        sidebarWidth: Math.round(sidebarWidth), filesWidth: Math.round(filesWidth), verticalSplit,
+        splitLayout: {tabs: (split ?? []).map(id => savedTabs.findIndex(tab => tab.id === id)).filter(index => index >= 0), column: splitColumn, columnSecond: splitColumnSecond, row: splitRow},
+      };
+      workspaceWrite.current = workspaceWrite.current.then(async () => {
+        if (workspaceSnapshot.current === undefined) return;
+        try {
+          await saveWorkspace(next, workspaceSnapshot.current);
+          workspaceSnapshot.current = next;
+        } catch (error) {
+          if (String(error) === "workspace_changed") {
+            workspaceSnapshot.current = undefined;
+            setStatus("workspace_changed");
+          }
+        }
+      });
+    }, 500);
     return () => clearTimeout(timer);
   }, [tabs, activeTab, sidebarWidth, filesWidth, verticalSplit, split, splitColumn, splitColumnSecond, splitRow, workspaceReady, configured, previousWorkspace, visible.defaultShell]);
   function restoreWorkspace() { if (!previousWorkspace || !preferences) return; const slots = previousWorkspace.tabs.map(saved => { const session = catalog.sessions.find(s => s.id === saved.sessionId); if (saved.sessionId && (!session || (session.kind !== "ssh" && session.kind !== "local"))) return null; const tab: TerminalTab = session?.kind === "ssh" ? {id: makeId(), title: session.name, kind: "ssh", sessionId: session.id, connection: session} : localTab({...preferences, defaultShell: saved.profile ?? preferences.defaultShell}, session); return {...tab, pinned: saved.pinned, color: saved.color ?? undefined}; }); const restored = slots.filter(tab => tab !== null); setTabs(restored); setActiveTab(slots[previousWorkspace.active]?.id ?? restored[0]?.id ?? "");
