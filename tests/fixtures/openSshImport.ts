@@ -1,5 +1,5 @@
 import { normalizeAddress } from "./address";
-import type { Session } from "./types";
+import type { Session } from "../../src/types";
 
 // Import only self-contained entries with explicit endpoints and users.
 export function readOpenSshSessions(config: string, group: string): Session[] {

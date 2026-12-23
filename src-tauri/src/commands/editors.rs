@@ -1,8 +1,9 @@
+use crate::error::AppError;
 use tauri::State;
 use crate::AppState;
 
 #[tauri::command]
-pub async fn editor_terminal_output(app: tauri::AppHandle, text: String) -> Result<(), String> {
+pub async fn editor_terminal_output(app: tauri::AppHandle, text: String) -> Result<(), AppError> {
     use tauri::Manager;
     let preferences = app
         .state::<AppState>()
@@ -14,16 +15,17 @@ pub async fn editor_terminal_output(app: tauri::AppHandle, text: String) -> Resu
     if preferences.editor == "integrated" || preferences.editor_path.is_empty() {
         return Err("invalid_editor".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         app.state::<crate::document::OutputCopies>()
             .open(&preferences.editor_path, &text)
     })
     .await
     .map_err(|_| "editor_launch".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
-pub async fn choose_editor(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+pub async fn choose_editor(window: tauri::WebviewWindow) -> Result<Option<String>, AppError> {
     let Some(path) = crate::files::choose(window, crate::files::Choice::Editor).await? else {
         return Ok(None);
     };
@@ -33,20 +35,21 @@ pub async fn choose_editor(window: tauri::WebviewWindow) -> Result<Option<String
 }
 
 #[tauri::command]
-pub async fn detect_editor(editor: String) -> Result<Option<String>, String> {
+pub async fn detect_editor(editor: String) -> Result<Option<String>, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::editors::detect(&editor))
         .await
         .map_err(|_| "invalid_editor".to_string())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
 pub async fn editor_pick_local(
     window: tauri::WebviewWindow,
-) -> Result<Option<(String, String)>, String> {
+) -> Result<Option<(String, String)>, AppError> {
     let Some(path) = crate::files::choose(window, crate::files::Choice::Upload).await? else {
         return Ok(None);
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         use std::io::Read;
         const MAX_BYTES: u64 = 2 * 1024 * 1024;
         let metadata = std::fs::symlink_metadata(&path).map_err(|_| "sftp_local")?;
@@ -70,6 +73,7 @@ pub async fn editor_pick_local(
     })
     .await
     .map_err(|_| "sftp_local".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -77,11 +81,12 @@ pub async fn editor_open(
     state: State<'_, crate::ssh::SshManager>,
     id: String,
     path: String,
-) -> Result<crate::document::View, String> {
+) -> Result<crate::document::View, AppError> {
     let terminal = state.get(&id)?;
     tauri::async_runtime::spawn_blocking(move || crate::document::open(&terminal, &path))
         .await
         .map_err(|_| "sftp_failed".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -90,11 +95,12 @@ pub async fn editor_save(
     id: String,
     token: String,
     text: String,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let terminal = state.get(&id)?;
     tauri::async_runtime::spawn_blocking(move || crate::document::save(&terminal, &token, text))
         .await
         .map_err(|_| "sftp_failed".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -103,10 +109,10 @@ pub fn editor_close(
     id: String,
     token: String,
     discard_external: Option<bool>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     {
         let terminal = state.get(&id)?;
-        crate::document::close(&terminal, &token, discard_external.unwrap_or(false))
+        crate::document::close(&terminal, &token, discard_external.unwrap_or(false)).map_err(AppError::from)
     }
 }
 
@@ -116,7 +122,7 @@ pub async fn editor_external(
     app: tauri::AppHandle,
     id: String,
     token: String,
-) -> Result<crate::document::ExternalCopy, String> {
+) -> Result<crate::document::ExternalCopy, AppError> {
     let terminal = state.get(&id)?;
     use tauri::Manager;
     let preferences = app
@@ -130,11 +136,12 @@ pub async fn editor_external(
         return Err("invalid_editor".into());
     }
     let root = crate::app_data::directory(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         crate::document::external(&terminal, &token, preferences.editor_path, &root)
     })
     .await
     .map_err(|_| "editor_launch".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -142,13 +149,14 @@ pub async fn editor_reload_external(
     state: State<'_, crate::ssh::SshManager>,
     id: String,
     token: String,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     let terminal = state.get(&id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         crate::document::reload_external(&terminal, &token)
     })
     .await
     .map_err(|_| "sftp_failed".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -156,11 +164,12 @@ pub async fn editor_reload(
     state: State<'_, crate::ssh::SshManager>,
     id: String,
     token: String,
-) -> Result<crate::document::View, String> {
+) -> Result<crate::document::View, AppError> {
     let terminal = state.get(&id)?;
     tauri::async_runtime::spawn_blocking(move || crate::document::reload(&terminal, &token))
         .await
         .map_err(|_| "sftp_failed".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -169,19 +178,21 @@ pub async fn editor_external_state(
     id: String,
     token: String,
     previous_digest: String,
-) -> Result<crate::document::ExternalState, String> {
+) -> Result<crate::document::ExternalState, AppError> {
     let terminal = state.get(&id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         crate::document::external_state(&terminal, &token, &previous_digest)
     })
     .await
     .map_err(|_| "sftp_failed".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
-pub async fn editor_recovery_copies(app: tauri::AppHandle) -> Result<Vec<crate::document::RecoveryCopy>, String> {
+pub async fn editor_recovery_copies(app: tauri::AppHandle) -> Result<Vec<crate::document::RecoveryCopy>, AppError> {
     let root = crate::app_data::directory(&app)?;
     tauri::async_runtime::spawn_blocking(move || crate::document::recovery_copies(&root))
         .await
         .map_err(|_| "sftp_local".to_owned())?
+        .map_err(AppError::from)
 }

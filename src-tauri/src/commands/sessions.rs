@@ -4,7 +4,7 @@ use crate::error::AppError;
 use crate::models::Session;
 
 #[tauri::command]
-pub fn take_launch_session(state: State<'_, AppState>) -> Result<Option<Session>, String> {
+pub fn take_launch_session(state: State<'_, AppState>) -> Result<Option<Session>, AppError> {
     let Some(id) = state
         .launch_session
         .lock()
@@ -26,7 +26,7 @@ pub fn take_launch_session(state: State<'_, AppState>) -> Result<Option<Session>
 }
 
 #[tauri::command]
-pub async fn create_session_shortcut(app: tauri::AppHandle, id: String) -> Result<(), String> {
+pub async fn create_session_shortcut(app: tauri::AppHandle, id: String) -> Result<(), AppError> {
     use tauri::Manager;
     let session = app
         .state::<AppState>()
@@ -38,18 +38,19 @@ pub async fn create_session_shortcut(app: tauri::AppHandle, id: String) -> Resul
         .into_iter()
         .find(|session| session.id == id && session.kind != crate::models::SessionKind::Serial)
         .ok_or("session_missing")?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         crate::shortcut::create(&session.id, &session.name)
     })
     .await
     .map_err(|_| "shortcut_failed")?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
 pub async fn ping_session(
     app: tauri::AppHandle,
     id: String,
-) -> Result<crate::ping::PingResult, String> {
+) -> Result<crate::ping::PingResult, AppError> {
     use tauri::Manager;
     let session = app
         .state::<AppState>()
@@ -71,10 +72,11 @@ pub async fn ping_session(
     tauri::async_runtime::spawn_blocking(move || crate::ping::probe(&endpoint.host))
         .await
         .map_err(|_| "ping_failed")?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
-pub fn open_rdp_session(state: State<'_, AppState>, id: String) -> Result<(), String> {
+pub fn open_rdp_session(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     #[cfg(not(windows))]
     {
         let _ = (state, id);
@@ -195,17 +197,18 @@ pub fn touch_session(
 #[tauri::command]
 pub async fn pick_session_import(
     window: tauri::WebviewWindow,
-) -> Result<Option<crate::models::Catalog>, String> {
+) -> Result<Option<crate::models::Catalog>, AppError> {
     let Some(path) = crate::files::choose(window, crate::files::Choice::Import).await? else {
         return Ok(None);
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         crate::storage::SessionStore::read_import(&path)
             .map(Some)
             .map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "session_import_failed".to_string())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -226,7 +229,7 @@ pub async fn export_sessions(
     state: State<'_, AppState>,
     session_id: Option<String>,
     folder_id: Option<String>,
-) -> Result<bool, String> {
+) -> Result<bool, AppError> {
     let bytes = {
         let store = state.sessions.lock().map_err(|_| "session_save_failed")?;
         if session_id.is_some() || folder_id.is_some() {
@@ -253,11 +256,24 @@ pub async fn export_sessions(
     let Some(path) = crate::files::choose(window, crate::files::Choice::Export).await? else {
         return Ok(false);
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         crate::atomic::write(&path, &bytes)
             .map(|_| true)
             .map_err(|_| "session_export_failed".into())
     })
     .await
     .map_err(|_| "session_export_failed".to_string())?
+        .map_err(AppError::from)
+}
+
+#[tauri::command]
+pub fn normalize_session_address(input: String, fallback: u16) -> Result<crate::address::Endpoint, AppError> {
+    crate::address::normalize(&input, fallback).map_err(AppError::from)
+}
+
+#[tauri::command]
+pub async fn parse_session_import(format: crate::session_import::Format, contents: Vec<u8>, group: String) -> Result<Vec<Session>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::session_import::parse(format, &contents, &group))
+        .await.map_err(|_| "session_invalid")?
+        .map_err(AppError::from)
 }

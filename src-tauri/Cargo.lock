@@ -3445,7 +3445,9 @@ version = "0.14.0"
 dependencies = [
  "base64 0.22.1",
  "libc",
+ "percent-encoding",
  "portable-pty",
+ "regex",
  "serde",
  "serde_json",
  "sha2",

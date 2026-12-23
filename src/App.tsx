@@ -1,16 +1,17 @@
 import { PaneResizer } from "./PaneResizer";
 import { TerminalWindow } from "./TerminalWindow";
 import { defaultShortcuts, readShortcuts, shortcutsStorageKey, workspaceShortcut, type ShortcutAction, type Shortcuts } from "./shortcuts";
-import { readMobaSessions } from "./mobaImport";
-import { readPuttySessions } from "./puttyImport";
-import { readOpenSshSessions } from "./openSshImport";
+import { parseSessionImport } from "./services/sessions";
 import { useCallback, lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { bashFolderSetupCommand } from "./sftpShell";
 import type { SftpViewState, ConflictPolicy, TerminalFolderReport } from "./SftpPane";
 import type { TerminalWriter } from "./TerminalPane";
 import { useWindowClosing } from "./windowClosing";
 import {version} from "../package.json";
-import { invoke } from "@tauri-apps/api/core";
+import { desktopApi } from "./services/desktop";
+import { getWorkspace, saveWorkspace, type Workspace } from "./services/preferences";
+import { openRdpSession, takeLaunchSession, createSessionShortcut, pingSession } from "./services/sessions";
+import { editorApi } from "./services/editors";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Activity, BookOpen, ChevronLeft, ChevronRight, Columns2, Download, ExternalLink, FileText, Globe, GitFork, HardDrive, HelpCircle, MoreHorizontal, Network, Plus, Settings, Terminal, X, Pencil, Copy, Pin, ArrowLeft, ArrowRight, Maximize, RotateCw } from "lucide-react";
 import { ContextMenu } from "./ContextMenu";
@@ -27,7 +28,6 @@ import { resolvedTheme, accentForeground, accentText } from "./appearance";
 import { errorText, t, type Message } from "./i18n";
 import type { Session, SessionCatalog, SessionFolder, TerminalTab } from "./types";
 
-type Workspace = {schemaVersion: 1; tabs: {sessionId: string | null; profile: string | null; pinned: boolean; color: string | null}[]; active: number; sidebarWidth: number; filesWidth: number; verticalSplit: boolean; splitLayout?: {tabs: number[]; column: number; columnSecond?: number; row: number}};
 const makeId = () => crypto.randomUUID();
 const TunnelDialog=lazy(()=>import("./TunnelDialog").then(m=>({default:m.TunnelDialog})));
 const RemoteMonitor=lazy(()=>import("./RemoteMonitor").then(m=>({default:m.RemoteMonitor})));
@@ -77,7 +77,7 @@ export default function App() {
   const activeTerminalRef=useRef(activeTerminal);activeTerminalRef.current=activeTerminal;
   const [sidebarWidth, setSidebarWidth] = useState(310);
   const [previousWorkspace, setPreviousWorkspace] = useState<Workspace | null>(null), [workspaceReady, setWorkspaceReady] = useState(false);
-  useEffect(() => { let alive = true; void invoke<Workspace | null>("get_workspace").then(value => { if (alive) setPreviousWorkspace(value); }).catch(() => {}).finally(() => { if (alive) setWorkspaceReady(true); }); return () => { alive = false; }; }, []);
+  useEffect(() => { let alive = true; void getWorkspace().then(value => { if (alive) setPreviousWorkspace(value); }).catch(() => {}).finally(() => { if (alive) setWorkspaceReady(true); }); return () => { alive = false; }; }, []);
   const inputs = useRef(new Map<string, TerminalWriter>());
   const [readyTabs, setReadyTabs] = useState<string[]>([]);
   const activeTransport = readyTabs.includes(activeTab) ? activeTerminal?.transportId : undefined;
@@ -176,7 +176,7 @@ export default function App() {
     const forcedColours = window.matchMedia("(forced-colors: active)");
     let active = true;
     const update = () => {
-      if (active) void invoke("set_title_bar_appearance", { dark: theme === "dark", custom: !forcedColours.matches }).catch(() => {});
+      if (active) void desktopApi.setTitleBarAppearance(theme === "dark", !forcedColours.matches).catch(() => {});
     };
     try {
       void getCurrentWindow().setTheme(visible.theme === "system" ? null : visible.theme).catch(() => {}).then(update);
@@ -201,7 +201,7 @@ export default function App() {
     return () => { cancelled = true; };
   }, [retry]);
   const uiShown=useRef(false);
-  useEffect(()=>{if(uiShown.current||(!preferences&&!startupError))return;uiShown.current=true;queueMicrotask(()=>{void invoke("ui_ready").catch(()=>{});});},[preferences,startupError]);
+  useEffect(()=>{if(uiShown.current||(!preferences&&!startupError))return;uiShown.current=true;queueMicrotask(()=>{void desktopApi.ready().catch(()=>{});});},[preferences,startupError]);
   async function applyPreferences(value: Preferences, keys?: Shortcuts, sessionFollow?: boolean) {
     const saved = await savePreferences(value);
     setPreferences(saved);
@@ -265,7 +265,7 @@ export default function App() {
     setKeyboardTabs(false);
     if (session.kind === "ssh") { setSshTarget({ session, useSavedPassword }); return; }
     if (session.kind === "rdp") {
-      void run(async () => { await invoke("open_rdp_session", { id: session.id }); rememberUse(session.id); });
+      void run(async () => { await openRdpSession(session.id); rememberUse(session.id); });
       return;
     }
     if (session.kind !== "local" || !preferences) { setStatus(tr("unavailable")); return; }
@@ -274,7 +274,7 @@ export default function App() {
   useEffect(() => {
     if (!configured || shortcutHandled.current) return;
     shortcutHandled.current = true;
-    void invoke<Session | null>("take_launch_session").then(session => {
+    void takeLaunchSession().then(session => {
       if (session) openSession(session);
     }).catch(error => setStatus(String(error)));
   }, [configured]);
@@ -302,7 +302,7 @@ export default function App() {
   }
   useEffect(() => {
     if (!workspaceReady || !configured || (!tabs.length && previousWorkspace)) return;
-    const timer = setTimeout(() => { const savedTabs = tabs.filter(t => !t.temporary && (t.sessionId || t.kind === "local")).slice(0, 16); void invoke("save_workspace", {workspace: {schemaVersion: 1, tabs: savedTabs.slice(0,16).map(t => ({sessionId: t.sessionId ?? null, profile: t.sessionId ? null : t.profile ?? visible.defaultShell, pinned: !!t.pinned, color: t.color ?? null})), active: Math.max(0, savedTabs.findIndex(t => t.id === activeTab)), sidebarWidth: Math.round(sidebarWidth), filesWidth: Math.round(filesWidth), verticalSplit, splitLayout: {tabs: (split ?? []).map(id => savedTabs.findIndex(tab => tab.id === id)).filter(index => index >= 0), column: splitColumn, columnSecond: splitColumnSecond, row: splitRow}}}).catch(() => {}); }, 500);
+    const timer = setTimeout(() => { const savedTabs = tabs.filter(t => !t.temporary && (t.sessionId || t.kind === "local")).slice(0, 16); void saveWorkspace({schemaVersion: 1, tabs: savedTabs.slice(0,16).map(t => ({sessionId: t.sessionId ?? null, profile: t.sessionId ? null : t.profile ?? visible.defaultShell, pinned: !!t.pinned, color: t.color ?? null})), active: Math.max(0, savedTabs.findIndex(t => t.id === activeTab)), sidebarWidth: Math.round(sidebarWidth), filesWidth: Math.round(filesWidth), verticalSplit, splitLayout: {tabs: (split ?? []).map(id => savedTabs.findIndex(tab => tab.id === id)).filter(index => index >= 0), column: splitColumn, columnSecond: splitColumnSecond, row: splitRow}}).catch(() => {}); }, 500);
     return () => clearTimeout(timer);
   }, [tabs, activeTab, sidebarWidth, filesWidth, verticalSplit, split, splitColumn, splitColumnSecond, splitRow, workspaceReady, configured, previousWorkspace, visible.defaultShell]);
   function restoreWorkspace() { if (!previousWorkspace || !preferences) return; const slots = previousWorkspace.tabs.map(saved => { const session = catalog.sessions.find(s => s.id === saved.sessionId); if (saved.sessionId && (!session || (session.kind !== "ssh" && session.kind !== "local"))) return null; const tab: TerminalTab = session?.kind === "ssh" ? {id: makeId(), title: session.name, kind: "ssh", sessionId: session.id, connection: session} : localTab({...preferences, defaultShell: saved.profile ?? preferences.defaultShell}, session); return {...tab, pinned: saved.pinned, color: saved.color ?? undefined}; }); const restored = slots.filter(tab => tab !== null); setTabs(restored); setActiveTab(slots[previousWorkspace.active]?.id ?? restored[0]?.id ?? "");
@@ -481,7 +481,7 @@ export default function App() {
       hasPreset={!!preset} onSavePreset={changePreset}
       onShortcut={session => void run(async () => {
         try {
-          await invoke("create_session_shortcut", {id: session.id});
+          await createSessionShortcut(session.id);
           setNotice("shortcutCreated");
         } catch {
           throw ui("Could not create the desktop shortcut.", "Die Desktop-Verknüpfung konnte nicht erstellt werden.");
@@ -489,7 +489,7 @@ export default function App() {
       })}
       onPing={session => void run(async () => {
         try {
-          const result = await invoke<{address: string; roundTripMs: number | null}>("ping_session", {id: session.id});
+          const result = await pingSession(session.id);
           setPingResult({host: session.host, ...result});
         } catch (error) {
           switch (String(error)) {
@@ -532,7 +532,7 @@ export default function App() {
         if (id) setTerminalFolders(old => ({ ...old, [id]: { path } }));
       }} onUserInput={text => { if (macroVisible.current) macroInput.current?.(`${tab.id}:${tab.transportId ?? ""}`, text); }} onInputReady={write => markInput(tab.id, write)} tab={tab} onOpenOutput={text => {
         if (visible.editor === "integrated") setTerminalOutput({title: tab.title, text});
-        else void run(async () => { await invoke("editor_terminal_output", {text}); });
+        else void run(async () => { await editorApi.output(text); });
       }} active={activeTab === tab.id && !modalOpen} focusOnActivate={!keyboardTabs} fontSize={tab.fontSize ?? visible.fontSize} theme={visible.terminalPalette === "auto" ? theme : visible.terminalPalette} accent={visible.accent} language={lang} onReconnect={() => { const session = tab.temporary ? tab.connection : catalog.sessions.find(s => s.id === tab.sessionId) ?? tab.connection; if (session) setSshTarget({ session, replaces: tab.id, temporary: tab.temporary, useSavedPassword: true }); if (popouts[tab.id]) window.focus(); }}/></Suspense></TerminalWindow></div>)}</div>{visible.sftpLayout === "panel" && filesOpen && activeTransport && <><PaneResizer label={ui("Resize file browser", "Dateibrowser vergrößern")} width={filesWidth}
       constrain={width => Math.max(280, Math.min(window.innerWidth * .6, width))} resize={setFilesWidth}
       direction={visible.sftpSide === "right" ? -1 : 1}/><div className="files-container" style={{ width: filesWidth }}><Suspense fallback={<span>SFTP…</span>}><SftpPane key={activeTransport} id={activeTransport} language={lang} initialPath={activeTerminal?.connection?.sftpStart ?? preferences?.sftpStart ?? "."}
@@ -592,7 +592,7 @@ export default function App() {
         {label: ui("Documentation", "Dokumentation"), path: "documentation", icon: BookOpen},
       ].map(({label, path, icon: Icon}) => <button className="btn secondary" key={path} onClick={() => {
         setHelpError("");
-        void invoke("open_project_link", {page: path}).catch(() => setHelpError(ui("Could not open the project link.", "Der Projektlink konnte nicht geöffnet werden.")));
+        void desktopApi.openProjectLink(path).catch(() => setHelpError(ui("Could not open the project link.", "Der Projektlink konnte nicht geöffnet werden.")));
       }}><Icon size={17} aria-hidden="true"/>{label}<ExternalLink size={13} aria-hidden="true"/></button>)}</div>
       {helpError && <p role="alert">{helpError}</p>}
       <div className="help-topics">
@@ -690,10 +690,7 @@ export default function App() {
           if (file.size > 256 * 1024) throw (lang === "de" ? "Die Konfigurationsdatei darf höchstens 256 KiB groß sein." : "The configuration file must be 256 KiB or smaller.");
           const contents = await file.arrayBuffer();
           const group = folder?.id ?? "";
-          const readText = () => new TextDecoder("utf-8", {fatal: true}).decode(contents);
-          const sessions = format === "putty" ? readPuttySessions(contents, group)
-            : format === "moba" ? readMobaSessions(readText(), group)
-            : readOpenSshSessions(readText(), group);
+          const sessions = await parseSessionImport(format, contents, group);
           if (!sessions.length || sessions.length > 200) throw (lang === "de" ? "Die Datei muss 1 bis 200 unterstützte Host-Einträge enthalten." : "The file must contain 1 to 200 supported host entries.");
           setIncoming({schemaVersion: 2, revision: 0, folders: folder ? [folder] : [], sessions});
         });

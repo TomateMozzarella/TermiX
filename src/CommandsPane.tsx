@@ -1,19 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { commandsApi, type Command, type Library } from "./services/commands";
 import { ContextMenu } from "./ContextMenu";
 import { Circle, Download, Play, Pencil, Plus, Square, Trash2, Upload } from "lucide-react";
 import { Modal, useConfirmation } from "./Modal";
 import type { Language } from "./i18n";
-type Command = {
-    id: string;
-    name: string;
-    text: string;
-    recorded?: boolean;
-};
-type Library = {
-    schemaVersion: 1;
-    entries: Command[];
-};
 export function CommandsPane({ language, target, targetId, onRun, captureInput }: {
     language: Language;
     target: string;
@@ -74,12 +64,12 @@ export function CommandsPane({ language, target, targetId, onRun, captureInput }
         updateRecording(null);
         if (review && saved) setDraft({id: crypto.randomUUID(), name: "", text: saved.text, recorded: true});
     }
-    useEffect(() => { let alive = true; void invoke<Library>("get_snippets").then(value => { if (alive)
+    useEffect(() => { let alive = true; void commandsApi.get().then(value => { if (alive)
         setLibrary(value); }).catch(() => { if (alive)
         setError(tr("Commands could not be loaded.", "Befehle konnten nicht geladen werden.")); }).finally(() => { if (alive)
         setBusy(false); }); return () => { alive = false; }; }, []);
     async function save(entries: Command[]) { setBusy(true); setError(""); try {
-        setLibrary(await invoke<Library>("save_snippets", { library: { schemaVersion: 1, entries } }));
+        setLibrary(await commandsApi.save({ schemaVersion: 1, entries }));
         setDraft(null);
     }
     catch (e) {
@@ -110,10 +100,10 @@ export function CommandsPane({ language, target, targetId, onRun, captureInput }
         void save(library.entries.filter(x => x.id !== c.id)); }
     return <section className="command-pane" aria-label={tr("Saved commands", "Gespeicherte Befehle")}>{confirmation.dialog}<header><strong>{tr("Commands", "Befehle")}</strong><button className="icon-button" title={tr("New command", "Neuer Befehl")} aria-label={tr("New command", "Neuer Befehl")} disabled={busy || !!recording || !!draft || library.entries.length >= 100} onClick={() => setDraft({ id: crypto.randomUUID(), name: "", text: "" })}><Plus size={18}/></button></header><div className="library-transfer command-transfer">
         <button className="btn secondary" disabled={busy} onClick={() => void transfer(async () => {
-            setIncoming(await invoke<Library | null>("pick_snippet_import"));
+            setIncoming(await commandsApi.pickImport());
         })}><Download size={16}/>{tr("Import", "Importieren")}</button>
         <button className="btn secondary" disabled={busy || !library.entries.length} onClick={() => void transfer(async () => {
-            if (await invoke<boolean>("export_snippets")) setNotice(tr("Commands exported.", "Befehle exportiert."));
+            if (await commandsApi.export()) setNotice(tr("Commands exported.", "Befehle exportiert."));
         })}><Upload size={16}/>{tr("Export", "Exportieren")}</button>
     </div><input aria-label={tr("Search commands", "Befehle suchen")} placeholder={tr("Search commands…", "Befehle suchen …")} value={query} onChange={e => setQuery(e.target.value)}/>{error && !incoming && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
  {!recording && <button className="btn secondary macro-record" disabled={busy || !target || !!draft || library.entries.length >= 100} onClick={startRecording}><Circle size={16}/>{tr("Record macro", "Makro aufzeichnen")}</button>}
@@ -131,7 +121,7 @@ export function CommandsPane({ language, target, targetId, onRun, captureInput }
  <div className="saved-command-list">{library.entries.filter(c => (c.name + " " + c.text).toLocaleLowerCase(language).includes(query.toLocaleLowerCase(language))).map(c => <article key={c.id} onContextMenu={e => { e.preventDefault(); setContext({ x: e.clientX, y: e.clientY, command: c }); }}><button className="command-name" title={c.text} disabled={busy || !!recording || !target} onDoubleClick={() => run(c)}>{c.name}</button><div><button className="icon-button" aria-label={`${tr("Run", "Ausführen")}: ${c.name}`} title={tr("Run in the selected terminal", "Im gewählten Terminal ausführen")} disabled={busy || !!recording || !target} onClick={() => run(c)}><Play size={17}/></button><button className="icon-button" aria-label={`${tr("Edit command", "Befehl bearbeiten")}: ${c.name}`} disabled={busy || !!recording} onClick={() => setDraft({ ...c })}><Pencil size={16}/></button><button className="icon-button" aria-label={`${tr("Delete command", "Befehl löschen")}: ${c.name}`} disabled={busy} onClick={() => remove(c)}><Trash2 size={16}/></button></div></article>)}</div><small>{tr("Saved locally. Never store secrets. Nothing runs automatically.", "Lokal gespeichert. Keine Zugangsdaten eintragen. Keine automatische Ausführung.")}</small>{incoming && <Modal title={tr("Import commands", "Befehle importieren")} closeLabel={tr("Cancel", "Abbrechen")}
         busy={busy} onClose={() => { setIncoming(null); setError(""); }}
         footer={<button className="btn primary" disabled={busy || !incoming.entries.length} onClick={() => void transfer(async () => {
-            setLibrary(await invoke<Library>("import_snippets", { library: incoming }));
+            setLibrary(await commandsApi.import(incoming));
             setIncoming(null);
             setNotice(tr("Commands imported.", "Befehle importiert."));
         })}>{tr("Add commands", "Befehle hinzufügen")}</button>}>

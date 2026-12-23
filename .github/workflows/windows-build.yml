@@ -47,6 +47,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Verify IPC command and permission coverage
+        run: python3 scripts/check-ipc.py
       - name: Release receipt tamper checks
         run: python -m unittest discover -s scripts -p test_release_assets.py
       - run: npx playwright install --with-deps chromium
@@ -81,15 +83,27 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
       - run: npm ci
+      - name: Identify Rust toolchain
+        id: rust-version
+        shell: pwsh
+        run: |
+          "version=$(rustc --version)" >> $env:GITHUB_OUTPUT
       - uses: actions/cache/restore@v4
         id: rust-cache
         with:
           path: src-tauri/target
-          key: windows-msvc-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          key: windows-msvc-v2-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ steps.rust-version.outputs.version }}-${{ github.event_name == 'workflow_dispatch' && 'package' || 'checks' }}
           restore-keys: |
+            windows-msvc-v2-${{ hashFiles('src-tauri/Cargo.lock') }}-
             windows-msvc-${{ hashFiles('src-tauri/Cargo.lock') }}-
-            windows-release-${{ hashFiles('src-tauri/Cargo.lock') }}-
             windows-msvc-
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+          key: rust-registry-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: rust-registry-${{ runner.os }}-
       - name: Fetch locked Rust sources and collect native licenses
         run: |
           cargo fetch --locked --manifest-path src-tauri/Cargo.toml

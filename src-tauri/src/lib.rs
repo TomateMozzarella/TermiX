@@ -13,6 +13,7 @@ mod ping;
 mod preferences;
 mod sftp;
 mod shortcut;
+mod session_import;
 mod snippets;
 mod ssh;
 mod storage;
@@ -154,6 +155,8 @@ pub fn run() {
             commands::sessions::touch_session,
             commands::sessions::pick_session_import,
             commands::sessions::import_sessions,
+            commands::sessions::parse_session_import,
+            commands::sessions::normalize_session_address,
             commands::sessions::export_sessions,
             commands::editors::choose_editor,
             commands::editors::detect_editor,

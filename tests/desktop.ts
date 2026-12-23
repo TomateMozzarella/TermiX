@@ -1,5 +1,20 @@
 import type { Page } from "@playwright/test";
+import { normalizeAddress } from "./fixtures/address";
+import { readOpenSshSessions } from "./fixtures/openSshImport";
+import { readMobaSessions } from "./fixtures/mobaImport";
+import { readPuttySessions } from "./fixtures/puttyImport";
 export async function mockDesktop(page: Page, configured = false, legacy = false, sftpOpenOnConnect = false) {
+  await page.exposeFunction("__testNormalizeAddress", (input: string, fallback: number) => {
+    try { return {value: normalizeAddress(input, fallback)}; } catch (error) { return {error: String(error)}; }
+  });
+  await page.exposeFunction("__testParseImport", (format: string, contents: number[], group: string) => {
+    try {
+      const buffer = Uint8Array.from(contents).buffer;
+      const text = () => new TextDecoder("utf-8", {fatal: true}).decode(buffer);
+      const value = format === "putty" ? readPuttySessions(buffer, group) : format === "moba" ? readMobaSessions(text(), group) : readOpenSshSessions(text(), group);
+      return value.length > 0 && value.length <= 200 ? {value} : {error: "session_import_count"};
+    } catch { return {error: "session_invalid"}; }
+  });
   await page.addInitScript(({ configured, legacy, sftpOpenOnConnect }) => {
     const mock = window as any;
     mock.callbacks={};mock.listeners={};mock.callbackId=0;mock.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:(event:string,id:number)=>{delete mock.listeners[id];}};
@@ -47,6 +62,13 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "save_preferences") { if (mock.failSave) throw "preferences_save_failed"; localStorage.setItem("test-preferences", JSON.stringify(args.preferences)); return structuredClone(args.preferences); }
       if (command === "detect_editor") return mock.detectedEditorPath ?? null;
       if (command === "choose_editor") return mock.editorPickedPath ?? null;
+      if (command === "normalize_session_address" || command === "parse_session_import") {
+        const response = command === "normalize_session_address"
+          ? await mock.__testNormalizeAddress(args.input, args.fallback)
+          : await mock.__testParseImport(args.format, args.contents, args.group);
+        if (response.error) throw response.error;
+        return response.value;
+      }
       if (command === "get_catalog") { seed(); return structuredClone(mock.catalog); }
       if (command === "reload_catalog") { if (mock.externalCatalog) mock.catalog = structuredClone(mock.externalCatalog); return persist(); }
       if (command === "list_sessions") { seed(); return structuredClone(mock.catalog.sessions); }

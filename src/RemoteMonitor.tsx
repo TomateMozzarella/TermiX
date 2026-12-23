@@ -1,33 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { monitorSample, type MonitorSample } from './services/ssh';
 import type { Language } from './i18n';
-type Sample = {
-    cpuTotal: number | null;
-    cpuIdle: number | null;
-    cpuBusyBasisPoints?: number | null;
-    memoryTotal: number;
-    memoryUsed: number;
-    diskTotal: number;
-    diskUsed: number;
-    uptime: number;
-    received: number | null;
-    sent: number | null;
-    sshSessions: number | null;
-    users: number | null;
-    windows?: boolean;
-};
 const size = (v: number) => v >= 1073741824 ? `${(v / 1073741824).toFixed(1)} GB` : `${(v / 1048576).toFixed(1)} MB`;
 export function RemoteMonitor({ id, language }: {
     id: string;
     language: Language;
 }) {
     const [attempt, setAttempt] = useState(0);
-    const [enabled, setEnabled] = useState(true), [sample, setSample] = useState<Sample | null>(null), [cpu, setCpu] = useState<number | null>(null), [rates, setRates] = useState<[
+    const [enabled, setEnabled] = useState(true), [sample, setSample] = useState<MonitorSample | null>(null), [cpu, setCpu] = useState<number | null>(null), [rates, setRates] = useState<[
         number,
         number
     ] | null>(null), [error, setError] = useState(false);
     const previous = useRef<{
-        value: Sample;
+        value: MonitorSample;
         time: number;
     } | null>(null);
     useEffect(() => {
@@ -41,7 +26,7 @@ export function RemoteMonitor({ id, language }: {
         let alive = true, timer: ReturnType<typeof setTimeout>;
         const poll = async () => { try {
             if (!document.hidden) {
-                const value = await invoke<Sample>('ssh_monitor', { id });
+                const value = await monitorSample(id);
                 if (!alive)
                     return;
                 const time = performance.now(), old = previous.current;

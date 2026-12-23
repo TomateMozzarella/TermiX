@@ -1,5 +1,4 @@
-
-
+use crate::error::AppError;
 #[tauri::command]
 pub fn set_title_bar_appearance(window: tauri::WebviewWindow, dark: bool, custom: bool) {
     #[cfg(windows)]
@@ -33,12 +32,12 @@ pub fn set_title_bar_appearance(window: tauri::WebviewWindow, dark: bool, custom
 }
 
 #[tauri::command]
-pub fn ui_ready(window: tauri::WebviewWindow) -> Result<(), String> {
+pub fn ui_ready(window: tauri::WebviewWindow) -> Result<(), AppError> {
     window.show().map_err(|_| "window_unavailable".into())
 }
 
 #[tauri::command]
-pub async fn open_project_link(app: tauri::AppHandle, page: String) -> Result<(), String> {
+pub async fn open_project_link(app: tauri::AppHandle, page: String) -> Result<(), AppError> {
     let suffix = match page.as_str() {
         "project" => "",
         "changelog" => concat!("/releases/tag/v", env!("CARGO_PKG_VERSION")),
@@ -80,6 +79,7 @@ pub async fn open_project_link(app: tauri::AppHandle, page: String) -> Result<()
             let _ = sender.send(open());
         }).map_err(|_| "open_project_link_failed")?;
         receiver.await.map_err(|_| "open_project_link_failed".to_string())?
+        .map_err(AppError::from)
     }
     #[cfg(not(windows))]
     let _ = app;
@@ -103,13 +103,13 @@ pub async fn open_project_link(app: tauri::AppHandle, page: String) -> Result<()
 }
 
 #[tauri::command]
-pub fn write_terminal_clipboard(window: tauri::WebviewWindow, text: String) -> Result<(), &'static str> {
+pub fn write_terminal_clipboard(window: tauri::WebviewWindow, text: String) -> Result<(), AppError> {
     const LIMIT: usize = 8 * 1024 * 1024;
     if text.len() > LIMIT {
-        return Err("clipboard_too_large");
+        return Err("clipboard_too_large".into());
     }
     if text.contains('\0') {
-        return Err("clipboard_unavailable");
+        return Err("clipboard_unavailable".into());
     }
     #[cfg(windows)]
     {
@@ -129,18 +129,18 @@ pub fn write_terminal_clipboard(window: tauri::WebviewWindow, text: String) -> R
         unsafe {
             let buffer = GlobalAlloc(GMEM_MOVEABLE, units.len() * size_of::<u16>());
             if buffer.is_null() {
-                return Err("clipboard_unavailable");
+                return Err("clipboard_unavailable".into());
             }
             let pointer = GlobalLock(buffer).cast::<u16>();
             if pointer.is_null() {
                 GlobalFree(buffer);
-                return Err("clipboard_unavailable");
+                return Err("clipboard_unavailable".into());
             }
             std::ptr::copy_nonoverlapping(units.as_ptr(), pointer, units.len());
             GlobalUnlock(buffer);
             if OpenClipboard(owner as windows_sys::Win32::Foundation::HWND) == 0 {
                 GlobalFree(buffer);
-                return Err("clipboard_unavailable");
+                return Err("clipboard_unavailable".into());
             }
             let written = EmptyClipboard() != 0
                 && !SetClipboardData(CF_UNICODETEXT.into(), buffer).is_null();
@@ -149,19 +149,19 @@ pub fn write_terminal_clipboard(window: tauri::WebviewWindow, text: String) -> R
                 Ok(())
             } else {
                 GlobalFree(buffer);
-                Err("clipboard_unavailable")
+                Err("clipboard_unavailable".into())
             }
         }
     }
     #[cfg(not(windows))]
     {
         let _ = window;
-        Err("clipboard_unavailable")
+        Err("clipboard_unavailable".into())
     }
 }
 
 #[tauri::command]
-pub fn read_terminal_clipboard() -> Result<String, &'static str> {
+pub fn read_terminal_clipboard() -> Result<String, AppError> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::{
@@ -175,7 +175,7 @@ pub fn read_terminal_clipboard() -> Result<String, &'static str> {
         // Clipboard and memory handles are valid only until unlocked and closed on this thread.
         unsafe {
             if OpenClipboard(std::ptr::null_mut()) == 0 {
-                return Err("clipboard_unavailable");
+                return Err("clipboard_unavailable".into());
             }
             let result = (|| {
                 if IsClipboardFormatAvailable(CF_UNICODETEXT.into()) == 0 {
@@ -207,9 +207,9 @@ pub fn read_terminal_clipboard() -> Result<String, &'static str> {
                 Ok(text)
             })();
             CloseClipboard();
-            result
+            result.map_err(AppError::from)
         }
     }
     #[cfg(not(windows))]
-    Err("clipboard_unavailable")
+    Err("clipboard_unavailable".into())
 }

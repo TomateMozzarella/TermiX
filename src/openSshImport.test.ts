@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { readOpenSshSessions } from "./openSshImport";
+import { readOpenSshSessions } from "../tests/fixtures/openSshImport";
 
 test("imports explicit DNS and IPv6 endpoints without applying wildcard defaults", () => {
   const sessions = readOpenSshSessions("Host *\nPort 2222\nHost app\nHostName app.example.org\nUser ops\nHost db\nHostName ::1\nUser db\nPort 2200", "folder");

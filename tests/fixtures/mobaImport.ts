@@ -1,5 +1,5 @@
 import { normalizeAddress } from "./address";
-import type { Session } from "./types";
+import type { Session } from "../../src/types";
 
 export function readMobaSessions(config: string, group: string): Session[] {
   const sessions: Session[] = [];

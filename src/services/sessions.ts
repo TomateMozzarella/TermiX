@@ -13,3 +13,17 @@ export const pickSessionImport = () => invoke<SessionCatalog | null>("pick_sessi
 export const importSessions = (catalog: SessionCatalog) => invoke<SessionCatalog>("import_sessions", { catalog });
 export const exportSessions = (scope?: {sessionId?: string; folderId?: string}) => invoke<boolean>("export_sessions", scope);
 
+
+export type Endpoint = {host: string; port: number};
+export async function normalizeSessionAddress(input: string, fallback: number): Promise<Endpoint> {
+  if (!Number.isInteger(fallback) || fallback < 1 || fallback > 65535) throw "invalid_host";
+  return invoke<Endpoint>("normalize_session_address", {input, fallback});
+}
+export type ImportFormat = "openssh" | "putty" | "moba";
+export const parseSessionImport = (format: ImportFormat, contents: ArrayBuffer, group: string) =>
+  invoke<Session[]>("parse_session_import", {format, contents: Array.from(new Uint8Array(contents)), group});
+
+export const openRdpSession = (id: string) => invoke<void>("open_rdp_session", {id});
+export const takeLaunchSession = () => invoke<Session | null>("take_launch_session");
+export const createSessionShortcut = (id: string) => invoke<void>("create_session_shortcut", {id});
+export const pingSession = (id: string) => invoke<{address: string; roundTripMs: number | null}>("ping_session", {id});

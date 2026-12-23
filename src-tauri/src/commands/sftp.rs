@@ -1,3 +1,4 @@
+use crate::error::AppError;
 use tauri::State;
 
 #[tauri::command]
@@ -5,12 +6,12 @@ pub async fn sftp_local_open(
     state: State<'_, crate::ssh::SshManager>,
     window: tauri::WebviewWindow,
     id: String,
-) -> Result<Option<crate::local_files::Listing>, String> {
+) -> Result<Option<crate::local_files::Listing>, AppError> {
     let terminal = state.get(&id)?;
     let Some(path) = crate::files::choose(window, crate::files::Choice::UploadFolder).await? else {
         return Ok(None);
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         if terminal.is_closed() {
             return Err("ssh_closed".into());
         }
@@ -24,6 +25,7 @@ pub async fn sftp_local_open(
     })
     .await
     .map_err(|_| "sftp_local".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -33,9 +35,9 @@ pub async fn sftp_local_list(
     token: Option<String>,
     up: bool,
     path: Option<String>,
-) -> Result<crate::local_files::Listing, String> {
+) -> Result<crate::local_files::Listing, AppError> {
     let terminal = state.get(&id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         if terminal.is_closed() {
             return Err("ssh_closed".into());
         }
@@ -54,6 +56,7 @@ pub async fn sftp_local_list(
     })
     .await
     .map_err(|_| "sftp_local".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -65,11 +68,11 @@ pub async fn sftp_local_upload(
     overwrite: bool,
     conflict_policy: Option<String>,
     folder: Option<bool>,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     let terminal = state.get(&id)?;
     let remote = crate::sftp::path(&directory)?;
     let policy = crate::sftp::UploadConflictPolicy::parse(conflict_policy.as_deref())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         if terminal.is_closed() {
             return Err("ssh_closed".into());
         }
@@ -98,6 +101,7 @@ pub async fn sftp_local_upload(
     })
     .await
     .map_err(|_| "sftp_local".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -109,7 +113,7 @@ pub async fn sftp_dropped_upload(
     encoded: String,
     overwrite: bool,
     conflict_policy: Option<String>,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     use base64::Engine;
     let policy = crate::sftp::UploadConflictPolicy::parse(conflict_policy.as_deref())?;
     const LIMIT: usize = 8 * 1024 * 1024;
@@ -128,7 +132,7 @@ pub async fn sftp_dropped_upload(
     let terminal = state.get(&id)?;
     let destination = crate::sftp::path(&directory)?.join(name);
     let destination = destination.to_str().ok_or("sftp_path")?.replace('\\', "/");
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(encoded)
             .map_err(|_| "sftp_local")?;
@@ -139,6 +143,7 @@ pub async fn sftp_dropped_upload(
     })
     .await
     .map_err(|_| "sftp_local".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -147,20 +152,21 @@ pub async fn sftp_list(
     id: String,
     path: String,
     details: Option<bool>,
-) -> Result<crate::sftp::Listing, String> {
+) -> Result<crate::sftp::Listing, AppError> {
     let terminal = state.get(&id)?;
     tauri::async_runtime::spawn_blocking(move || crate::sftp::list_with_details(&terminal, &path, details.unwrap_or(false)))
         .await
         .map_err(|_| "sftp_failed".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
 pub fn sftp_progress(
     state: State<'_, crate::ssh::SshManager>,
     id: String,
-) -> Result<Option<crate::sftp::Progress>, String> {
+) -> Result<Option<crate::sftp::Progress>, AppError> {
     let terminal = state.get(&id)?;
-    crate::sftp::progress(&terminal)
+    crate::sftp::progress(&terminal).map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -169,9 +175,9 @@ pub fn sftp_pause_transfer(
     id: String,
     transfer: String,
     paused: bool,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let terminal = state.get(&id)?;
-    crate::sftp::set_transfer_paused(&terminal, &transfer, paused)
+    crate::sftp::set_transfer_paused(&terminal, &transfer, paused).map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -181,9 +187,9 @@ pub fn sftp_resolve_upload_conflict(
     transfer: String,
     conflict: String,
     replace: bool,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let terminal = state.get(&id)?;
-    crate::sftp::resolve_upload_conflict(&terminal, &transfer, &conflict, replace)
+    crate::sftp::resolve_upload_conflict(&terminal, &transfer, &conflict, replace).map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -191,7 +197,7 @@ pub fn sftp_cancel(
     state: State<'_, crate::ssh::SshManager>,
     id: String,
     transfer: String,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let terminal = state.get(&id)?;
     crate::sftp::cancel(&terminal, &transfer);
     Ok(())
@@ -205,7 +211,7 @@ pub async fn sftp_upload(
     directory: String,
     overwrite: bool,
     conflict_policy: Option<String>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, AppError> {
     let policy = crate::sftp::UploadConflictPolicy::parse(conflict_policy.as_deref())?;
     let terminal = state.get(&id)?;
     let remote = crate::sftp::path(&directory)?;
@@ -221,7 +227,7 @@ pub async fn sftp_upload(
         .to_str()
         .ok_or("sftp_path")?
         .replace('\\', "/");
-    crate::sftp::start_upload(terminal, destination, local, overwrite, policy).map(Some)
+    crate::sftp::start_upload(terminal, destination, local, overwrite, policy).map(Some).map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -231,7 +237,7 @@ pub async fn sftp_download(
     id: String,
     path: String,
     use_local_folder: Option<bool>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, AppError> {
     let terminal = state.get(&id)?;
     let remote = crate::sftp::path(&path)?;
     let name = remote
@@ -242,7 +248,7 @@ pub async fn sftp_download(
     let directory = if use_local_folder.unwrap_or(false) {
         let terminal = std::sync::Arc::clone(&terminal);
         Some(
-            tauri::async_runtime::spawn_blocking(move || {
+            tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
                 terminal
                     .remote
                     .local_browser
@@ -263,7 +269,7 @@ pub async fn sftp_download(
     else {
         return Ok(None);
     };
-    crate::sftp::start(terminal, path, local, false, false).map(Some)
+    crate::sftp::start(terminal, path, local, false, false).map(Some).map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -272,7 +278,7 @@ pub async fn sftp_mkdir(
     id: String,
     directory: String,
     name: String,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let terminal = state.get(&id)?;
     if name.is_empty()
         || name.len() > 255
@@ -284,7 +290,7 @@ pub async fn sftp_mkdir(
         return Err("sftp_path".into());
     }
     let target = crate::sftp::path(&format!("{}/{}", directory.trim_end_matches('/'), name))?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
         let subsystem = crate::sftp::subsystem(&terminal)?;
         let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
@@ -292,6 +298,7 @@ pub async fn sftp_mkdir(
     })
     .await
     .map_err(|_| "sftp_failed".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -300,13 +307,14 @@ pub async fn sftp_file_action(
     id: String,
     path: String,
     action: String,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let terminal = state.get(&id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         crate::sftp::file_action(&terminal, &path, &action)
     })
     .await
     .map_err(|_| "sftp_failed".to_owned())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -317,7 +325,7 @@ pub async fn sftp_upload_folder(
     directory: String,
     overwrite: bool,
     conflict_policy: Option<String>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, AppError> {
     let policy = crate::sftp::UploadConflictPolicy::parse(conflict_policy.as_deref())?;
     let terminal = state.get(&id)?;
     crate::sftp::path(&directory)?;
@@ -325,5 +333,5 @@ pub async fn sftp_upload_folder(
     else {
         return Ok(None);
     };
-    crate::sftp::start_managed_folder(terminal, directory, local, overwrite, false, policy).map(Some)
+    crate::sftp::start_managed_folder(terminal, directory, local, overwrite, false, policy).map(Some).map_err(AppError::from)
 }

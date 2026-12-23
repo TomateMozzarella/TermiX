@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ClipboardPaste, Copy, Scissors, ScanText } from "lucide-react";
-import { invoke } from "@tauri-apps/api/core";
+import { clipboardApi } from "./services/clipboard";
 import { ContextMenu } from "./ContextMenu";
 import type { Language } from "./i18n";
 
@@ -59,10 +59,10 @@ export function TextContextMenu({ language }: {language: Language}) {
   return <>
     {error && <button className="terminal-notice" onClick={() => setError(false)} role="alert">{tr("Clipboard operation failed.", "Zwischenablage konnte nicht verwendet werden.")}</button>}
     {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
-      {icon: Copy, label: tr("Copy", "Kopieren"), disabled: !text, action: () => void invoke("write_terminal_clipboard", {text}).catch(report)},
+      {icon: Copy, label: tr("Copy", "Kopieren"), disabled: !text, action: () => void clipboardApi.write(text).catch(report)},
       ...(selection ? [
-        {icon: Scissors, label: tr("Cut", "Ausschneiden"), disabled: !writable || !text || secret, action: () => void invoke("write_terminal_clipboard", {text}).then(() => replace(selection, "")).catch(report)},
-        {icon: ClipboardPaste, label: tr("Paste", "Einfügen"), disabled: !writable, action: () => void invoke<string>("read_terminal_clipboard").then(value => replace(selection, value)).catch(report)},
+        {icon: Scissors, label: tr("Cut", "Ausschneiden"), disabled: !writable || !text || secret, action: () => void clipboardApi.write(text).then(() => replace(selection, "")).catch(report)},
+        {icon: ClipboardPaste, label: tr("Paste", "Einfügen"), disabled: !writable, action: () => void clipboardApi.read().then(value => replace(selection, value)).catch(report)},
         {icon: ScanText, label: tr("Select all", "Alles auswählen"), action: () => {selection.field.focus(); selection.field.select();}},
       ] : []),
     ]}/>}

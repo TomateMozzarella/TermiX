@@ -1,5 +1,5 @@
 import { normalizeAddress } from "./address";
-import type { Session } from "./types";
+import type { Session } from "../../src/types";
 
 export function readPuttySessions(file: ArrayBuffer, group: string): Session[] {
   const bytes = new Uint8Array(file);

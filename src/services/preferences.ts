@@ -29,3 +29,7 @@ export const defaults = (shell: string): Preferences => ({ schemaVersion: 2, set
 
 export const getPreferences = () => invoke<Preferences | null>("get_preferences");
 export const savePreferences = (preferences: Preferences) => invoke<Preferences>("save_preferences", { preferences });
+
+export type Workspace = {schemaVersion: 1; tabs: {sessionId: string | null; profile: string | null; pinned: boolean; color: string | null}[]; active: number; sidebarWidth: number; filesWidth: number; verticalSplit: boolean; splitLayout?: {tabs: number[]; column: number; columnSecond?: number; row: number}};
+export const getWorkspace = () => invoke<Workspace | null>("get_workspace");
+export const saveWorkspace = (workspace: Workspace) => invoke<void>("save_workspace", {workspace});

@@ -12,7 +12,7 @@ import HtmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker";
 import JsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { useCloseGuard } from "./windowClosing";
-import { invoke } from "@tauri-apps/api/core";
+import { editorApi } from "./services/editors";
 import { remoteText, type RemoteKey } from "./remoteText";
 import type { Language } from "./i18n";
 import { Modal, useConfirmation } from "./Modal";
@@ -103,7 +103,7 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
     const stop = performance.now() + 8500;
     while (live.current) {
       try {
-        return await invoke<{token: string; path: string; text: string}>("editor_open", {id, path});
+        return await editorApi.open(id, path);
       } catch (error) {
         if (String(error) !== "sftp_busy" || performance.now() >= stop) throw error;
         await new Promise(resolve => setTimeout(resolve, 250));
@@ -116,7 +116,7 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
     const stop = performance.now() + 8500;
     while (live.current) {
       try {
-        await invoke("editor_save", { id, token: document.token, text });
+        await editorApi.save(id, document.token, text);
         return true;
       } catch (error) {
         if (String(error) !== "sftp_busy" || performance.now() >= stop) throw error;
@@ -135,7 +135,7 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
       if (!result) return;
       const duplicate = current.current.find(d => !d.local && d.path === result.path);
       if (!live.current || duplicate) {
-        void invoke("editor_close", {id, token: result.token}).catch(() => {});
+        void editorApi.close(id, result.token).catch(() => {});
         if (live.current && duplicate) setActive(duplicate.token);
         return;
       }
@@ -151,7 +151,7 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
     setBusy(true);
     setError("");
     try {
-      const result = await invoke<[string, string] | null>("editor_pick_local");
+      const result = await editorApi.pickLocal();
       if (!result || !live.current) return;
       const [path, text] = result;
       const existing = current.current.find(d => d.local && d.path === path);
@@ -164,7 +164,7 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
       if (live.current) setBusy(false);
     }
   }
-  useEffect(() => { live.current = true; editor.current = monaco.editor.create(host.current!, { automaticLayout: true, scrollbar: {verticalScrollbarSize: 8, horizontalScrollbarSize: 8}, fontSize: 15, minimap: { enabled: false }, scrollBeyondLastLine: false, theme: theme === "dark" ? "vs-dark" : "vs", model: null }); const changed = editor.current.onDidChangeModelContent(() => { const model = editor.current?.getModel(); setDocs(old => old.map(d => d.model === model ? { ...d, text: model!.getValue(undefined, true) } : d)); }); editor.current.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveAction.current()); return () => { live.current = false; changed.dispose(); editor.current?.dispose(); for (const d of current.current) { d.model?.dispose(); if (!d.local && !d.external) void invoke("editor_close", { id, token: d.token }).catch(() => {}); } }; }, [id]);
+  useEffect(() => { live.current = true; editor.current = monaco.editor.create(host.current!, { automaticLayout: true, scrollbar: {verticalScrollbarSize: 8, horizontalScrollbarSize: 8}, fontSize: 15, minimap: { enabled: false }, scrollBeyondLastLine: false, theme: theme === "dark" ? "vs-dark" : "vs", model: null }); const changed = editor.current.onDidChangeModelContent(() => { const model = editor.current?.getModel(); setDocs(old => old.map(d => d.model === model ? { ...d, text: model!.getValue(undefined, true) } : d)); }); editor.current.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveAction.current()); return () => { live.current = false; changed.dispose(); editor.current?.dispose(); for (const d of current.current) { d.model?.dispose(); if (!d.local && !d.external) void editorApi.close(id, d.token).catch(() => {}); } }; }, [id]);
   useEffect(() => { applyEditorTheme(theme); }, [theme]);
   useEffect(() => { const selected = docs.find(d => d.token === active); editor.current?.setModel(selected?.model ?? null); editor.current?.updateOptions({readOnly: !!selected?.local}); setSearch(null); editor.current?.focus(); }, [active]);
   useCloseGuard(()=>current.current.some(d=>d.text!==d.saved||d.external)?tr("Close TermiX and discard unsaved editor buffers?","TermiX schließen und ungespeicherte Editor-Inhalte verwerfen?"):null);
@@ -196,8 +196,8 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
     }
   }
   saveAction.current = () => void save();
-  async function reloadServer() { if (!document || busy || (dirty(document) && !await confirmation.confirm(tr("Discard this buffer and reload the current server file?", "Diesen Inhalt verwerfen und die aktuelle Serverdatei neu laden?")))) return; setBusy(true); setError(""); setNote(""); try { const fresh = await invoke<{token: string; path: string; text: string}>("editor_reload", { id, token: document.token }); document.model?.setValue(fresh.text); setDocs(old => old.map(d => d.token === document.token ? { ...d, text: document.model!.getValue(undefined, true), saved: document.model!.getValue(undefined, true) } : d)); } catch (e) { setError(String(e)); } finally { if (live.current) setBusy(false); } }
-  async function closeDocument(token: string) { const doc = docs.find(d => d.token === token); if (!doc || busy || ((dirty(doc) || doc.external) && !await confirmation.confirm(tr("Discard unsaved changes and remove the external working copy?", "Ungespeicherte Änderungen verwerfen und externe Arbeitskopie entfernen?")))) return; doc.model?.dispose(); if (!doc.local) void invoke("editor_close", { id, token, discardExternal: doc.external === true }).catch(() => {}); const remaining = docs.filter(d => d.token !== token); setDocs(remaining); setCompare(false); if (active === token) setActive(remaining[remaining.length - 1]?.token ?? ""); }
+  async function reloadServer() { if (!document || busy || (dirty(document) && !await confirmation.confirm(tr("Discard this buffer and reload the current server file?", "Diesen Inhalt verwerfen und die aktuelle Serverdatei neu laden?")))) return; setBusy(true); setError(""); setNote(""); try { const fresh = await editorApi.reload(id, document.token); document.model?.setValue(fresh.text); setDocs(old => old.map(d => d.token === document.token ? { ...d, text: document.model!.getValue(undefined, true), saved: document.model!.getValue(undefined, true) } : d)); } catch (e) { setError(String(e)); } finally { if (live.current) setBusy(false); } }
+  async function closeDocument(token: string) { const doc = docs.find(d => d.token === token); if (!doc || busy || ((dirty(doc) || doc.external) && !await confirmation.confirm(tr("Discard unsaved changes and remove the external working copy?", "Ungespeicherte Änderungen verwerfen und externe Arbeitskopie entfernen?")))) return; doc.model?.dispose(); if (!doc.local) void editorApi.close(id, token, doc.external === true).catch(() => {}); const remaining = docs.filter(d => d.token !== token); setDocs(remaining); setCompare(false); if (active === token) setActive(remaining[remaining.length - 1]?.token ?? ""); }
   async function external(reload: boolean) {
     if (!document || busy) return;
     if ((dirty(document) || (reload && document.external)) && !await confirmation.confirm(tr(
@@ -208,10 +208,10 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
     setError("");
     try {
       if (reload) {
-        const text = await invoke<string>("editor_reload_external", { id, token: document.token });
+        const text = await editorApi.reloadExternal(id, document.token);
         document.model?.setValue(text);
       } else {
-        const {localPath} = await invoke<{localPath:string}>("editor_external", { id, token: document.token });
+        const {localPath} = await editorApi.external(id, document.token);
         setDocs(old => old.map(d => d.token === document.token ? { ...d, external: true } : d));
         setNote(tr("Local working copy: ", "Lokale Arbeitskopie: ") + localPath);
       }

@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
-import { normalizeAddress } from "./address";
+import { normalizeSessionAddress, type Endpoint } from "./services/sessions";
 import { errorText, t, type Language } from "./i18n";
 import type { Session, SessionFolder, SessionKind } from "./types";
 import type { ShellProfile } from "./services/terminal";
@@ -10,11 +10,23 @@ export function SessionDialog({ initial, editing, folders, profiles, language, o
   const tr = (key: Parameters<typeof t>[1]) => t(language, key);
   const edit = (value: Partial<Session>) => setDraft(old => ({ ...old, ...value }));
   const network = draft.kind === "ssh" || draft.kind === "rdp";
-  const endpoint = useMemo(() => { if (!network || !draft.host.trim()) return null; try { return normalizeAddress(draft.host, Number(port)); } catch (error) { return { error }; } }, [draft.host, draft.kind, port]);
+  const [preview, setPreview] = useState<{host: string; port: string; result: Endpoint | {error: unknown}} | null>(null);
+  useEffect(() => {
+    if (!network || !draft.host.trim()) return;
+    let active = true;
+    const input = draft.host, fallback = port;
+    const timer = setTimeout(() => {
+      void normalizeSessionAddress(input, Number(fallback))
+        .then(result => { if (active) setPreview({host: input, port: fallback, result}); })
+        .catch(error => { if (active) setPreview({host: input, port: fallback, result: {error}}); });
+    }, 75);
+    return () => {active = false; clearTimeout(timer);};
+  }, [network, draft.host, port]);
+  const endpoint = network && preview?.host === draft.host && preview.port === port ? preview.result : null;
   const save = async () => {
     setBusy(true); setError("");
     try {
-      const normalized = network ? normalizeAddress(draft.host, Number(port)) : { host: "", port: 22 };
+      const normalized = network ? await normalizeSessionAddress(draft.host, Number(port)) : { host: "", port: 22 };
       if (draft.kind === "ssh" && !draft.username.trim()) throw "invalid_username";
       await onSave({ ...draft, ...normalized, name: draft.name.trim() || normalized.host || tr("localTerminal"), username: draft.kind === "rdp" ? "" : draft.username.trim(), authMethod: draft.kind === "rdp" ? undefined : draft.authMethod, keyPath: draft.kind === "rdp" ? undefined : draft.keyPath, sftpStart: draft.kind === "ssh" ? draft.sftpStart?.trim() || undefined : undefined });
     } catch (e) { setError(String(e)); setBusy(false); }

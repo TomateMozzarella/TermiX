@@ -1,3 +1,4 @@
+use crate::error::AppError;
 use tauri::State;
 
 #[tauri::command]
@@ -5,13 +6,14 @@ pub async fn ssh_probe(
     app: tauri::AppHandle,
     host: String,
     port: u16,
-) -> Result<crate::ssh::Probe, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+) -> Result<crate::ssh::Probe, AppError> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         use tauri::Manager;
         app.state::<crate::ssh::SshManager>().probe(&host, port)
     })
     .await
     .map_err(|_| "ssh_failed".to_string())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -28,8 +30,8 @@ pub async fn ssh_open(
     auth: crate::ssh::Auth,
     cols: u16,
     rows: u16,
-) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         use tauri::Manager;
         app.state::<crate::ssh::SshManager>().open(
             &ticket,
@@ -42,26 +44,29 @@ pub async fn ssh_open(
     })
     .await
     .map_err(|_| "ssh_failed".to_string())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
-pub async fn ssh_forget_password(host: String, port: u16, username: String) -> Result<(), String> {
+pub async fn ssh_forget_password(host: String, port: u16, username: String) -> Result<(), AppError> {
     let host = crate::ssh::validate_endpoint(&host, port)?;
     tauri::async_runtime::spawn_blocking(move || crate::vault::delete(&host, port, &username))
         .await
         .map_err(|_| "vault_failed".to_string())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
 pub async fn ssh_monitor(
     app: tauri::AppHandle,
     id: String,
-) -> Result<crate::monitor::Sample, String> {
+) -> Result<crate::monitor::Sample, AppError> {
     use tauri::Manager;
     let terminal = app.state::<crate::ssh::SshManager>().get(&id)?;
     tauri::async_runtime::spawn_blocking(move || crate::monitor::sample(&terminal))
         .await
         .map_err(|_| "monitor_unavailable".to_string())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -69,15 +74,16 @@ pub async fn tunnel_start(
     app: tauri::AppHandle,
     id: String,
     config: crate::tunnels::Config,
-) -> Result<crate::tunnels::Info, String> {
+) -> Result<crate::tunnels::Info, AppError> {
     use tauri::Manager;
     let terminal = app.state::<crate::ssh::SshManager>().get(&id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         app.state::<crate::tunnels::Tunnels>()
             .start(id, terminal, config)
     })
     .await
     .map_err(|_| "tunnel_state".to_string())?
+        .map_err(AppError::from)
 }
 
 #[tauri::command]

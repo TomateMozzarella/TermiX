@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { clipboardApi } from "./services/clipboard";
 import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, Copy, CopyCheck, Eraser, FileText, RotateCcw, ScanText, Search, ZoomIn, ZoomOut } from "lucide-react";
 import { Terminal } from "@xterm/xterm";
@@ -92,7 +92,7 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
     const value = all ? scrollback(terminal) : terminal.getSelection();
     if (!value) return;
     try {
-      await invoke("write_terminal_clipboard", { text: value });
+      await clipboardApi.write(value);
     } catch (error) {
       setNotice(String(error).includes("clipboard_too_large")
         ? tr("Select less text to copy.", "Wähle weniger Text zum Kopieren aus.")
@@ -121,7 +121,7 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
         },
       )) return;
       if (controls.current?.terminal !== terminal || !inputReady.current) return;
-      const value = await invoke<string>("read_terminal_clipboard");
+      const value = await clipboardApi.read();
       if (!value) { setNotice(tr("The clipboard contains no text.", "Die Zwischenablage enthält keinen Text.")); return; }
       if (/[\r\n]/.test(value) && !await confirmation.confirm(
         tr("Paste multiple lines into ", "Mehrere Zeilen einfügen in ") + tab.title + "?", owner,
