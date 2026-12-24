@@ -149,6 +149,10 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - Main pushes run native Windows integration, Linux metrics and frontend/browser checks. Installer and portable packaging and release publication run on explicit main workflow dispatch after approval, with the same exact-source tests and receipt validation.
 - Windows compiler caches are keyed by Cargo.lock, Rust toolchain and build purpose, with registry archives cached separately. Do not write a large new target cache for each source-only commit.
 
+### Changes on main after v0.14.0
+
+- Hide the SFTP file list scrollbar in both views and preserve scrolling for long listings.
+
 ## Recent releases and historical milestones
 
 ### Terminal clipboard in v0.12.3

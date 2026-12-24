@@ -569,7 +569,8 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
 .sftp-details .sftp-permissions dd { font-family: Consolas, monospace; }
 .sftp-detail-header > span:nth-child(2) { text-align: right; }
 .sftp-detail-header > span:last-child { text-align: right; }
-.sftp-list.details-list { scrollbar-width: thin; scrollbar-color: var(--muted) transparent; }
+.sftp-list { scrollbar-width: none; }
+.sftp-list::-webkit-scrollbar { display: none; }
 .session-section { min-height: 48px; }
 
 

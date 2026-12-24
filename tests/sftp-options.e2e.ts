@@ -1,6 +1,36 @@
 import { test, expect } from "@playwright/test";
 import { mockDesktop, preview } from "./desktop";
 
+test("long SFTP lists scroll without a visible scrollbar in both views", async ({page}) => {
+  await page.setViewportSize({width: 1000, height: 600});
+  await mockDesktop(page, true, false, true);
+  await page.addInitScript(() => {
+    const mock = window as any;
+    mock.hostStatus = "known";
+    mock.savedSessions = [{id: "ssh", name: "Example", host: "example.test", port: 22, username: "test", kind: "ssh", group: ""}];
+    mock.sftpListings = {".": {path: "/home/test", entries: Array.from({length: 40}, (_, index) => {
+      const name = `folder-${index}`;
+      return {name, path: `/home/test/${name}`, directory: true, link: false};
+    })}};
+    mock.sftpListings["/home/test"] = mock.sftpListings["."];
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Open session: Example"}).click();
+  await page.getByRole("button", {name: "Connect", exact: true}).click();
+  const files = page.getByRole("region", {name: "Files", exact: true});
+  const list = files.locator(".sftp-list");
+  await expect(files.getByRole("button", {name: "folder-0", exact: true})).toBeVisible();
+  for (const details of [false, true]) {
+    if (details) await files.getByRole("button", {name: "File details"}).click();
+    await expect(list).toHaveAttribute("aria-busy", "false");
+    await expect(list).toHaveCSS("scrollbar-width", "none");
+    await list.evaluate(element => { element.scrollTop = 0; });
+    await list.hover();
+    await page.mouse.wheel(0, 600);
+    await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  }
+});
+
 test("SFTP remembers visibility, returns to its configured start folder and confirms upload conflicts", async ({ page }) => {
   await mockDesktop(page, true, false, true);
   await page.addInitScript(() => {
