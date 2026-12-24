@@ -117,6 +117,32 @@ test('workspace restoration retains tab order and widths but never automatically
  await ssh(page); await page.getByRole("button", { name: "New tab", exact: true }).click(); await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('test-workspace')??'null')?.tabs.length)).toBe(2); await page.reload(); await page.getByRole('button',{name:'Restore workspace',exact:true}).click(); await expect(page.getByRole('tab')).toHaveCount(2); expect(await page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='ssh_open').length)).toBe(0); await page.getByRole('tab', {name: 'Editor host', exact:true}).click(); await expect(page.getByRole('button',{name:/^Reconnect/})).toBeVisible();
 });
 
+test('workspace restore waits for the session catalog and drops deleted references', async ({page}) => {
+  await mockDesktop(page, true);
+  await page.addInitScript(() => {
+    const mock = window as any;
+    mock.waitForCatalog = true;
+    mock.savedSessions = [{id: "present", name: "Saved SSH", host: "example.test", port: 22, username: "test", kind: "ssh", group: ""}];
+    localStorage.setItem("test-workspace", JSON.stringify({
+      schemaVersion: 1, active: 0, sidebarWidth: 310, filesWidth: 310, verticalSplit: false,
+      tabs: ["deleted", "present"].map(sessionId => ({sessionId, profile: null, pinned: false, color: null})),
+    }));
+  });
+  await page.goto("/");
+  const restore = page.getByRole("button", {name: "Restore workspace"});
+  await expect(restore).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => typeof (window as any).releaseCatalog)).toBe("function");
+  await page.evaluate(() => {
+    const mock = window as any;
+    mock.waitForCatalog = false;
+    mock.releaseCatalog();
+  });
+  await restore.click();
+  await expect(page.getByRole("tab", {name: "Saved SSH", exact: true})).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("test-workspace") ?? "null")?.tabs.map((tab: {sessionId: string}) => tab.sessionId))).toEqual(["present"]);
+  expect(await page.evaluate(() => (window as any).testCalls.some((call: {command: string}) => call.command === "ssh_open"))).toBe(false);
+});
+
 test('uses the same remembered clipboard consent for right-click and Ctrl+V', async ({page}) => {
  await page.emulateMedia({colorScheme: 'dark'});
  await mockDesktop(page, true);

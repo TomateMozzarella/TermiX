@@ -918,6 +918,20 @@ fn reserves_connection_capacity_before_credentials_can_be_saved() {
 }
 
 #[test]
+fn oversized_host_key_store_is_rejected_without_resetting_trust() {
+    let dir = directory();
+    let path = dir.join("known-hosts.json");
+    let mut bytes = vec![b' '; MAX_KNOWN_HOSTS_BYTES + 1];
+    bytes[..2].copy_from_slice(b"{}");
+    std::fs::write(&path, &bytes).unwrap();
+    let manager = SshManager::new(path.clone());
+    assert!(matches!(manager.pins(), Err(error) if error == "known_hosts_invalid"));
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
 fn host_key_writers_share_the_same_os_lock() {
     let dir = directory();
     let pins = dir.join("known-hosts.json");

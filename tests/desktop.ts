@@ -69,7 +69,13 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
         if (response.error) throw response.error;
         return response.value;
       }
-      if (command === "get_catalog") { seed(); return structuredClone(mock.catalog); }
+      if (command === "get_catalog") {
+        if (mock.waitForCatalog) {
+          await new Promise<void>(resolve => { mock.releaseCatalog = resolve; });
+        }
+        seed();
+        return structuredClone(mock.catalog);
+      }
       if (command === "reload_catalog") { if (mock.externalCatalog) mock.catalog = structuredClone(mock.externalCatalog); return persist(); }
       if (command === "list_sessions") { seed(); return structuredClone(mock.catalog.sessions); }
       if (["save_session", "save_folder", "delete_session", "delete_folder", "import_sessions", "touch_session"].includes(command)) {

@@ -46,6 +46,7 @@ export default function App() {
   const [preferencesMode, setPreferencesMode] = useState<"setup" | "settings" | null>(null), [startupError, setStartupError] = useState(""), [retry, setRetry] = useState(0);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [catalog, setCatalog] = useState(emptyCatalog), [view, setView] = useState<SessionView>("all"), [query, setQuery] = useState("");
+  const [catalogReady, setCatalogReady] = useState(false);
   const [tabs, setTabs] = useState<TerminalTab[]>([]), [activeTab, setActiveTab] = useState("");
   const [tunnelId,setTunnelId]=useState<string|null>(null);
   const [commandsOpen,setCommandsOpen]=useState(false),[externalRequest,setExternalRequest]=useState<{id:string;path:string;nonce:string}|null>(null);
@@ -165,7 +166,10 @@ export default function App() {
   const [tabColour, setTabColour] = useState<{id: string; value: string} | null>(null);
   const [terminalOutput, setTerminalOutput] = useState<{title: string; text: string} | null>(null);
   const modalOpen = !!(preferencesMode || editor || folderEditor || confirm || incoming || pingResult || batchPicker || sshImport || sshTarget || remoteEditor || rename || palette || tunnelId || help || layout || multi || tabColour || terminalOutput || closeWarnings.length);
-  const updateCatalog = (value: SessionCatalog) => setCatalog(old => value.revision >= old.revision ? value : old);
+  const updateCatalog = (value: SessionCatalog) => {
+    setCatalog(old => value.revision >= old.revision ? value : old);
+    setCatalogReady(true);
+  };
   const library = <T,>(request: Promise<T>): Promise<T> => request.catch(e => { setStatus(String(e)); throw e; });
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)"); const change = () => setSystemDark(media.matches);
@@ -316,9 +320,10 @@ export default function App() {
     setSshTarget(next ? {session: next} : null);
   }
   useEffect(() => {
-    if (!workspaceReady || !configured || (!tabs.length && previousWorkspace)) return;
+    if (!workspaceReady || !catalogReady || !configured || (!tabs.length && previousWorkspace)) return;
     const timer = setTimeout(() => {
-      const savedTabs = tabs.filter(t => !t.temporary && (t.sessionId || t.kind === "local")).slice(0, 16);
+      const savedSessions = new Set(catalog.sessions.filter(s => s.kind === "ssh" || s.kind === "local").map(s => s.id));
+      const savedTabs = tabs.filter(t => !t.temporary && (t.sessionId ? savedSessions.has(t.sessionId) : t.kind === "local")).slice(0, 16);
       const next: Workspace = {
         schemaVersion: 1,
         tabs: savedTabs.map(t => ({sessionId: t.sessionId ?? null, profile: t.sessionId ? null : t.profile ?? visible.defaultShell, pinned: !!t.pinned, color: t.color ?? null})),
@@ -340,8 +345,8 @@ export default function App() {
       });
     }, 500);
     return () => clearTimeout(timer);
-  }, [tabs, activeTab, sidebarWidth, filesWidth, verticalSplit, split, splitColumn, splitColumnSecond, splitRow, workspaceReady, configured, previousWorkspace, visible.defaultShell]);
-  function restoreWorkspace() { if (!previousWorkspace || !preferences) return; const slots = previousWorkspace.tabs.map(saved => { const session = catalog.sessions.find(s => s.id === saved.sessionId); if (saved.sessionId && (!session || (session.kind !== "ssh" && session.kind !== "local"))) return null; const tab: TerminalTab = session?.kind === "ssh" ? {id: makeId(), title: session.name, kind: "ssh", sessionId: session.id, connection: session} : localTab({...preferences, defaultShell: saved.profile ?? preferences.defaultShell}, session); return {...tab, pinned: saved.pinned, color: saved.color ?? undefined}; }); const restored = slots.filter(tab => tab !== null); setTabs(restored); setActiveTab(slots[previousWorkspace.active]?.id ?? restored[0]?.id ?? "");
+  }, [tabs, activeTab, sidebarWidth, filesWidth, verticalSplit, split, splitColumn, splitColumnSecond, splitRow, workspaceReady, catalogReady, catalog.sessions, configured, previousWorkspace, visible.defaultShell]);
+  function restoreWorkspace() { if (!previousWorkspace || !preferences || !catalogReady) return; const slots = previousWorkspace.tabs.map(saved => { const session = catalog.sessions.find(s => s.id === saved.sessionId); if (saved.sessionId && (!session || (session.kind !== "ssh" && session.kind !== "local"))) return null; const tab: TerminalTab = session?.kind === "ssh" ? {id: makeId(), title: session.name, kind: "ssh", sessionId: session.id, connection: session} : localTab({...preferences, defaultShell: saved.profile ?? preferences.defaultShell}, session); return {...tab, pinned: saved.pinned, color: saved.color ?? undefined}; }); const restored = slots.filter(tab => tab !== null); setTabs(restored); setActiveTab(slots[previousWorkspace.active]?.id ?? restored[0]?.id ?? "");
     const layout = previousWorkspace.splitLayout;
     if (layout) {
       const ids = layout.tabs.flatMap(index => slots[index]?.id ?? []);
@@ -494,7 +499,7 @@ export default function App() {
   }
   return <div className={`app-shell ${workspaceFull ? "workspace-full" : ""}`}>
     <TextContextMenu language={lang}/>
-    <header className="topbar"><div className="brand"><img className="brand-logo" src="/termix.svg" alt=""/><span>Termi<span className="brand-x">X</span></span><span className="version">{version}</span></div><div className="topbar-actions">{previousWorkspace?.tabs.length ? <button className="settings-button" onClick={restoreWorkspace}>{ui("Restore workspace", "Arbeitsbereich wiederherstellen")}</button> : null}</div></header>
+    <header className="topbar"><div className="brand"><img className="brand-logo" src="/termix.svg" alt=""/><span>Termi<span className="brand-x">X</span></span><span className="version">{version}</span></div><div className="topbar-actions">{previousWorkspace?.tabs.length ? <button className="settings-button" disabled={!catalogReady || !preferences} onClick={restoreWorkspace}>{ui("Restore workspace", "Arbeitsbereich wiederherstellen")}</button> : null}</div></header>
     <nav className="workspace-tools" aria-label={ui("Workspace tools", "Werkzeugleiste")}>
       <button className="btn primary" disabled={!configured || busy} onClick={() => createSession()}><Plus size={16}/>{ui("New connection", "Neue Verbindung")}</button>
       <button className="btn secondary" disabled={!tabs.length} onClick={() => setLayout(true)}><Columns2 size={16}/>{ui("Split view", "Ansicht teilen")}</button>
@@ -581,7 +586,7 @@ export default function App() {
       onRunScript={command => sendSftpShellCommand(activeTransport, command)} theme={theme} onEdit={path => visible.editorOpenMode==="external"?setExternalRequest({id:activeTransport,path,nonce:makeId()}):setRemoteEditor({id:activeTransport,path})} onClose={() => setFilesOpen(false)}/></Suspense></div></>}</div>
       {activeTransport && (!filesOpen || listingsSettled.includes(activeTransport)) && <Suspense fallback={null}><RemoteMonitor key={activeTransport} id={activeTransport} language={lang}/></Suspense>}
       <footer className="statusbar"><span title={status ? errorText(status, lang) : ""}><Activity size={15}/>{status ? errorText(status, lang) : notice ? tr(notice) : tabs.find(tab => tab.id === activeTab)?.kind === "ssh" ? "SSH" : tr("localWorkspace")}</span><span><HardDrive size={15}/>{catalog.sessions.length} {tr("sessions")}</span><span>{tabs.find(tab => tab.id === activeTab)?.fontSize ?? visible.fontSize} px<span className="status-divider">/</span>UTF-8</span><div id="external-files-slot"/></footer>
-      {status && !modalOpen && <div className="workspace-notice" role="alert"><span>{errorText(status, lang)}</span>{status === "session_changed" && <button className="btn secondary" disabled={busy} onClick={() => void run(async () => { setCatalog(await reloadCatalog()); })}>{tr("reloadLibrary")}</button>}<button className="icon-button" aria-label={tr("closeDialog")} onClick={() => setStatus("")}><X size={17}/></button></div>}
+      {status && !modalOpen && <div className="workspace-notice" role="alert"><span>{errorText(status, lang)}</span>{status === "session_changed" && <button className="btn secondary" disabled={busy} onClick={() => void run(async () => { setCatalog(await reloadCatalog()); setCatalogReady(true); })}>{tr("reloadLibrary")}</button>}<button className="icon-button" aria-label={tr("closeDialog")} onClick={() => setStatus("")}><X size={17}/></button></div>}
     </main></div>
     {layout && <Modal title={ui("Split view", "Ansicht teilen")} closeLabel={tr("closeDialog")} onClose={() => setLayout(false)} footer={null}>
       <p className="hint split-availability">{tabs.length < 6 ? ui("Open more terminals to enable larger layouts.", "Öffne weitere Terminals für größere Ansichten.") : ui("Choose how open terminals are arranged.", "Wähle die Anordnung der offenen Terminals.")}</p>

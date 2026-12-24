@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 
 const LIMIT: usize = 8;
 const TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_KNOWN_HOSTS_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -172,9 +173,12 @@ impl SshManager {
     }
 
     fn pins(&self) -> Result<HashMap<String, Pin>, String> {
-        match std::fs::read(&self.pins_path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "known_hosts_invalid".into()),
+        match crate::atomic::read_bounded(&self.pins_path, MAX_KNOWN_HOSTS_BYTES) {
+            Ok(bytes) => {
+                serde_json::from_slice(&bytes).map_err(|_| "known_hosts_invalid".into())
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(HashMap::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Err("known_hosts_invalid".into()),
             Err(_) => Err("known_hosts_failed".into()),
         }
     }
@@ -351,6 +355,9 @@ impl SshManager {
             if !known {
                 pins.insert(endpoint(&pending.host, pending.port), pending.pin.clone());
                 let bytes = serde_json::to_vec_pretty(&pins).map_err(|_| "known_hosts_failed")?;
+                if bytes.len() > MAX_KNOWN_HOSTS_BYTES {
+                    return Err("known_hosts_failed".into());
+                }
                 crate::atomic::write(&self.pins_path, &bytes).map_err(|_| "known_hosts_failed")?;
             }
         }
