@@ -1,6 +1,21 @@
 import { test, expect } from "@playwright/test";
 import { mockDesktop, preview } from "./desktop";
 
+test("settings content scrolls without displaying a scrollbar", async ({page}) => {
+  await page.setViewportSize({width: 1000, height: 600});
+  await mockDesktop(page, true);
+  await page.goto("/");
+  await page.getByRole("button", {name: "Settings", exact: true}).click();
+  const dialog = page.getByRole("dialog", {name: "Your workspace"});
+  await dialog.getByRole("tab", {name: "Files", exact: true}).click();
+  const content = dialog.locator(".preferences-content");
+  await expect(content).toHaveCSS("scrollbar-width", "none");
+  await content.hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => content.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect(dialog.getByRole("button", {name: "Save changes"})).toBeInViewport();
+});
+
 test("custom shortcuts reject conflicts, persist and leave input fields alone", async ({page}) => {
   await mockDesktop(page, true);
   await page.goto("/");
