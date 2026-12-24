@@ -2,9 +2,13 @@
 
 Last reviewed: 2026-12-24
 
-## Current published baseline: v0.14.0
+## Current published baseline: v0.14.1
 
-[v0.14.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.0) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51560320943) passed for source commit `3165bd0c0b865507894313961e6dcfcf661e6381`. [Publication](https://github.com/TomateMozzarella/TermiX/actions/runs/51561401862) verified the source and build receipt before publishing the EXE, MSI, portable ZIP and checksums. The native suite passed 56 tests, the frontend unit suite 42 tests and the browser suite 91 tests.
+[v0.14.1](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.1) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51592102317) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51593945794) passed for commit `cd1527392133c72ed83238cbabc06e4f8127dc9a`. The native suite passed 57 tests and the browser suite passed 93 tests. Windows installer and portable checks passed, and the public EXE matched its published SHA-256 digest.
+
+## Previous published baseline: v0.14.0
+
+[v0.14.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.0) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51560320943) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51561401862). The native suite passed 56 tests, the frontend unit suite 42 tests and the browser suite 91 tests.
 
 ## Previous published baseline: v0.13.2
 
@@ -149,7 +153,7 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - Main pushes run native Windows integration, Linux metrics and frontend/browser checks. Installer and portable packaging and release publication run on explicit main workflow dispatch after approval, with the same exact-source tests and receipt validation.
 - Windows compiler caches are keyed by Cargo.lock, Rust toolchain and build purpose, with registry archives cached separately. Do not write a large new target cache for each source-only commit.
 
-### Changes on main after v0.14.0
+## v0.14.1 SFTP file management (published)
 
 - Hide the SFTP file list scrollbar in both views and preserve scrolling for long listings.
 - Offer confirmed deletion of files and empty folders in the remote SFTP context menu.
