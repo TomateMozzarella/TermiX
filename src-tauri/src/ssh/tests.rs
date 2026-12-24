@@ -669,10 +669,12 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
         .unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            if crate::document::reload_external(&terminal, &doc.token).unwrap()
-                == "external fixture edit"
-            {
-                break;
+            match crate::document::reload_external(&terminal, &doc.token) {
+                Ok(text) if text == "external fixture edit" => break,
+                Ok(_) => {}
+                // The editor can still be writing when the first read starts.
+                Err(error) if error == "editor_local_changed" => {}
+                Err(error) => panic!("Could not read the external editor copy: {error}"),
             }
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(20));
