@@ -28,10 +28,11 @@ test("SFTP context deletion confirms the clicked file or folder before refreshin
   await expect.poll(actions).toEqual([["/home/test/hello.txt", "delete"]]);
 
   await files.getByRole("button", {name: "docs", exact: true}).click({button: "right"});
-  await page.getByRole("menuitem", {name: "Delete empty folder"}).click();
+  await page.getByRole("menuitem", {name: "Delete folder"}).click();
   await expect(dialog).toContainText("/home/test/docs");
+  await expect(dialog).toContainText("all of its contents");
   await dialog.getByRole("button", {name: "Confirm", exact: true}).click();
-  await expect.poll(actions).toEqual([["/home/test/hello.txt", "delete"], ["/home/test/docs", "delete"]]);
+  await expect.poll(actions).toEqual([["/home/test/hello.txt", "delete"], ["/home/test/docs", "delete_tree"]]);
   await expect.poll(() => page.evaluate(() => {
     const calls: {command: string; args: {path?: string}}[] = (window as any).testCalls;
     const deleted = calls.findLastIndex(call => call.command === "sftp_file_action");
@@ -44,6 +45,7 @@ test("SFTP context deletion confirms the clicked file or folder before refreshin
   await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/home/test");
   await files.getByRole("button", {name: "Delete selected"}).click();
   await expect(dialog).toContainText("/home/test/docs");
+  await expect(dialog).toContainText("all of its contents");
   await dialog.getByRole("button", {name: "Cancel", exact: true}).last().click();
 
   await folder.click({button: "right"});

@@ -160,6 +160,10 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - Match the SFTP transfer progress track and fill to the workspace theme.
 - Select folders with one click for the toolbar actions. Open them with a double-click, Enter, or the context menu. Rename files and folders in place without replacing an existing target.
 
+## Changes on main after v0.14.1
+
+- Delete populated SFTP folders through the toolbar or context menu after explicit confirmation of the remote path and its contents. Inspect the tree before deletion, reject links and special files, and refresh after an incomplete deletion.
+
 ## External v0.14.0 follow-up review
 
 The review covers source commit `8ab3795`. Prioritize reproducible compatibility problems and recovery validation while preserving existing safeguards.

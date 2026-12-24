@@ -663,9 +663,23 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     crate::sftp::rename_entry(&terminal, &format!("/{folder}"), &renamed).unwrap();
     assert!(!local_folder.exists());
     assert_eq!(std::fs::read_to_string(renamed_folder.join("keep.txt")).unwrap(), "keep");
-    std::fs::remove_file(renamed_folder.join("keep.txt")).unwrap();
-    crate::sftp::file_action(&terminal, &format!("/{renamed}"), "delete").unwrap();
+    let child = renamed_folder.join("nested");
+    std::fs::create_dir(&child).unwrap();
+    std::fs::write(child.join(".hidden.txt"), b"nested contents").unwrap();
+    assert!(crate::sftp::file_action(&terminal, "/", "delete_tree").is_err());
+    assert!(crate::sftp::file_action(&terminal, &format!("/{renamed}/.."), "delete_tree").is_err());
+    assert!(child.join(".hidden.txt").is_file());
+    let deep = (0..33).fold(renamed_folder.clone(), |parent, _| parent.join("d"));
+    std::fs::create_dir_all(&deep).unwrap();
+    assert_eq!(
+        crate::sftp::file_action(&terminal, &format!("/{renamed}"), "delete_tree").unwrap_err(),
+        "sftp_too_many"
+    );
+    assert!(child.join(".hidden.txt").is_file());
+    std::fs::remove_dir_all(renamed_folder.join("d")).unwrap();
+    crate::sftp::file_action(&terminal, &format!("/{renamed}"), "delete_tree").unwrap();
     assert!(!renamed_folder.exists());
+    assert_eq!(std::fs::read_to_string(&fixture_file).unwrap(), "original ö\r\n");
     crate::document::save(&terminal, &doc.token, "updated\r\n".into()).unwrap();
     assert_eq!(std::fs::read_to_string(&fixture_file).unwrap(), "updated\r\n");
     assert!(!std::fs::read_dir(fixture.join("remote-files"))

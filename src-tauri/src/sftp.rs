@@ -968,9 +968,99 @@ pub fn file_action(terminal: &SshTerminal, value: &str, action: &str) -> Result<
                 _ => Err("sftp_type".into()),
             }
         }
+        "delete_tree" => delete_tree(terminal, sftp, value),
         _ => Err("sftp_path".into()),
     }
 }
+
+fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<(), String> {
+    const ENTRY_LIMIT: usize = 5000;
+    const DEPTH_LIMIT: usize = 32;
+    let tail = root.strip_prefix('/').ok_or("sftp_path")?;
+    for name in tail.split('/') {
+        validate_name(name)?;
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let mut pending = vec![(root.to_owned(), 0)];
+    let mut plan = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    while let Some((value, depth)) = pending.pop() {
+        if Instant::now() >= deadline {
+            return Err("sftp_timeout".into());
+        }
+        if depth > DEPTH_LIMIT || !seen.insert(value.clone()) {
+            return Err("sftp_too_many".into());
+        }
+        let target = path(&value)?;
+        let stat = retry(terminal, None, || sftp.lstat(&target))?;
+        let kind = stat.perm.unwrap_or(0) & 0o170000;
+        if !matches!(kind, 0o040000 | 0o100000) || (depth == 0 && kind != 0o040000) {
+            return Err("sftp_type".into());
+        }
+        let canonical = retry(terminal, None, || sftp.realpath(&target))?;
+        if remote_string(&canonical)? != value {
+            return Err("sftp_delete_changed".into());
+        }
+        plan.push((value.clone(), kind));
+        if kind != 0o040000 {
+            continue;
+        }
+        let mut directory = Handle {
+            file: retry(terminal, None, || sftp.opendir(&target))?,
+            terminal,
+            closed: false,
+        };
+        loop {
+            if Instant::now() >= deadline {
+                return Err("sftp_timeout".into());
+            }
+            let (name, _) = match retry(terminal, None, || directory.readdir()) {
+                Ok(entry) => entry,
+                Err(error) if error == "sftp_eof" => break,
+                Err(error) => return Err(error),
+            };
+            let name = name.to_str().ok_or("sftp_path")?;
+            if matches!(name, "." | "..") {
+                continue;
+            }
+            validate_name(name)?;
+            if plan.len() + pending.len() >= ENTRY_LIMIT {
+                return Err("sftp_too_many".into());
+            }
+            pending.push((format!("{value}/{name}"), depth + 1));
+        }
+    }
+
+    // Parents enter the plan before their children. Delete in reverse order
+    // and recheck each path before mutation in case the tree changed.
+    for (removed, (value, kind)) in plan.into_iter().rev().enumerate() {
+        let result = (|| {
+            if Instant::now() >= deadline {
+                return Err("sftp_timeout".into());
+            }
+            let target = path(&value)?;
+            let current = retry(terminal, None, || sftp.lstat(&target))?;
+            let canonical = retry(terminal, None, || sftp.realpath(&target))?;
+            if current.perm.unwrap_or(0) & 0o170000 != kind || remote_string(&canonical)? != value {
+                return Err("sftp_delete_changed".into());
+            }
+            if kind == 0o040000 {
+                retry(terminal, None, || sftp.rmdir(&target))
+            } else {
+                retry(terminal, None, || sftp.unlink(&target))
+            }
+        })();
+        if let Err(error) = result {
+            if removed > 0 || error == "sftp_timeout" {
+                return Err("sftp_delete_partial".into());
+            }
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
 pub fn rename_entry(terminal: &SshTerminal, value: &str, name: &str) -> Result<(), String> {
     validate_name(name)?;
     let (parent, old_name) = value.rsplit_once('/').ok_or("sftp_path")?;

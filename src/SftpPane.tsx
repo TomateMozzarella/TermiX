@@ -284,15 +284,16 @@ export function SftpPane({
   async function deleteEntry(entry: Entry) {
     if (busy || running || entry.link) return;
     const prompt = entry.directory
-      ? ui("Delete this empty folder on the server?", "Diesen leeren Ordner auf dem Server löschen?")
+      ? ui("Permanently delete this folder and all of its contents on the server?", "Diesen Ordner und seinen gesamten Inhalt dauerhaft auf dem Server löschen?")
       : ui("Delete this file on the server?", "Diese Datei auf dem Server löschen?");
     if (!await confirmation.confirm(`${prompt} ${entry.path}`) || !alive.current) return;
     setBusy(true);
     setError("");
     try {
-      await sftpApi.fileAction({id, path: entry.path, action: "delete"});
+      await sftpApi.fileAction({id, path: entry.path, action: entry.directory ? "delete_tree" : "delete"});
       if (alive.current) await navigate(currentPath.current);
     } catch (error) {
+      if (alive.current && String(error) === "sftp_delete_partial") await navigate(currentPath.current);
       failure(error);
     } finally {
       if (alive.current && !navigating.current) setBusy(false);
@@ -335,7 +336,7 @@ export function SftpPane({
       ]),
       {icon: Pencil, label: entry.directory ? ui("Rename folder", "Ordner umbenennen") : ui("Rename file", "Datei umbenennen"),
         action: () => { setRenameError(""); setRename({entry, name: entry.name}); }},
-      {icon: Trash2, label: entry.directory ? ui("Delete empty folder", "Leeren Ordner löschen") : ui("Delete file", "Datei löschen"),
+      {icon: Trash2, label: entry.directory ? ui("Delete folder", "Ordner löschen") : ui("Delete file", "Datei löschen"),
         action: () => void deleteEntry(entry)},
     ];
   }
@@ -395,7 +396,7 @@ export function SftpPane({
       </div>
       <div className="sftp-tool-group" role="group" aria-label={ui("Manage", "Verwalten")}>
       <button className="icon-button" aria-label={tr("refresh")} title={tr("refresh")} disabled={busy||running} onClick={()=>void refreshDirectory(input)}><RefreshCw size={18}/></button>
-      <button className="icon-button" aria-label={language==="de"?"Auswahl löschen":"Delete selected"} title={language==="de"?"Auswahl löschen (Ordner müssen leer sein)":"Delete selected (folders must be empty)"} disabled={busy||running||!selected||selected.link} onClick={() => { if (selected) void deleteEntry(selected); }}><Trash2 size={18}/></button>
+      <button className="icon-button" aria-label={ui("Delete selected", "Auswahl löschen")} title={ui("Delete selected", "Auswahl löschen")} disabled={busy||running||!selected||selected.link} onClick={() => { if (selected) void deleteEntry(selected); }}><Trash2 size={18}/></button>
       </div>
       <div className="sftp-tool-group" role="group" aria-label={ui("Display", "Anzeige")}>
       <button className="icon-button" aria-pressed={showHidden} aria-label={ui("Show hidden files and folders", "Versteckte Dateien und Ordner anzeigen")} title={ui("Show hidden files and folders", "Versteckte Dateien und Ordner anzeigen")} onClick={() => {
