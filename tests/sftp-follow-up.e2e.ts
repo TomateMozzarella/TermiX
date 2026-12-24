@@ -108,11 +108,21 @@ test("SFTP retries busy listings, remembers its folder and follows shell reports
   });
   await expect(files.getByRole("alert")).toBeVisible();
   await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv/project");
+  await page.evaluate(() => { (window as any).sftpFailure = undefined; });
+  await files.getByRole("button", {name: "Open / refresh directory"}).click();
+  await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv");
+  await expect(files.getByRole("alert")).toHaveCount(0);
+
+  await page.evaluate(() => {
+    (window as any).sftpFailure = "sftp_failed";
+    (window as any).terminalOutput = "\x1b]7;file://example.test/srv/project\x07";
+  });
+  await expect(files.getByRole("alert")).toBeVisible();
   await page.evaluate(() => {
     (window as any).sftpFailure = undefined;
-    (window as any).terminalOutput = "\x1b]7;file://example.test/srv\x07";
+    (window as any).terminalOutput = "\x1b]7;file://example.test/srv/project\x07";
   });
-  await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv");
+  await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv/project");
   await expect(files.getByRole("alert")).toHaveCount(0);
 });
 

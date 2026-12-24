@@ -109,6 +109,7 @@ Last reviewed: 2026-12-22
 
 - **Session folders collapsed by default.** Individual session folders start collapsed on every launch and newly created folders default to collapsed. Search still finds sessions in closed folders.
 - **Clipboard notice without terminal layout shift.** Clipboard notices now overlay their affected terminal in workspace and detached windows. Showing or dismissing the notice does not occupy layout space.
+- **SFTP folder following.** Refresh retries a failed shell-reported folder while preserving the previous listing. Verify the behavior on the reported Pi and Docker hosts.
 
 - **Recovery.** New external-editor copies and their local recovery records reside in the app data directory. On restart TermiX lists recoverable file paths for manual recovery and comparison. Automatic upload and removal of abandoned copies remain excluded; older temporary copies remain discoverable manually.
 - **IPC structure.** The Rust commands are now organized into eight feature modules. All fallible Rust IPC handlers use AppError at the boundary, preserving serialized codes. React components call typed feature services; CI checks registered handler names, permissions and service coverage. Automatically generated Rust/TypeScript payload declarations remain open.

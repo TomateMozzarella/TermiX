@@ -58,6 +58,7 @@ export function SftpPane({
   const [tree, setTree] = useState<Record<string, Entry[]>>({}), [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const follow = viewState.follow ?? defaultFollow;
   const attemptedFolder = useRef<TerminalFolderReport>();
+  const failedFollow = useRef<TerminalFolderReport>();
   const refreshedRevision = useRef(refreshRevision);
   const previousDetails = useRef(details);
   const [script, setScript] = useState<{ path: string; command: string } | null>(null);
@@ -67,8 +68,9 @@ export function SftpPane({
   const epoch = useRef(0), alive = useRef(true), currentPath = useRef(listing.path);
   const navigating = useRef(false);
   const failure = (value: unknown) => { if (alive.current) setError(String(value)); };
-  async function navigate(path: string, report?: TerminalFolderReport) {
+  async function navigate(path: string, report?: TerminalFolderReport, following = false) {
     const request = ++epoch.current; navigating.current = true; setBusy(true); setError("");
+    failedFollow.current = undefined;
     try {
       for (let attempt = 0; alive.current && epoch.current === request; attempt++) {
         let result: Listing;
@@ -96,7 +98,12 @@ export function SftpPane({
         return;
       }
     }
-    catch (e) { if (epoch.current === request) failure(e); }
+    catch (e) {
+      if (epoch.current === request) {
+        if (following) failedFollow.current = report;
+        failure(e);
+      }
+    }
     finally {
       if (alive.current && epoch.current === request) {
         navigating.current = false;
@@ -113,7 +120,7 @@ export function SftpPane({
       // A configured start path wins over a report received during login.
       attemptedFolder.current = terminalFolder;
       void navigate(initialPath, terminalFolder);
-    } else if (!(follow && terminalFolder && viewState.lastFollowed !== terminalFolder)) {
+    } else if (!(follow && terminalFolder && viewState.lastFollowed?.path !== terminalFolder.path)) {
       void navigate(viewState.listing?.path ?? initialPath);
     }
     let timer: ReturnType<typeof setTimeout>;
@@ -178,17 +185,25 @@ export function SftpPane({
     if (!follow) {
       viewState.lastFollowed = undefined;
       attemptedFolder.current = undefined;
+      failedFollow.current = undefined;
       return;
     }
-    if (!terminalFolder || running || busy || viewState.lastFollowed?.path === terminalFolder.path
+    if (!terminalFolder || running || busy || navigating.current || viewState.lastFollowed?.path === terminalFolder.path
       || attemptedFolder.current === terminalFolder) return;
     attemptedFolder.current = terminalFolder;
     if (terminalFolder.path === currentPath.current && viewState.listing) {
       viewState.lastFollowed = terminalFolder;
     } else {
-      void navigate(terminalFolder.path, terminalFolder);
+      void navigate(terminalFolder.path, terminalFolder, true);
     }
   }, [follow, terminalFolder, running, busy]);
+
+  function refreshDirectory(path: string) {
+    if (follow && terminalFolder && terminalFolder === failedFollow.current && path === currentPath.current) {
+      return navigate(terminalFolder.path, terminalFolder, true);
+    }
+    return navigate(path);
+  }
 
   useEffect(() => {
     if (busy || running || navigating.current || refreshedRevision.current === refreshRevision) return;
@@ -315,7 +330,7 @@ export function SftpPane({
       <button className="icon-button" aria-label={language==="de"?"Neuer Ordner":"New folder"} title={language==="de"?"Neuer Ordner":"New folder"} disabled={busy||running} onClick={()=>{setError("");setNewFolder("");}}><FolderPlus size={18}/></button>
       </div>
       <div className="sftp-tool-group" role="group" aria-label={ui("Manage", "Verwalten")}>
-      <button className="icon-button" aria-label={tr("refresh")} title={tr("refresh")} disabled={busy||running} onClick={()=>void navigate(input)}><RefreshCw size={18}/></button>
+      <button className="icon-button" aria-label={tr("refresh")} title={tr("refresh")} disabled={busy||running} onClick={()=>void refreshDirectory(input)}><RefreshCw size={18}/></button>
       <button className="icon-button" aria-label={language==="de"?"Auswahl löschen":"Delete selected"} title={language==="de"?"Auswahl löschen (Ordner müssen leer sein)":"Delete selected (folders must be empty)"} disabled={busy||running||!selected||selected.link} onClick={async()=>{if(!selected||!await confirmation.confirm((language==="de"?"Auf dem Server löschen? ":"Delete on server? ")+selected.path))return;setBusy(true);void sftpApi.fileAction({id,path:selected.path,action:"delete"}).then(()=>navigate(listing.path)).catch(failure).finally(()=>setBusy(false));}}><Trash2 size={18}/></button>
       </div>
       <div className="sftp-tool-group" role="group" aria-label={ui("Display", "Anzeige")}>
@@ -401,7 +416,7 @@ export function SftpPane({
     </Modal>}
     <div className="sftp-drop" onDragOver={e => { if (!running && e.dataTransfer.types.includes("application/x-termix-remote")) e.preventDefault(); }} onDrop={e => { e.preventDefault(); try { const item = JSON.parse(e.dataTransfer.getData("application/x-termix-remote")); if (item.id === id && typeof item.path === "string" && !running) void download(item.path); } catch { /* unrelated drag */ } }}><Download size={17}/>{tr("dropDownload")}</div>
     </div>{progress && <div className="sftp-progress" role="status"><div><span>{progress.name} · {currentConflict ? ui("Waiting for your choice", "Warte auf deine Entscheidung") : message(progress.state)}</span>{running && !currentConflict && <button className="btn secondary" onClick={() => void sftpApi.pause({id, transfer: progress.id, paused: !paused}).catch(failure)}>{paused ? ui("Resume", "Fortsetzen") : ui("Pause", "Pausieren")}</button>}{running && <button className="btn secondary" onClick={() => void sftpApi.cancel({ id, transfer: progress.id }).catch(failure)}>{tr("cancel")}</button>}</div><progress max={Math.max(progress.total, progress.bytes, 1)} value={progress.bytes}/><small>{progress.bytes.toLocaleString(language)} / {progress.total.toLocaleString(language)} B</small>{!!progress.skippedLinks && <small>{language==="de"?"Übersprungene Verknüpfungen/Spezialdateien: ":"Skipped links/special files: "}{progress.skippedLinks}</small>}</div>}
-    {context && <ContextMenu {...context} onClose={() => setContext(null)} items={[{ label: language === "de" ? "Übertragung" : "Transfer", heading: true }, { icon: FolderPlus, label: language === "de" ? "Neuer Ordner" : "New folder", action: () => { setError(""); setNewFolder(""); } }, { icon: Upload, label: tr("upload"), action: () => void upload() }, {icon: Upload,label:language==="de"?"Ordner hochladen":"Upload folder",action:()=>void uploadFolder()}, { label: language === "de" ? "Navigation" : "Navigation", heading: true }, { icon: RefreshCw, label: tr("refresh"), action: () => void navigate(listing.path) }, { icon: Folder, label: ui("Open SFTP start folder", "SFTP-Startordner öffnen"), action: () => void navigate(initialPath) }, ...(context.entry && !context.entry.directory && !context.entry.link ? [{ label: language === "de" ? "Ausgewählte Datei" : "Selected file", heading: true }, { icon: Pencil, label: language === "de" ? "Bearbeiten" : "Edit", action: () => onEdit(context.entry!.path) }, { icon: Download, label: tr("download"), action: () => void download(context.entry!.path) }, ...(eligibleScript(context.entry) ? [{ icon: Play, label: ui("Run script", "Skript ausführen"), action: () => void runScript(context.entry!) }] : [])] : []) ]}/>}
+    {context && <ContextMenu {...context} onClose={() => setContext(null)} items={[{ label: language === "de" ? "Übertragung" : "Transfer", heading: true }, { icon: FolderPlus, label: language === "de" ? "Neuer Ordner" : "New folder", action: () => { setError(""); setNewFolder(""); } }, { icon: Upload, label: tr("upload"), action: () => void upload() }, {icon: Upload,label:language==="de"?"Ordner hochladen":"Upload folder",action:()=>void uploadFolder()}, { label: language === "de" ? "Navigation" : "Navigation", heading: true }, { icon: RefreshCw, label: tr("refresh"), action: () => void refreshDirectory(listing.path) }, { icon: Folder, label: ui("Open SFTP start folder", "SFTP-Startordner öffnen"), action: () => void navigate(initialPath) }, ...(context.entry && !context.entry.directory && !context.entry.link ? [{ label: language === "de" ? "Ausgewählte Datei" : "Selected file", heading: true }, { icon: Pencil, label: language === "de" ? "Bearbeiten" : "Edit", action: () => onEdit(context.entry!.path) }, { icon: Download, label: tr("download"), action: () => void download(context.entry!.path) }, ...(eligibleScript(context.entry) ? [{ icon: Play, label: ui("Run script", "Skript ausführen"), action: () => void runScript(context.entry!) }] : [])] : []) ]}/>}
     {newFile!==null&&<Modal title={language==="de"?"Neue Datei":"New file"} closeLabel={tr("cancel")} busy={busy} onClose={()=>setNewFile(null)} footer={<button className="btn primary" disabled={busy||!newFile.trim()||(newFile.includes("/")||newFile.includes(String.fromCharCode(92)))||newFile==="."||newFile===".."} onClick={()=>{setBusy(true);setError("");void sftpApi.fileAction({id,path:(listing.path.endsWith("/")?listing.path.slice(0,-1):listing.path)+"/"+newFile,action:"create"}).then(()=>{setNewFile(null);return navigate(listing.path);}).catch(failure).finally(()=>setBusy(false));}}>{language==="de"?"Erstellen":"Create"}</button>}><label className="field"><span>{language==="de"?"Dateiname":"File name"}</span><input value={newFile} maxLength={255} onChange={e=>setNewFile(e.target.value)} autoFocus/></label>{error&&<p role="alert">{message(error)}</p>}</Modal>}
     {newFolder !== null && <Modal title={language === "de" ? "Neuer Ordner" : "New folder"} closeLabel={tr("cancel")} busy={busy} onClose={() => setNewFolder(null)} footer={<button className="btn primary" disabled={busy || !newFolder.trim()} onClick={() => { setBusy(true); setError(""); void sftpApi.mkdir({ id, directory: listing.path, name: newFolder }).then(() => { setNewFolder(null); return navigate(listing.path); }).catch(failure).finally(() => setBusy(false)); }}>{language === "de" ? "Erstellen" : "Create"}</button>}><label className="field"><span>{language === "de" ? "Ordnername" : "Folder name"}</span><input value={newFolder} onChange={e => setNewFolder(e.target.value)} autoFocus/></label>{error && <p className="preferences-error" role="alert">{message(error)}</p>}</Modal>}
   </section>;
