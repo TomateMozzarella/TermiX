@@ -23,5 +23,6 @@
 ## Delivery on main
 
 - Integrate completed work directly on `main`. For application changes, verify the automatic Windows build starts and test the exact source. Publish only after required checks and source/hash receipt pass; never overwrite existing release tags or assets. Docs-only changes do not bump versions or rebuild releases.
+- When publication is requested, a commit message ending in `[windows-release]` on `main` requests packaging and publication after the required checks pass. Use the marker only on the source intended for release. Manual workflow dispatch remains available.
 - Keep the installer and portable packages working, including upgrade/data preservation and the `.ico` bundle. Update the roadmap, README, release notes and visual material when relevant. Link to downloadable GitHub Release assets (EXE, MSI, portable ZIP), not instructions to compile locally; provide the EXE directly where appropriate if a private artifact link fails.
 - Separate published behavior, tests actually run and manual checks still open. CI success is not an independent security audit.

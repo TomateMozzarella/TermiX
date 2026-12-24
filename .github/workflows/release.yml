@@ -17,7 +17,9 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.id == github.event.repository.id &&
       github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.event == 'workflow_dispatch'))
+      (github.event.workflow_run.event == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      endsWith(github.event.workflow_run.head_commit.message, '[windows-release]')))))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
