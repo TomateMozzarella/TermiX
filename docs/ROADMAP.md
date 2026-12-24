@@ -2,7 +2,11 @@
 
 Last reviewed: 2026-12-24
 
-## Current published baseline: v0.14.2
+## Current published baseline: v0.14.3
+
+[v0.14.3](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.3) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51669414944) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51672770495) for commit `1f8de26f1b851e06008c71bc3424f2d624e36300`. The Windows integration suite passed 58 tests and the local browser suite passed 97 tests. The public EXE, MSI and portable ZIP matched the published SHA-256 digests.
+
+## Previous published baseline: v0.14.2
 
 [v0.14.2](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.2) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51599600733) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51601692620) for commit `ffd22bf2c6f7311aaa2f21550a03855eac448907`. The EXE, MSI and portable ZIP were downloaded and their SHA-256 digests verified.
 
@@ -171,7 +175,7 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - Add regex search and reviewed replacement across open editable server files. Each tab retains its explicit save and undo workflow.
 - Make abandoned external working copies individually discardable with confirmation and a lease protecting active copies.
 
-## v0.14.3 SFTP follow-up
+## v0.14.3 SFTP and tooling follow-up (published)
 
 - Keep folder navigation and directory refresh available during a transfer or recursive deletion over a dedicated read-only SFTP channel. Keep file operations that could conflict serialized.
 - Give transfer captions a stable height and show the full path in the filename tooltip.
