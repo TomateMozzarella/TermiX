@@ -1,6 +1,44 @@
 import { test, expect } from "@playwright/test";
 import { mockDesktop, preview } from "./desktop";
 
+test("SFTP context deletion confirms the clicked file or folder before refreshing", async ({page}) => {
+  await mockDesktop(page, true, false, true);
+  await page.addInitScript(() => {
+    const mock = window as any;
+    mock.hostStatus = "known";
+    mock.savedSessions = [{id: "ssh", name: "Example", host: "example.test", port: 22, username: "test", kind: "ssh", group: ""}];
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Open session: Example"}).click();
+  await page.getByRole("button", {name: "Connect", exact: true}).click();
+  const files = page.getByRole("region", {name: "Files", exact: true});
+  const dialog = page.getByRole("dialog", {name: "Confirm changes"});
+  const actions = () => page.evaluate(() => (window as any).testCalls
+    .filter((call: {command: string}) => call.command === "sftp_file_action")
+    .map((call: {args: {path: string; action: string}}) => [call.args.path, call.args.action]));
+  const file = files.getByRole("button", {name: "hello.txt 15 B", exact: true});
+  await file.click({button: "right"});
+  await page.getByRole("menuitem", {name: "Delete file"}).click();
+  await expect(dialog).toContainText("/home/test/hello.txt");
+  await dialog.getByRole("button", {name: "Cancel", exact: true}).last().click();
+  expect(await actions()).toEqual([]);
+  await file.click({button: "right"});
+  await page.getByRole("menuitem", {name: "Delete file"}).click();
+  await dialog.getByRole("button", {name: "Confirm", exact: true}).click();
+  await expect.poll(actions).toEqual([["/home/test/hello.txt", "delete"]]);
+
+  await files.getByRole("button", {name: "docs", exact: true}).click({button: "right"});
+  await page.getByRole("menuitem", {name: "Delete empty folder"}).click();
+  await expect(dialog).toContainText("/home/test/docs");
+  await dialog.getByRole("button", {name: "Confirm", exact: true}).click();
+  await expect.poll(actions).toEqual([["/home/test/hello.txt", "delete"], ["/home/test/docs", "delete"]]);
+  await expect.poll(() => page.evaluate(() => {
+    const calls: {command: string; args: {path?: string}}[] = (window as any).testCalls;
+    const deleted = calls.findLastIndex(call => call.command === "sftp_file_action");
+    return calls.slice(deleted + 1).some(call => call.command === "sftp_list" && call.args.path === "/home/test");
+  })).toBe(true);
+});
+
 test("long SFTP lists scroll without a visible scrollbar in both views", async ({page}) => {
   await page.setViewportSize({width: 1000, height: 600});
   await mockDesktop(page, true, false, true);

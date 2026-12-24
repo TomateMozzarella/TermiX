@@ -152,6 +152,7 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 ### Changes on main after v0.14.0
 
 - Hide the SFTP file list scrollbar in both views and preserve scrolling for long listings.
+- Offer confirmed deletion of files and empty folders in the remote SFTP context menu.
 
 ## External v0.14.0 follow-up review
 
