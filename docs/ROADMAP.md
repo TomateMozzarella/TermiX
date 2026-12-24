@@ -1,10 +1,14 @@
 # TermiX – Product Roadmap and Project Handoff
 
-Last reviewed: 2026-12-22
+Last reviewed: 2026-12-24
 
-## Current published baseline: v0.13.2
+## Current published baseline: v0.14.0
 
-[v0.13.2](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.13.2) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51133877577) passed for source commit `fc2268a14bda482101946cbf3e06e1f93da4293b`. [Publication](https://github.com/TomateMozzarella/TermiX/actions/runs/51135384127) verified the source and build receipt before publishing the EXE, MSI, portable ZIP, and checksums. The native suite passed 49 tests, the frontend unit suite 41 tests, and the production browser suite 87 tests. Manual testing with the user's Pi and additional Windows installations remains open.
+[v0.14.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.0) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51560320943) passed for source commit `3165bd0c0b865507894313961e6dcfcf661e6381`. [Publication](https://github.com/TomateMozzarella/TermiX/actions/runs/51561401862) verified the source and build receipt before publishing the EXE, MSI, portable ZIP and checksums. The native suite passed 56 tests, the frontend unit suite 42 tests and the browser suite 91 tests.
+
+## Previous published baseline: v0.13.2
+
+[v0.13.2](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.13.2) passed its [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51133877577) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51135384127). The native suite passed 49 tests, the frontend unit suite 41 tests and the browser suite 87 tests.
 
 - A saved SSH session can sign in with an opt-in Windows Credential Manager password after host-key verification. New or changed host keys still require confirmation; missing or rejected passwords fall back to manual sign-in.
 - The integrated editor briefly retries an open when SFTP or monitoring is busy and keeps identically named files in separate tabs by full path.
@@ -105,12 +109,13 @@ Last reviewed: 2026-12-22
 - **SFTP details.** Optional compact table with aligned name, size, owner, group, access and modification columns, horizontal scrolling at narrow widths, symbolic permissions and octal tooltip. Resolve owner and group names on supporting OpenSSH servers, fall back to numeric IDs, and leave unavailable cells empty.
 - **SFTP toolbar.** Distribute four action groups across the available width in softly tinted groups with symmetric padding. All previous file actions and tooltips remain available.
 
-## v0.14.0 workspace and architecture update (candidate)
+## v0.14.0 workspace and architecture update (published)
 
 - **Session folders collapsed by default.** Individual session folders start collapsed on every launch and newly created folders default to collapsed. Search still finds sessions in closed folders.
 - **Clipboard notice without terminal layout shift.** Clipboard notices now overlay their affected terminal in workspace and detached windows. Showing or dismissing the notice does not occupy layout space.
-- **SFTP folder following.** Refresh retries a failed shell-reported folder while preserving the previous listing. Verify the behavior on the reported Pi and Docker hosts.
-- **Installed baseline smoke test.** v0.13.2 opened the Pi's account home and listed the Prusa Connect subdirectory over SFTP. Docker directory listing, shell-driven folder changes and replacement on the affected host still need live verification.
+- **Settings.** Hide the visible scrollbar and preserve scrolling within the fixed settings panel.
+- **SFTP folder following.** Refresh retries a failed shell-reported folder while preserving the previous listing.
+- **Installed baseline smoke test.** v0.13.2 opened the Pi's account home and listed the Prusa Connect subdirectory. On Docker, the verified session listed remote files, followed `cd` after session-only Bash reporting was enabled, and replaced a dedicated test upload. The listing updated from 28 to 74 bytes and reloading the file from the server showed the replacement text.
 - **Workspace references.** Wait for the session catalog before restoring or saving workspace tabs. Skip missing session references on restore and exclude deleted sessions from later snapshots without closing live tabs.
 
 - **Recovery.** New external-editor copies and their local recovery records reside in the app data directory. On restart TermiX lists recoverable file paths for manual recovery and comparison. Automatic upload and removal of abandoned copies remain excluded; older temporary copies remain discoverable manually.
@@ -134,7 +139,7 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - Keep Rust for networking, OS integration, validation and security, and TypeScript/React for xterm.js, Monaco and the interface. Retain the current Tauri separation.
 - v0.14.0 routes address previews and normalization plus OpenSSH, PuTTY and MobaXterm import parsing through Rust. The TypeScript implementations are test-only IPC fixtures. Native parser tests cover explicit host/user entries, proxy exclusion, UTF-16 PuTTY and MobaXterm bookmarks.
 - The Rust IPC command module is split by feature in v0.14.0. Continue splitting oversized frontend and backend implementations where justified. Consolidate Windows platform integration. Assess the purpose of the tracked foundation archive and existing Linux stubs, including vault, files, ping, shortcuts, clipboard and RDP.
-- The v0.14.0 candidate uses AppError at the IPC boundary and typed feature services throughout the frontend. Introduce a generated Rust/TypeScript payload contract (evaluate tauri-specta or ts-rs). Preserve existing compatibility and localized error messages.
+- v0.14.0 uses AppError at the IPC boundary and typed feature services throughout the frontend. Introduce a generated Rust/TypeScript payload contract (evaluate tauri-specta or ts-rs). Preserve existing compatibility and localized error messages.
 - v0.14.0 adopts binary output responses and retains pull backpressure. Measure real workloads and evaluate streaming channels plus binary input. Review tunnel polling and shared SSH lock contention. The documented libssh2 timeout limitation during tunnel channel/listener creation remains open.
 - Preference and workspace writes now use a stable cross-process lock. Preference, workspace and command-library saves compare snapshots under the writer lock; the session catalog already checks revisions. The host-key store rejects files above 16 MiB and applies the same limit to writes. Remaining persistence work includes stale references beyond workspace tabs, strict session schema fields and typed enums. Consider migrations with backward-compatible fixtures before changing data formats.
 - Evaluate consolidation of build/release helpers (Python with minimal Windows PowerShell wrappers, or a Rust xtask if justified). Keep the existing Paramiko SSH fixture where it is practical. Preserve package verification, checksums and release automation.
@@ -143,7 +148,6 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 
 - Main pushes run native Windows integration, Linux metrics and frontend/browser checks. Installer and portable packaging and release publication run on explicit main workflow dispatch after approval, with the same exact-source tests and receipt validation.
 - Windows compiler caches are keyed by Cargo.lock, Rust toolchain and build purpose, with registry archives cached separately. Do not write a large new target cache for each source-only commit.
-- v0.14.0 remains a candidate while the user asks for further roadmap work before publication.
 
 ## Recent releases and historical milestones
 
