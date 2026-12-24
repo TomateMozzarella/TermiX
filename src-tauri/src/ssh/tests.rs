@@ -650,9 +650,22 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     std::fs::write(local_folder.join("keep.txt"), "keep").unwrap();
     assert!(crate::sftp::file_action(&terminal, &format!("/{folder}"), "delete").is_err());
     assert!(local_folder.join("keep.txt").is_file());
-    std::fs::remove_file(local_folder.join("keep.txt")).unwrap();
-    crate::sftp::file_action(&terminal, &format!("/{folder}"), "delete").unwrap();
+    let renamed = format!("renamed-{folder}");
+    let renamed_folder = fixture.join("remote-files").join(&renamed);
+    std::fs::create_dir(&renamed_folder).unwrap();
+    assert_eq!(
+        crate::sftp::rename_entry(&terminal, &format!("/{folder}"), &renamed).unwrap_err(),
+        "sftp_rename_exists"
+    );
+    assert!(local_folder.join("keep.txt").is_file());
+    std::fs::remove_dir(&renamed_folder).unwrap();
+    assert!(crate::sftp::rename_entry(&terminal, &format!("/{folder}"), "../invalid").is_err());
+    crate::sftp::rename_entry(&terminal, &format!("/{folder}"), &renamed).unwrap();
     assert!(!local_folder.exists());
+    assert_eq!(std::fs::read_to_string(renamed_folder.join("keep.txt")).unwrap(), "keep");
+    std::fs::remove_file(renamed_folder.join("keep.txt")).unwrap();
+    crate::sftp::file_action(&terminal, &format!("/{renamed}"), "delete").unwrap();
+    assert!(!renamed_folder.exists());
     crate::document::save(&terminal, &doc.token, "updated\r\n".into()).unwrap();
     assert_eq!(std::fs::read_to_string(&fixture_file).unwrap(), "updated\r\n");
     assert!(!std::fs::read_dir(fixture.join("remote-files"))
@@ -683,6 +696,14 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
         assert_eq!(recovered.len(), 1);
         assert_eq!(recovered[0].remote_path, doc.path);
         assert_eq!(std::fs::read_to_string(&recovered[0].local_path).unwrap(), "external fixture edit");
+        let record = std::path::Path::new(&recovered[0].local_path).parent().unwrap()
+            .parent().unwrap().join("recovery.json");
+        let valid_record = std::fs::read(&record).unwrap();
+        let mut invalid_record: serde_json::Value = serde_json::from_slice(&valid_record).unwrap();
+        invalid_record["remotePath"] = serde_json::json!("/invalid\npath");
+        std::fs::write(&record, serde_json::to_vec(&invalid_record).unwrap()).unwrap();
+        assert!(crate::document::recovery_copies(&dir).unwrap().is_empty());
+        std::fs::write(&record, valid_record).unwrap();
         let changed = crate::document::external_state(&terminal, &doc.token, "").unwrap();
         assert_eq!(changed.text.as_deref(), Some("external fixture edit"));
         assert!(

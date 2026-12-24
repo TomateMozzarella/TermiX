@@ -10,6 +10,7 @@ editor_type: ["Only regular UTF-8 text files up to 2 MiB can be edited.", "Nur r
   sftp_partial_mismatch: ["The partial download does not match the server file. Choose a different local filename to start over.", "Die Teildatei passt nicht zur Serverdatei. Wähle für einen neuen Download einen anderen lokalen Dateinamen."],
   sftp_script_unavailable: ["The associated terminal is no longer available.", "Das zugehörige Terminal ist nicht mehr verfügbar."],
   sftp_replace_unconfirmed: ["The server did not confirm the replacement. Refresh and check the destination file before retrying.", "Der Server hat das Ersetzen nicht bestätigt. Aktualisiere die Dateiliste und prüfe die Zieldatei, bevor du es erneut versuchst."],
+  sftp_rename_exists: ["A file or folder already has that name.", "Eine Datei oder ein Ordner hat bereits diesen Namen."],
   sftp_replace_refused: ["The server refused to replace the existing file. Upload under a different name or ask the server administrator to check overwrite support.", "Der Server hat das Ersetzen der vorhandenen Datei abgelehnt. Lade sie unter einem anderen Namen hoch oder lass die Unterstützung für das Überschreiben prüfen."],
   sftp_conflict_expired: ["The upload was stopped because no choice was made. Try the upload again.", "Der Upload wurde ohne Entscheidung beendet. Starte ihn erneut."],
   sftp_drop_size: ["Files dropped here must be 8 MiB or smaller. Use the upload button for larger files.", "Hier abgelegte Dateien dürfen höchstens 8 MiB groß sein. Verwende für größere Dateien die Upload-Schaltfläche."],

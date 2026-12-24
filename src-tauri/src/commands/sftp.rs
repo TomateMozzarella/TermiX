@@ -280,15 +280,7 @@ pub async fn sftp_mkdir(
     name: String,
 ) -> Result<(), AppError> {
     let terminal = state.get(&id)?;
-    if name.is_empty()
-        || name.len() > 255
-        || name == "."
-        || name == ".."
-        || name.contains(['/', '\\'])
-        || name.chars().any(|c| c.is_control())
-    {
-        return Err("sftp_path".into());
-    }
+    crate::sftp::validate_name(&name)?;
     let target = crate::sftp::path(&format!("{}/{}", directory.trim_end_matches('/'), name))?;
     tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
@@ -307,9 +299,13 @@ pub async fn sftp_file_action(
     id: String,
     path: String,
     action: String,
+    name: Option<String>,
 ) -> Result<(), AppError> {
     let terminal = state.get(&id)?;
     tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        if action == "rename" {
+            return crate::sftp::rename_entry(&terminal, &path, name.as_deref().ok_or("sftp_path")?);
+        }
         crate::sftp::file_action(&terminal, &path, &action)
     })
     .await

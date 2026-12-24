@@ -21,7 +21,7 @@ export const sftpApi = {
   upload: (args: Upload) => invoke<string | null>("sftp_upload", args),
   uploadFolder: (args: Upload) => invoke<string | null>("sftp_upload_folder", args),
   download: (args: Target & {path: string; useLocalFolder?: boolean}) => invoke<string | null>("sftp_download", args),
-  fileAction: (args: Target & {path: string; action: "delete" | "create"}) => invoke<void>("sftp_file_action", args),
+  fileAction: (args: Target & {path: string} & ({action: "delete" | "create"} | {action: "rename"; name: string})) => invoke<void>("sftp_file_action", args),
   pause: (args: Target & {transfer: string; paused: boolean}) => invoke<void>("sftp_pause_transfer", args),
   mkdir: (args: Target & {directory: string; name: string}) => invoke<void>("sftp_mkdir", args),
 };

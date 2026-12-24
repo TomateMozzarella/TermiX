@@ -52,7 +52,11 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "editor_recovery_copies") return mock.recoveryCopies ?? [];
       if (command === "editor_external") { if(mock.externalDelay) await new Promise(resolve=>setTimeout(resolve,200)); return {digest: "original", localPath: "C:\\Temp\\TermiX\\hello.txt"}; }
       if (command === "editor_external_state") { const digest=mock.externalVersion??"original"; return {digest,text:args.previousDigest===digest?null:mock.externalText??mock.editorText??"original text\n"}; }
-      if (command === "sftp_file_action") { mock.lastFileAction=structuredClone(args); return; }
+      if (command === "sftp_file_action") {
+        if (args.action === "rename" && mock.sftpRenameError) throw mock.sftpRenameError;
+        mock.lastFileAction=structuredClone(args);
+        return;
+      }
       if (command === "get_workspace") return JSON.parse(localStorage.getItem("test-workspace") ?? "null");
       if (command === "save_workspace") { localStorage.setItem("test-workspace", JSON.stringify(args.workspace)); return; }
       if (command === "get_preferences") {

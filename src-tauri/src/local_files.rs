@@ -293,6 +293,35 @@ fn windows_long_path(path: &Path) -> Result<PathBuf, String> {
 }
 
 #[cfg(windows)]
+fn same_windows_path(requested: &Path, actual: &Path) -> bool {
+    if requested == actual {
+        return true;
+    }
+    // Drive letters are case-insensitive even on volumes with
+    // case-sensitive directories. Keep every other character exact.
+    let (Some(requested), Some(actual)) = (requested.to_str(), actual.to_str()) else {
+        return false;
+    };
+    let drive_path = |value: &str| {
+        value.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+            && value.as_bytes().get(1) == Some(&b':')
+    };
+    let requested = requested.strip_prefix(r"\\?\").unwrap_or(requested);
+    let actual = actual.strip_prefix(r"\\?\").unwrap_or(actual);
+    drive_path(requested) && drive_path(actual)
+        && requested.as_bytes()[0].eq_ignore_ascii_case(&actual.as_bytes()[0])
+        && requested[1..] == actual[1..]
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn verified_windows_paths_allow_only_drive_letter_case_differences() {
+    assert!(same_windows_path(Path::new(r"c:\Files\upload.txt"), Path::new(r"\\?\C:\Files\upload.txt")));
+    assert!(!same_windows_path(Path::new(r"c:\files\upload.txt"), Path::new(r"\\?\C:\Files\upload.txt")));
+    assert!(!same_windows_path(Path::new(r"d:\Files\upload.txt"), Path::new(r"\\?\C:\Files\upload.txt")));
+}
+
+#[cfg(windows)]
 fn verify_windows_path(file: &fs::File, path: &Path) -> Result<(), String> {
     use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
@@ -322,7 +351,7 @@ fn verify_windows_path(file: &fs::File, path: &Path) -> Result<(), String> {
     } else {
         final_path.clone()
     };
-    if requested != final_path && requested != plain {
+    if !same_windows_path(&requested, &final_path) && !same_windows_path(&requested, &plain) {
         #[cfg(test)]
         eprintln!("Verified path mismatch: requested={requested:?}, handle={final_path:?}");
         return Err("sftp_local".into());

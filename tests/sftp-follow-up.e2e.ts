@@ -33,7 +33,7 @@ test("SFTP retries busy listings, remembers its folder and follows shell reports
   await expect(files.getByText(".env", {exact: true})).toHaveCount(0);
   await hidden.click();
   await expect(files.getByText(".env", {exact: true})).toBeVisible();
-  await files.getByRole("button", {name: "project", exact: true}).click();
+  await files.getByRole("button", {name: "project", exact: true}).dblclick();
 
   const play = files.getByRole("button", {name: "Run script: hello.sh"});
   await play.click();

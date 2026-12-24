@@ -37,6 +37,34 @@ test("SFTP context deletion confirms the clicked file or folder before refreshin
     const deleted = calls.findLastIndex(call => call.command === "sftp_file_action");
     return calls.slice(deleted + 1).some(call => call.command === "sftp_list" && call.args.path === "/home/test");
   })).toBe(true);
+
+  const folder = files.getByRole("button", {name: "docs", exact: true});
+  await folder.click();
+  await expect(folder).toHaveAttribute("aria-pressed", "true");
+  await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/home/test");
+  await files.getByRole("button", {name: "Delete selected"}).click();
+  await expect(dialog).toContainText("/home/test/docs");
+  await dialog.getByRole("button", {name: "Cancel", exact: true}).last().click();
+
+  await folder.click({button: "right"});
+  await page.getByRole("menuitem", {name: "Rename folder"}).click();
+  const rename = page.getByRole("dialog", {name: "Rename folder"});
+  const name = rename.getByLabel("New name");
+  const submit = rename.getByRole("button", {name: "Rename", exact: true});
+  await expect(submit).toBeDisabled();
+  await name.fill("../outside");
+  await expect(submit).toBeDisabled();
+  await page.evaluate(() => { (window as any).sftpRenameError = "sftp_rename_exists"; });
+  await name.fill("existing");
+  await submit.click();
+  await expect(rename.getByRole("alert")).toContainText("already has that name");
+  await page.evaluate(() => { (window as any).sftpRenameError = undefined; });
+  await name.fill("docs-archive");
+  await name.press("Enter");
+  await expect(rename).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).lastFileAction)).toMatchObject({
+    path: "/home/test/docs", action: "rename", name: "docs-archive",
+  });
 });
 
 test("long SFTP lists scroll without a visible scrollbar in both views", async ({page}) => {
@@ -113,7 +141,7 @@ test("SFTP remembers visibility, returns to its configured start folder and conf
   await expect(details).toHaveAttribute("aria-pressed", "true");
   await expect(files.getByText(".env", {exact: true})).toHaveCount(0);
 
-  await files.getByRole("button", {name: "project", exact: true}).click();
+  await files.getByRole("button", {name: "project", exact: true}).dblclick();
   await expect(path).toHaveValue("/home/test/project");
   await expect(files.getByText("Options", {exact: true})).toHaveCount(0);
   await files.locator(".sftp-list").click({button: "right"});
@@ -138,6 +166,11 @@ test("SFTP remembers visibility, returns to its configured start folder and conf
   await files.getByRole("button", {name: "Upload file…", exact: true}).click();
   await expect.poll(() => page.evaluate(() => (window as any).testCalls
     .find((call: any) => call.command === "sftp_upload")?.args.conflictPolicy)).toBe("ask");
+  const progress = files.getByRole("progressbar", {name: "SFTP transfer progress"});
+  await expect(progress).toHaveAttribute("value", "5");
+  await expect(progress).toHaveAttribute("max", "15");
+  await expect(progress).toHaveCSS("appearance", "none");
+  await expect(files.getByRole("status")).toContainText("5 / 15 B");
   await page.evaluate(() => {
     (window as any).sftpProgress.conflict = {id: "file-conflict", path: "/home/test/hello.txt", directory: false};
   });

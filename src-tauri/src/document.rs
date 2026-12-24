@@ -462,6 +462,9 @@ pub fn recovery_copies(root: &std::path::Path) -> Result<Vec<RecoveryCopy>, Stri
             continue;
         }
         let Ok(record) = serde_json::from_slice::<RecoveryRecord>(&bytes) else { continue };
+        if crate::sftp::path(&record.remote_path).is_err() {
+            continue;
+        }
         if record.filename != working_name(std::path::Path::new(&record.filename)) || record.filename.contains(['/', '\\']) {
             continue;
         }

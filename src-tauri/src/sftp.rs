@@ -138,6 +138,17 @@ pub fn path(value: &str) -> Result<PathBuf, String> {
     // Remote paths are protocol data, never interpolated into commands.
     Ok(PathBuf::from(value))
 }
+pub fn validate_name(name: &str) -> Result<(), String> {
+    if name.is_empty()
+        || name.len() > 255
+        || matches!(name, "." | "..")
+        || name.contains(['/', '\\'])
+        || name.chars().any(|c| c.is_control())
+    {
+        return Err("sftp_path".into());
+    }
+    Ok(())
+}
 fn remote_string(value: &Path) -> Result<String, String> {
     value
         .to_str()
@@ -960,6 +971,32 @@ pub fn file_action(terminal: &SshTerminal, value: &str, action: &str) -> Result<
         _ => Err("sftp_path".into()),
     }
 }
+pub fn rename_entry(terminal: &SshTerminal, value: &str, name: &str) -> Result<(), String> {
+    validate_name(name)?;
+    let (parent, old_name) = value.rsplit_once('/').ok_or("sftp_path")?;
+    validate_name(old_name)?;
+    if !value.starts_with('/') || old_name == name {
+        return Err("sftp_path".into());
+    }
+    let source = path(value)?;
+    let destination = path(&format!("{parent}/{name}"))?;
+    let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
+    let subsystem = subsystem(terminal)?;
+    let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
+    let source_stat = retry(terminal, None, || sftp.lstat(&source))?;
+    if !matches!(source_stat.perm.unwrap_or(0) & 0o170000, 0o100000 | 0o040000) {
+        return Err("sftp_type".into());
+    }
+    match retry(terminal, None, || sftp.lstat(&destination)) {
+        Ok(_) => return Err("sftp_rename_exists".into()),
+        Err(error) if error == "sftp_missing" => {}
+        Err(error) => return Err(error),
+    }
+    retry(terminal, None, || {
+        sftp.rename(&source, &destination, Some(ssh2::RenameFlags::empty()))
+    })
+}
+
 struct Planned {
     relative: PathBuf,
     directory: bool,
