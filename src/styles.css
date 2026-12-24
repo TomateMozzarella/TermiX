@@ -509,6 +509,47 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
 .editor-compare-controls { display: flex; align-items: end; gap: 9px; margin-bottom: 10px; }
 .editor-compare-controls label { display: grid; min-width: 0; flex: 1; gap: 4px; }
 .editor-select select { width: 100%; text-overflow: ellipsis; }
+
+select option { background-color: var(--surface); color: var(--fg); }
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]),
+  select:not([multiple])::picker(select),
+  .editor-indent select,
+  .editor-select select {
+    appearance: base-select;
+  }
+  select:not([multiple])::picker(select) {
+    max-width: calc(100vw - 24px);
+    max-height: min(320px, 55dvh);
+    margin-block: 4px;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: 0 12px 30px rgb(0 0 0 / 24%);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  select:not([multiple])::picker-icon { color: var(--muted); }
+  .editor-indent select::picker-icon,
+  .editor-select select::picker-icon { display: none; }
+  select:not([multiple]) option {
+    min-height: 34px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    background: transparent;
+    overflow-wrap: anywhere;
+  }
+  select:not([multiple]) option:checked {
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  }
+  select:not([multiple]) option:not(:disabled):is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+  }
+  select:not([multiple]) option:disabled { color: var(--muted); }
+}
+
 .editor-search-panel {
   position: relative;
   display: grid;

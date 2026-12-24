@@ -163,6 +163,7 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 ## Changes on main after v0.14.1
 
 - Delete populated SFTP folders through the toolbar or context menu after explicit confirmation of the remote path and its contents. Inspect the tree before deletion, reject links and special files, and refresh after an incomplete deletion.
+- Theme app dropdown lists with rounded panels, a soft highlight for hovered options, and a visible selected state.
 
 ## External v0.14.0 follow-up review
 

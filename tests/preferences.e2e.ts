@@ -1,6 +1,41 @@
 import { test, expect } from "@playwright/test";
 import { mockDesktop, preview } from "./desktop";
 
+test("dropdown pickers use the workspace theme and keep native keyboard selection", async ({page}) => {
+  await mockDesktop(page, true);
+  for (const scheme of ["dark", "light"] as const) {
+    await page.emulateMedia({colorScheme: scheme});
+    await page.goto("/");
+    await page.getByRole("button", {name: "Settings", exact: true}).click();
+    const dialog = page.getByRole("dialog", {name: "Your workspace"});
+    await dialog.getByRole("tab", {name: "Files", exact: true}).click();
+    const select = dialog.getByRole("combobox", {name: "SFTP layout"});
+    await expect(select).toHaveCSS("appearance", "base-select");
+    await select.click();
+    await expect(dialog.locator("select:open")).toHaveCount(1);
+    const picker = await select.evaluate(element => {
+      const style = getComputedStyle(element, "::picker(select)");
+      return {radius: style.borderRadius, background: style.backgroundColor};
+    });
+    expect(picker.radius).toBe("12px");
+    expect(picker.background).toBe(scheme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 29, 43)");
+
+    const option = select.getByRole("option", {name: "Separate panel"});
+    const idle = await option.evaluate(element => getComputedStyle(element).backgroundColor);
+    await option.hover();
+    await expect.poll(() => option.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(idle);
+    await option.click();
+    await expect(select).toHaveValue("panel");
+    await expect(dialog.locator("select:open")).toHaveCount(0);
+    await select.focus();
+    await page.keyboard.press("Space");
+    await expect(dialog.locator("select:open")).toHaveCount(1);
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await expect(select).toHaveValue("shared");
+  }
+});
+
 test("settings content scrolls without displaying a scrollbar", async ({page}) => {
   await page.setViewportSize({width: 1000, height: 600});
   await mockDesktop(page, true);
