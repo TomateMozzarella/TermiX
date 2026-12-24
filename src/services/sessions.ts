@@ -1,29 +1,40 @@
 import { invoke } from "./ipc";
 import type { Session, SessionCatalog, SessionFolder } from "../types";
 
-export const listSessions = () => invoke<Session[]>("list_sessions");
-export const saveSession = (session: Session) => invoke<Session>("save_session", { session });
-export const deleteSession = (id: string) => invoke<void>("delete_session", { id });
-export const getCatalog = () => invoke<SessionCatalog>("get_catalog");
-export const reloadCatalog = () => invoke<SessionCatalog>("reload_catalog");
-export const saveFolder = (folder: SessionFolder) => invoke<SessionCatalog>("save_folder", { folder });
-export const deleteFolder = (id: string) => invoke<SessionCatalog>("delete_folder", { id });
-export const touchSession = (id: string) => invoke<SessionCatalog>("touch_session", { id });
-export const pickSessionImport = () => invoke<SessionCatalog | null>("pick_session_import");
-export const importSessions = (catalog: SessionCatalog) => invoke<SessionCatalog>("import_sessions", { catalog });
-export const exportSessions = (scope?: {sessionId?: string; folderId?: string}) => invoke<boolean>("export_sessions", scope);
+export const listSessions = () => invoke("list_sessions").then(values => values.map(sessionRecord));
+export const saveSession = (session: Session) => invoke("save_session", { session }).then(sessionRecord);
+export const deleteSession = (id: string) => invoke("delete_session", { id });
+export const getCatalog = () => invoke("get_catalog").then(catalog);
+export const reloadCatalog = () => invoke("reload_catalog").then(catalog);
+export const saveFolder = (folder: SessionFolder) => invoke("save_folder", { folder }).then(catalog);
+export const deleteFolder = (id: string) => invoke("delete_folder", { id }).then(catalog);
+export const touchSession = (id: string) => invoke("touch_session", { id }).then(catalog);
+export const pickSessionImport = () => invoke("pick_session_import").then(value => value && catalog(value));
+export const importSessions = (value: SessionCatalog) => invoke("import_sessions", { catalog: value }).then(catalog);
+export const exportSessions = (scope?: {sessionId?: string; folderId?: string}) => invoke("export_sessions", scope);
 
 
-export type Endpoint = {host: string; port: number};
+import type { AddressEndpoint, ModelsCatalog, ModelsSession } from "./generated";
+export type Endpoint = AddressEndpoint;
 export async function normalizeSessionAddress(input: string, fallback: number): Promise<Endpoint> {
   if (!Number.isInteger(fallback) || fallback < 1 || fallback > 65535) throw "invalid_host";
-  return invoke<Endpoint>("normalize_session_address", {input, fallback});
+  return invoke("normalize_session_address", {input, fallback});
 }
-export type ImportFormat = "openssh" | "putty" | "moba";
+export type { SessionImportFormat as ImportFormat } from "./generated";
+import type { SessionImportFormat as ImportFormat } from "./generated";
 export const parseSessionImport = (format: ImportFormat, contents: ArrayBuffer, group: string) =>
-  invoke<Session[]>("parse_session_import", {format, contents: Array.from(new Uint8Array(contents)), group});
+  invoke("parse_session_import", {format, contents: Array.from(new Uint8Array(contents)), group}).then(values => values.map(sessionRecord));
 
-export const openRdpSession = (id: string) => invoke<void>("open_rdp_session", {id});
-export const takeLaunchSession = () => invoke<Session | null>("take_launch_session");
-export const createSessionShortcut = (id: string) => invoke<void>("create_session_shortcut", {id});
-export const pingSession = (id: string) => invoke<{address: string; roundTripMs: number | null}>("ping_session", {id});
+export const openRdpSession = (id: string) => invoke("open_rdp_session", {id});
+export const takeLaunchSession = () => invoke("take_launch_session").then(value => value && sessionRecord(value));
+export const createSessionShortcut = (id: string) => invoke("create_session_shortcut", {id});
+export const pingSession = (id: string) => invoke("ping_session", {id});
+
+function sessionRecord(value: ModelsSession): Session {
+  // The catalog validates authentication values before returning records.
+  return value as Session;
+}
+
+function catalog(value: ModelsCatalog): SessionCatalog {
+  return {...value, revision: value.revision ?? 0, sessions: value.sessions.map(sessionRecord)};
+}

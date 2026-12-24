@@ -25,6 +25,7 @@ pub struct Remote {
     pub(crate) subsystem: Mutex<Option<ssh2::Sftp>>,
     browse_subsystem: Mutex<Option<ssh2::Sftp>>,
     subsystem_open: Mutex<()>,
+    deleting: AtomicBool,
     pub transfer: Mutex<Option<Arc<Transfer>>>,
 }
 // Explicit nonblocking close avoids ssh2::File's blocking Drop path while a
@@ -208,7 +209,7 @@ fn retry_with_sftp_failure<T>(
             Err(e) if e.code() == ssh2::ErrorCode::Session(-37) => {
                 pending = true;
                 if Instant::now() >= deadline {
-                    terminal.close();
+                    terminal.close_after_sftp_timeout();
                     return Err("sftp_timeout".into());
                 }
                 std::thread::sleep(Duration::from_millis(10));
@@ -256,7 +257,9 @@ pub fn list_with_details(terminal: &SshTerminal, value: &str, details: bool) -> 
         let active = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?
             .as_ref().is_some_and(|task| task.status.lock().is_ok_and(|status|
                 matches!(status.state.as_str(), "running" | "paused")));
-        if !active { return Err("sftp_busy".into()); }
+        if !active && !terminal.remote.deleting.load(Ordering::Acquire) {
+            return Err("sftp_busy".into());
+        }
         open_subsystem(terminal, &terminal.remote.browse_subsystem, None).map_err(|error|
             if matches!(error.as_str(), "sftp_failed" | "sftp_unsupported") {
                 "sftp_browse_unavailable".into()
@@ -596,7 +599,7 @@ pub(crate) fn io_retry<T>(
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 pending = true;
                 if Instant::now() >= deadline {
-                    terminal.close();
+                    terminal.close_after_sftp_timeout();
                     return Err("sftp_timeout".into());
                 }
                 std::thread::sleep(Duration::from_millis(10));
@@ -989,7 +992,15 @@ pub fn file_action(terminal: &SshTerminal, value: &str, action: &str) -> Result<
                 _ => Err("sftp_type".into()),
             }
         }
-        "delete_tree" => delete_tree(terminal, sftp, value),
+        "delete_tree" => {
+            struct Deletion<'a>(&'a AtomicBool);
+            impl Drop for Deletion<'_> {
+                fn drop(&mut self) { self.0.store(false, Ordering::Release); }
+            }
+            terminal.remote.deleting.store(true, Ordering::Release);
+            let _deletion = Deletion(&terminal.remote.deleting);
+            delete_tree(terminal, sftp, value)
+        }
         _ => Err("sftp_path".into()),
     }
 }
@@ -1002,11 +1013,11 @@ fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<
         validate_name(name)?;
     }
 
-    let deadline = Instant::now() + Duration::from_secs(120);
-    let mut pending = vec![(root.to_owned(), 0)];
+    let deadline = Instant::now() + Duration::from_secs(300);
+    let mut pending = vec![(root.to_owned(), 0, None)];
     let mut plan = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    while let Some((value, depth)) = pending.pop() {
+    while let Some((value, depth, listed_kind)) = pending.pop() {
         if Instant::now() >= deadline {
             return Err("sftp_timeout".into());
         }
@@ -1014,18 +1025,22 @@ fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<
             return Err("sftp_too_many".into());
         }
         let target = path(&value)?;
-        let stat = retry(terminal, None, || sftp.lstat(&target))?;
-        let kind = stat.perm.unwrap_or(0) & 0o170000;
+        // READDIR supplies the file type. Recheck regular leaves before removal.
+        let kind = if listed_kind == Some(0o100000) {
+            0o100000
+        } else {
+            retry(terminal, None, || sftp.lstat(&target))?.perm.unwrap_or(0) & 0o170000
+        };
         if !matches!(kind, 0o040000 | 0o100000) || (depth == 0 && kind != 0o040000) {
             return Err("sftp_type".into());
-        }
-        let canonical = retry(terminal, None, || sftp.realpath(&target))?;
-        if remote_string(&canonical)? != value {
-            return Err("sftp_delete_changed".into());
         }
         plan.push((value.clone(), kind));
         if kind != 0o040000 {
             continue;
+        }
+        let canonical = retry(terminal, None, || sftp.realpath(&target))?;
+        if remote_string(&canonical)? != value {
+            return Err("sftp_delete_changed".into());
         }
         let mut directory = Handle {
             file: retry(terminal, None, || sftp.opendir(&target))?,
@@ -1036,7 +1051,7 @@ fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<
             if Instant::now() >= deadline {
                 return Err("sftp_timeout".into());
             }
-            let (name, _) = match retry(terminal, None, || directory.readdir()) {
+            let (name, stat) = match retry(terminal, None, || directory.readdir()) {
                 Ok(entry) => entry,
                 Err(error) if error == "sftp_eof" => break,
                 Err(error) => return Err(error),
@@ -1049,7 +1064,11 @@ fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<
             if plan.len() + pending.len() >= ENTRY_LIMIT {
                 return Err("sftp_too_many".into());
             }
-            pending.push((format!("{value}/{name}"), depth + 1));
+            let listed_kind = stat.perm.map(|mode| mode & 0o170000);
+            if listed_kind.is_some_and(|kind| !matches!(kind, 0 | 0o100000 | 0o040000)) {
+                return Err("sftp_type".into());
+            }
+            pending.push((format!("{value}/{name}"), depth + 1, listed_kind));
         }
     }
 

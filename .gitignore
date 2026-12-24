@@ -1,6 +1,7 @@
 node_modules/
 dist/
 src-tauri/target/
+xtask/target/
 src-tauri/icons/
 src-tauri/gen/
 test-results/

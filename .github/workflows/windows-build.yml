@@ -47,10 +47,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - uses: dtolnay/rust-toolchain@stable
       - name: Verify IPC command and permission coverage
-        run: python3 scripts/check-ipc.py
+        run: cargo run --locked --manifest-path xtask/Cargo.toml -- check-ipc
       - name: Release receipt tamper checks
-        run: python -m unittest discover -s scripts -p test_release_assets.py
+        run: cargo test --locked --manifest-path xtask/Cargo.toml
       - run: npx playwright install --with-deps chromium
       - name: Browser workflow tests
         env:
@@ -129,7 +130,7 @@ jobs:
         run: ./scripts/prepare-bundlers.ps1
       - name: Build Windows installer
         if: github.event_name == 'workflow_dispatch'
-        run: ./scripts/build-windows.ps1
+        run: cargo run --locked --manifest-path xtask/Cargo.toml -- build-windows
       - name: Verify installed files and refresh of an existing desktop shortcut
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -141,7 +142,7 @@ jobs:
         run: ./scripts/build-portable.ps1
       - name: Record installer checksums and source commit
         if: github.event_name == 'workflow_dispatch'
-        run: python scripts/release-manifest.py
+        run: cargo run --locked --manifest-path xtask/Cargo.toml -- release-receipt
       - uses: actions/cache/save@v4
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' && steps.compile-tests.outcome == 'success' }}
         with:

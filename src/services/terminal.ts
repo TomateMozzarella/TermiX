@@ -1,6 +1,6 @@
 import { invoke } from "./ipc";
 
-export interface ShellProfile { id: string; name: string }
+export type { TerminalShellProfile as ShellProfile } from "./generated";
 export type TerminalOutput =
   | { type: "data"; bytes: Uint8Array | number[] }
   | { type: "pending" }
@@ -26,12 +26,12 @@ export function decodeTerminalOutput(buffer: ArrayBuffer): TerminalOutput {
 }
 
 export const terminalApi = {
-  profiles: () => invoke<ShellProfile[]>("terminal_profiles"),
-  open: (profile: string, cols: number, rows: number) => invoke<string>("open_terminal", { profile, cols, rows }),
-  read: (id: string) => invoke<ArrayBuffer>("read_terminal", { id }).then(decodeTerminalOutput),
-  write: (id: string, data: number[]) => invoke<void>("write_terminal", { id, data }),
-  resize: (id: string, cols: number, rows: number) => invoke<void>("resize_terminal", { id, cols, rows }),
-  close: (id: string) => invoke<void>("close_terminal", { id }),
+  profiles: () => invoke("terminal_profiles"),
+  open: (profile: string, cols: number, rows: number) => invoke("open_terminal", { profile, cols, rows }),
+  read: (id: string) => invoke("read_terminal", { id }).then(decodeTerminalOutput),
+  write: (id: string, data: number[]) => invoke("write_terminal", { id, data }),
+  resize: (id: string, cols: number, rows: number) => invoke("resize_terminal", { id, cols, rows }),
+  close: (id: string) => invoke("close_terminal", { id }),
 };
 
 export type TerminalApi = typeof terminalApi;

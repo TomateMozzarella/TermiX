@@ -69,6 +69,37 @@ test("SFTP context deletion confirms the clicked file or folder before refreshin
   });
 });
 
+test("SFTP can navigate away while a confirmed folder deletion runs", async ({page}) => {
+  await mockDesktop(page, true, false, true);
+  await page.addInitScript(() => {
+    const mock = window as any;
+    mock.hostStatus = "known";
+    mock.holdDeletion = true;
+    mock.savedSessions = [{id:"delete-browse", name:"Delete host", host:"example.test", port:22, username:"test", kind:"ssh", group:""}];
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name:"Open session: Delete host", exact:true}).click();
+  await page.getByRole("button", {name:"Connect", exact:true}).click();
+  const files = page.getByRole("region", {name:"Files", exact:true});
+  const path = files.getByLabel("Remote directory");
+  await expect(path).toHaveValue("/home/test");
+  await files.getByRole("button", {name:"docs", exact:true}).click({button:"right"});
+  await page.getByRole("menuitem", {name:"Delete folder"}).click();
+  await page.getByRole("dialog", {name:"Confirm changes"}).getByRole("button", {name:"Confirm", exact:true}).click();
+  await expect(files.getByText("Deleting on server…")).toBeVisible();
+  await expect(files.getByRole("button", {name:"New folder", exact:true})).toBeDisabled();
+  await path.fill("/home/other");
+  await path.press("Enter");
+  await expect(path).toHaveValue("/home/other");
+  await expect(files.getByText("Deleting on server…")).toBeVisible();
+  await page.evaluate(() => (window as any).completeDeletion());
+  await expect(files.getByText("Deleting on server…")).toHaveCount(0);
+  await expect(files.getByRole("button", {name:"New folder", exact:true})).toBeEnabled();
+  await expect(path).toHaveValue("/home/other");
+  const target = await page.evaluate(() => (window as any).lastFileAction.path);
+  expect(target).toBe("/home/test/docs");
+});
+
 test("long SFTP lists scroll without a visible scrollbar in both views", async ({page}) => {
   await page.setViewportSize({width: 1000, height: 600});
   await mockDesktop(page, true, false, true);

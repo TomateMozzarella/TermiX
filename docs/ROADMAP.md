@@ -173,8 +173,11 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 
 ## v0.14.3 SFTP follow-up
 
-- Keep folder navigation and directory refresh available during a transfer over a dedicated read-only SFTP channel. Keep file operations that could affect a transfer serialized.
+- Keep folder navigation and directory refresh available during a transfer or recursive deletion over a dedicated read-only SFTP channel. Keep file operations that could conflict serialized.
 - Give transfer captions a stable height and show the full path in the filename tooltip.
+- Reuse regular file type information from SFTP directory entries during recursive deletion. Validate each path and file type directly before removal.
+- Retain the last monitoring sample when a file operation occupies the connection. Report an SFTP timeout that closes the connection in the terminal.
+- Generate the frontend services' argument and response types from Rust. Move the IPC checker, Windows build entry point, release receipt and publication to the Rust `xtask`. PowerShell still runs Windows installer and portable smoke tests. Python still provides the loopback SSH fixture and supporting test tools.
 
 ## External v0.14.0 follow-up review
 
@@ -184,7 +187,7 @@ The review covers source commit `8ab3795`. Prioritize reproducible compatibility
 - **External editor recovery.** v0.14.2 adds explicit discard for abandoned copies and protects working copies leased by an active editing session.
 - **Folder uploads.** The root-directory merge prompt is a separate confirmation from individual file Replace/Skip. Existing native tests cover honoring both file policies after the user approves the merge.
 - **SSH and terminal performance.** v0.14.2 builds terminal packets without shifting the payload and yields blocking workers during idle SSH reads. Measure shared-session contention, tunnel polling and pull-based terminal reads. Channel/listener timeout isolation and binary streaming with backpressure remain open.
-- **Storage and interfaces.** v0.14.2 returns structured IPC errors and moves several disk operations to blocking workers. Review stale credential and host-key entries, typed protocol/state fields and routing, and generated IPC payload declarations. Preserve old data and deliberate trust decisions. Consider SQLite when a future data requirement warrants it.
+- **Storage and interfaces.** v0.14.2 returns structured IPC errors and moves several disk operations to blocking workers. v0.14.3 generates IPC argument and response types. Review stale credential and host-key entries and typed protocol/state fields and routing. Preserve old data and deliberate trust decisions. Consider SQLite when a future data requirement warrants it.
 - **Maintainability and platform scope.** v0.14.2 caches session import regexes, names the SFTP extension module for its responsibilities and removes the unused foundation archive from the source tree. Windows integration boundaries, large frontend modules and Linux or macOS desktop integration remain open.
 
 ## Recent releases and historical milestones

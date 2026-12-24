@@ -58,6 +58,9 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "editor_external_state") { const digest=mock.externalVersion??"original"; return {digest,text:args.previousDigest===digest?null:mock.externalText??mock.editorText??"original text\n"}; }
       if (command === "sftp_file_action") {
         if (args.action === "rename" && mock.sftpRenameError) throw mock.sftpRenameError;
+        if (args.action === "delete_tree" && mock.holdDeletion) {
+          await new Promise<void>(resolve => { mock.completeDeletion = resolve; });
+        }
         mock.lastFileAction=structuredClone(args);
         return;
       }

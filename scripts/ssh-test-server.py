@@ -89,7 +89,9 @@ class Files(paramiko.SFTPServerInterface):
             raise OSError(errno.EACCES, 'outside fixture')
         return candidate
     def canonicalize(self, value):
-        try: return '/' + self.local(value).relative_to(remote_root.resolve()).as_posix().replace('.', '', 1) if value == '.' else '/' + self.local(value).relative_to(remote_root.resolve()).as_posix()
+        try:
+            relative = self.local(value).relative_to(remote_root.resolve())
+            return '/' + '/'.join(relative.parts)
         except OSError: return '/'
     def list_folder(self, value):
         try:
@@ -124,7 +126,13 @@ class Files(paramiko.SFTPServerInterface):
         try: self.local(value).rmdir(); return paramiko.SFTP_OK
         except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
     def remove(self, value):
-        try: self.local(value).unlink(); return paramiko.SFTP_OK
+        try:
+            path = self.local(value)
+            if path.name == "slow-delete.txt":
+                (root / "deleting").touch()
+                time.sleep(1.5)
+            path.unlink()
+            return paramiko.SFTP_OK
         except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
     def rename(self, source, target):
         try:

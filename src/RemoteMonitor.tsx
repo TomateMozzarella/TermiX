@@ -47,7 +47,7 @@ export function RemoteMonitor({ id, language }: {
             }
         }
         catch (e) {
-            if (alive) {
+            if (alive && String(e) !== "monitor_busy") {
                 setError(true);
                 setSample(null);
                 previous.current = null;

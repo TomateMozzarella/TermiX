@@ -1,35 +1,23 @@
 import { invoke } from "./ipc";
-export interface HostProbe { ticket: string; host: string; port: number; algorithm: string; fingerprint: string; previousFingerprint: string | null; status: "known" | "unknown" | "changed" }
-export interface SshAuth { username: string; method: "password" | "stored" | "key" | "agent"; password: string; keyPath: string; passphrase: string; savePassword: boolean }
+import type { SshAuth as WireAuth, SshProbe, TunnelsConfig, TunnelsInfo } from "./generated";
+
+export type HostProbe = Omit<SshProbe, "status"> & {status: "known" | "unknown" | "changed"};
+export type SshAuth = Omit<WireAuth, "method"> & {method: "password" | "stored" | "key" | "agent"};
 export const sshApi = {
-  probe: (host: string, port: number) => invoke<HostProbe>("ssh_probe", { host, port }),
-  cancel: (ticket: string) => invoke<void>("ssh_cancel", { ticket }),
-  open: (ticket: string, decision: string, confirmation: string, auth: SshAuth) => invoke<string>("ssh_open", { ticket, decision, confirmation, auth, cols: 80, rows: 24 }),
-  forget: (host: string, port: number, username: string) => invoke<void>("ssh_forget_password", { host, port, username }),
+  probe: (host: string, port: number) => invoke("ssh_probe", { host, port }).then(value => value as HostProbe),
+  cancel: (ticket: string) => invoke("ssh_cancel", { ticket }),
+  open: (ticket: string, decision: string, confirmation: string, auth: SshAuth) => invoke("ssh_open", { ticket, decision, confirmation, auth, cols: 80, rows: 24 }),
+  forget: (host: string, port: number, username: string) => invoke("ssh_forget_password", { host, port, username }),
 };
 
-export type TunnelConfig={direction:'local' | 'remote';bindIp:string;bindPort:number;targetHost:string;targetPort:number};
-export type TunnelInfo={id:string;config:TunnelConfig;state:string;connections:number;error?:string};
+export type TunnelConfig = Omit<TunnelsConfig, "direction"> & {direction: "local" | "remote"};
+export type TunnelInfo = TunnelsInfo;
 
 export const tunnelApi = {
-  list: (id: string) => invoke<TunnelInfo[]>("tunnel_list", {id}),
-  start: (id: string, config: TunnelConfig) => invoke<TunnelInfo>("tunnel_start", {id, config}),
-  stop: (id: string) => invoke<void>("tunnel_stop", {id}),
+  list: (id: string) => invoke("tunnel_list", {id}),
+  start: (id: string, config: TunnelConfig) => invoke("tunnel_start", {id, config}),
+  stop: (id: string) => invoke("tunnel_stop", {id}),
 };
-export type MonitorSample = {
-    cpuTotal: number | null;
-    cpuIdle: number | null;
-    cpuBusyBasisPoints?: number | null;
-    memoryTotal: number;
-    memoryUsed: number;
-    diskTotal: number;
-    diskUsed: number;
-    uptime: number;
-    received: number | null;
-    sent: number | null;
-    sshSessions: number | null;
-    users: number | null;
-    windows?: boolean;
-};
+export type { MonitorSample } from "./generated";
 
-export const monitorSample = (id: string) => invoke<MonitorSample>("ssh_monitor", {id});
+export const monitorSample = (id: string) => invoke("ssh_monitor", {id});

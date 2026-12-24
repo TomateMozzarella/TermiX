@@ -5,6 +5,7 @@
 - Start with the requested outcome. For bugs, use the actual behavior, expected behavior and a reproduction or acceptance check. A clear one-line task is enough; don't demand a template or a project recap. Ask only when missing information would materially change the result.
 - Read the relevant code, nearby tests and this file first. Expand the search if the cause crosses boundaries. Read only the sections of [the roadmap](docs/ROADMAP.md) or [README](README.md) needed for the task; don't load the full project history, generated output or long logs by default. In logs, start with the first relevant error and nearby lines.
 - Make the smallest complete change. Avoid unrelated refactors, dependencies and reformatting. Add or update a regression test where practical. Run focused tests during iteration; run broader checks when shared behavior is affected and the full required CI before release. Report what actually ran and what could not be verified.
+- After changing Rust IPC declarations, regenerate the TypeScript bindings with `cargo run --locked --manifest-path xtask/Cargo.toml -- generate-ipc`. CI checks the generated contract against the handlers, permissions and frontend services.
 - Edit the repository rather than pasting entire files into chat, unless requested. Finish with the result, changed files, tests and open points. If handing off, give the commit, the unresolved issue and the next step.
 
 ## Project context

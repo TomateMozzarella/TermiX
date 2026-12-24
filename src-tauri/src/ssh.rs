@@ -452,6 +452,7 @@ impl SshManager {
                 exited: None,
             }),
             closed: AtomicBool::new(false),
+            sftp_timed_out: AtomicBool::new(false),
             remote: crate::sftp::Remote::default(),
             documents: crate::document::Documents::default(),
             shell_started,
@@ -513,6 +514,7 @@ pub struct SshTerminal {
     session: ssh2::Session,
     io: Mutex<SshIo>,
     closed: AtomicBool,
+    sftp_timed_out: AtomicBool,
 }
 impl SshTerminal {
     pub fn ssh_session(&self) -> &ssh2::Session {
@@ -559,6 +561,9 @@ impl SshTerminal {
     }
     pub fn read(&self) -> Result<Output, String> {
         if self.closed.load(Ordering::Acquire) {
+            if self.sftp_timed_out.load(Ordering::Acquire) {
+                return Err("ssh_sftp_timeout".into());
+            }
             return Ok(Output::Exit { code: None });
         }
         let mut io = self.io.lock().map_err(|_| "ssh_state")?;
@@ -629,6 +634,11 @@ impl SshTerminal {
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
         let _ = self.socket.shutdown(Shutdown::Both);
+    }
+
+    pub(crate) fn close_after_sftp_timeout(&self) {
+        self.sftp_timed_out.store(true, Ordering::Release);
+        self.close();
     }
 }
 impl Drop for SshTerminal {

@@ -684,7 +684,20 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     );
     assert!(child.join(".hidden.txt").is_file());
     std::fs::remove_dir_all(renamed_folder.join("d")).unwrap();
-    crate::sftp::file_action(&terminal, &format!("/{renamed}"), "delete_tree").unwrap();
+    std::fs::write(child.join("slow-delete.txt"), b"fixture").unwrap();
+    let remote_folder = format!("/{renamed}");
+    let delete_terminal = Arc::clone(&terminal);
+    let deletion = std::thread::spawn(move ||
+        crate::sftp::file_action(&delete_terminal, &remote_folder, "delete_tree"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !fixture.join("deleting").is_file() {
+        assert!(Instant::now() < deadline, "deletion did not reach the server");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(crate::sftp::list(&terminal, "/folder").unwrap().path, "/folder");
+    assert!(!deletion.is_finished(), "list waited for the deletion");
+    assert!(matches!(crate::monitor::sample(&terminal), Err(error) if error == "monitor_busy"));
+    deletion.join().unwrap().unwrap();
     assert!(!renamed_folder.exists());
     assert_eq!(std::fs::read_to_string(&fixture_file).unwrap(), "original ö\r\n");
     crate::document::save(&terminal, &doc.token, "updated\r\n".into()).unwrap();
