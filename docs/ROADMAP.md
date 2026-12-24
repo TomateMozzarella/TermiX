@@ -153,6 +153,17 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 
 - Hide the SFTP file list scrollbar in both views and preserve scrolling for long listings.
 
+## External v0.14.0 follow-up review
+
+The review covers source commit `8ab3795`. Prioritize reproducible compatibility problems and recovery validation while preserving existing safeguards.
+
+- **Windows file paths.** Reproduce the reported rejection of a valid path when long-path expansion is unavailable or the path uses different drive-letter casing. Keep verified handle identity and directory case-sensitivity rules intact.
+- **External editor recovery.** Validate the recorded remote path when reading recovery metadata. Design explicit discard of abandoned copies with safeguards for pending edits and active copies.
+- **Folder uploads.** The root-directory merge prompt is a separate confirmation from individual file Replace/Skip. Existing native tests cover honoring both file policies after the user approves the merge.
+- **SSH and terminal performance.** Measure shared-session contention, tunnel polling and pull-based terminal reads before choosing a larger transport change. Isolate channel/listener creation timeouts where the transport supports it. Evaluate binary streaming with backpressure, terminal packet allocation and caching the import regexes.
+- **Storage and interfaces.** Review stale credential and host-key entries, typed protocol/state fields and routing, generated IPC payload declarations, structured errors and blocking disk operations. Preserve old data and deliberate trust decisions. Consider SQLite if future search, history, synchronization or transaction requirements justify a migration.
+- **Maintainability and platform scope.** Review platform-specific code boundaries, large frontend modules, the SFTP extension module name and the checked-in foundation archive. Linux and macOS desktop integration remain separate feasibility work.
+
 ## Recent releases and historical milestones
 
 ### Terminal clipboard in v0.12.3
