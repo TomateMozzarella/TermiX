@@ -23,6 +23,8 @@ pub struct Remote {
     pub(crate) monitor_platform: Mutex<Option<crate::monitor::Platform>>,
     pub local_browser: Mutex<Option<crate::local_files::Browser>>,
     pub(crate) subsystem: Mutex<Option<ssh2::Sftp>>,
+    browse_subsystem: Mutex<Option<ssh2::Sftp>>,
+    subsystem_open: Mutex<()>,
     pub transfer: Mutex<Option<Arc<Transfer>>>,
 }
 // Explicit nonblocking close avoids ssh2::File's blocking Drop path while a
@@ -223,9 +225,19 @@ fn retry_with_sftp_failure<T>(
     }
 }
 pub(crate) fn subsystem(terminal: &SshTerminal) -> Result<std::sync::MutexGuard<'_, Option<ssh2::Sftp>>, String> {
-    let mut subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
+    open_subsystem(terminal, &terminal.remote.subsystem, None)
+}
+
+fn open_subsystem<'a>(
+    terminal: &SshTerminal,
+    slot: &'a Mutex<Option<ssh2::Sftp>>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<std::sync::MutexGuard<'a, Option<ssh2::Sftp>>, String> {
+    let mut subsystem = slot.try_lock().map_err(|_| "sftp_busy")?;
     if subsystem.is_none() {
-        *subsystem = Some(retry(terminal, None, || terminal.ssh_session().sftp())?);
+        // libssh2 retains pending channel-open state on the SSH session.
+        let _opening = terminal.remote.subsystem_open.lock().map_err(|_| "ssh_state")?;
+        *subsystem = Some(retry(terminal, cancelled, || terminal.ssh_session().sftp())?);
     }
     Ok(subsystem)
 }
@@ -236,9 +248,23 @@ pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
 
 pub fn list_with_details(terminal: &SshTerminal, value: &str, details: bool) -> Result<Listing, String> {
     let started = Instant::now();
-    let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
     let requested = path(value)?;
-    let subsystem = subsystem(terminal)?;
+    let gate = terminal.remote.gate.try_lock().ok();
+    let subsystem = if gate.is_some() {
+        subsystem(terminal)?
+    } else {
+        let active = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?
+            .as_ref().is_some_and(|task| task.status.lock().is_ok_and(|status|
+                matches!(status.state.as_str(), "running" | "paused")));
+        if !active { return Err("sftp_busy".into()); }
+        open_subsystem(terminal, &terminal.remote.browse_subsystem, None).map_err(|error|
+            if matches!(error.as_str(), "sftp_failed" | "sftp_unsupported") {
+                "sftp_browse_unavailable".into()
+            } else {
+                error
+            }
+        )?
+    };
     let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
     let canonical = retry(terminal, None, || sftp.realpath(&requested))?;
     let mut directory = Handle {
@@ -287,7 +313,7 @@ pub fn list_with_details(terminal: &SshTerminal, value: &str, details: bool) -> 
         });
     }
     drop(directory);
-    if details { fill_account_names(terminal, &mut entries); }
+    if details { fill_account_names(terminal, &mut entries, gate.is_some()); }
     entries.sort_by(|a, b| {
         b.directory
             .cmp(&a.directory)
@@ -306,7 +332,7 @@ struct AccountNames {
     groups: std::collections::HashMap<u32, Option<String>>,
 }
 
-fn fill_account_names(terminal: &SshTerminal, entries: &mut [Entry]) {
+fn fill_account_names(terminal: &SshTerminal, entries: &mut [Entry], request_missing: bool) {
     let Ok(mut cache) = terminal.remote.account_names.lock() else { return };
     if cache.unsupported { return; }
     // Bound the optional request and cache. Unresolved IDs remain usable.
@@ -318,8 +344,8 @@ fn fill_account_names(terminal: &SshTerminal, entries: &mut [Entry]) {
         ids.truncate(128.min(1024usize.saturating_sub(names.len())));
         ids
     };
-    let users = missing(entries.iter().filter_map(|entry| entry.owner_id).collect(), &cache.users);
-    let groups = missing(entries.iter().filter_map(|entry| entry.group_id).collect(), &cache.groups);
+    let users = request_missing.then(|| missing(entries.iter().filter_map(|entry| entry.owner_id).collect(), &cache.users)).unwrap_or_default();
+    let groups = request_missing.then(|| missing(entries.iter().filter_map(|entry| entry.group_id).collect(), &cache.groups)).unwrap_or_default();
     if !users.is_empty() || !groups.is_empty() {
         match extensions::account_names(terminal, &users, &groups) {
             Ok((user_names, group_names)) => {
@@ -634,12 +660,7 @@ fn transfer(
     aggregate: bool,
 ) -> Result<(), String> {
     let cancelled = Some(&task.cancel);
-    let mut subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
-    if subsystem.is_none() {
-        *subsystem = Some(retry(terminal, cancelled, || {
-            terminal.ssh_session().sftp()
-        })?);
-    }
+    let subsystem = open_subsystem(terminal, &terminal.remote.subsystem, cancelled)?;
     let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
     let mut buffer = vec![0u8; 65536];
     if !matches!(local, LocalTransfer::Download(_)) {
@@ -1172,12 +1193,7 @@ fn folder_transfer(
         wait_for_transfer(terminal, task)?;
         let remote = destination.join(&item.relative);
         {
-            let mut subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
-            if subsystem.is_none() {
-                *subsystem = Some(retry(terminal, Some(&task.cancel), || {
-                    terminal.ssh_session().sftp()
-                })?);
-            }
+            let subsystem = open_subsystem(terminal, &terminal.remote.subsystem, Some(&task.cancel))?;
             let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
             // Every parent must remain a directory, never a symlink.
             let check = remote.parent();

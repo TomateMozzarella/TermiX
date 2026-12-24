@@ -444,7 +444,10 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     };
     assert_eq!(conflict.path, remote);
     assert!(!conflict.directory);
-    assert!(matches!(crate::sftp::list(&terminal, "/"), Err(error) if error == "sftp_busy"));
+    let browsing = crate::sftp::list(&terminal, "/").unwrap();
+    assert!(browsing.entries.iter().any(|entry| entry.path == remote));
+    assert_eq!(crate::sftp::progress(&terminal).unwrap().unwrap().id, interactive_id);
+    assert!(matches!(crate::sftp::file_action(&terminal, &remote, "delete"), Err(error) if error == "sftp_busy"));
     assert!(crate::sftp::resolve_upload_conflict(&terminal, &interactive_id, "stale", true).is_err());
     crate::sftp::resolve_upload_conflict(&terminal, &interactive_id, &conflict.id, false).unwrap();
     assert_eq!(finish(&terminal).state, "done");
@@ -592,6 +595,10 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(5));
     }
+    let active = crate::sftp::progress(&terminal).unwrap().unwrap();
+    assert_eq!(active.state, "running");
+    assert!(active.bytes < active.total);
+    assert_eq!(crate::sftp::list(&terminal, "/folder").unwrap().path, "/folder");
     crate::sftp::cancel(&terminal, &task);
     assert_eq!(finish(&terminal).state, "cancelled");
     assert_eq!(std::fs::read(target).unwrap(), b"preserve");

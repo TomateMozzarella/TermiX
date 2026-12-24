@@ -244,10 +244,7 @@ pub fn open(terminal: &SshTerminal, value: &str) -> Result<View, String> {
     if documents.len() >= 8 {
         return Err("editor_limit".into());
     }
-    let mut subsystem = terminal.remote.subsystem.lock().map_err(|_| "ssh_state")?;
-    if subsystem.is_none() {
-        *subsystem = Some(retry(terminal, None, || terminal.ssh_session().sftp())?);
-    }
+    let subsystem = crate::sftp::subsystem(terminal)?;
     let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
     let requested = path(value)?;
     // Reject a symlink before canonicalization; never silently edit its target.

@@ -1,6 +1,6 @@
 [package]
 name = "termix"
-version = "0.14.2"
+version = "0.14.3"
 description = "Cross-platform remote connection manager"
 authors = ["TermiX contributors"]
 edition = "2021"

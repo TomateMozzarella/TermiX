@@ -206,6 +206,43 @@ test("SFTP remembers visibility, returns to its configured start folder and conf
   await expect(reset).toHaveCount(0);
 });
 
+test("SFTP browsing and progress height stay usable during an upload", async ({page}) => {
+  await mockDesktop(page, true, false, true);
+  await page.addInitScript(() => {
+    const mock = window as any;
+    mock.hostStatus = "known";
+    mock.savedSessions = [{id:"upload-browse", name:"Upload host", host:"example.test", port:22, username:"test", kind:"ssh", group:""}];
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name:"Open session: Upload host", exact:true}).click();
+  await page.getByRole("button", {name:"Connect", exact:true}).click();
+  const files = page.getByRole("region", {name:"Files", exact:true});
+  const path = files.getByLabel("Remote directory");
+  await expect(path).toHaveValue("/home/test");
+  const start = "small.txt";
+  await page.evaluate(name => {
+    (window as any).sftpProgress = {id:"running-upload", name, direction:"upload", bytes:123, total:456, state:"running"};
+  }, start);
+  const progress = files.locator(".sftp-progress");
+  await expect(progress).toContainText(start);
+  const height = await progress.evaluate(element => element.getBoundingClientRect().height);
+
+  const longName = "nested/very-long-folder-name/".repeat(12) + "example.txt";
+  await page.evaluate(name => { (window as any).sftpProgress.name = name; }, longName);
+  await expect(progress.getByText(longName, {exact:true})).toHaveAttribute("title", longName);
+  expect(await progress.evaluate(element => element.getBoundingClientRect().height)).toBe(height);
+  await expect(files.getByRole("button", {name:"Upload file…", exact:true})).toBeDisabled();
+  await files.getByRole("button", {name:"Expand folder: docs"}).click();
+  await expect(files.getByRole("button", {name:"Expand folder: docs"}).first()).toHaveAttribute("aria-expanded", "true");
+  await files.getByRole("button", {name:"docs", exact:true}).first().dblclick();
+  await expect(path).toHaveValue("/home/test/docs");
+  await expect(progress).toContainText("Transferring");
+
+  await page.evaluate(() => { (window as any).sftpProgress.state = "done"; });
+  await expect(progress).toContainText("Completed");
+  await expect(path).toHaveValue("/home/test/docs");
+});
+
 test("immediate SFTP upload completion refreshes the current folder", async ({page}) => {
   await mockDesktop(page, true, false, true);
   await page.addInitScript(() => {

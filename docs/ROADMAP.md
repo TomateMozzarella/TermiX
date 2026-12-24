@@ -2,7 +2,11 @@
 
 Last reviewed: 2026-12-24
 
-## Current published baseline: v0.14.1
+## Current published baseline: v0.14.2
+
+[v0.14.2](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.2) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51599600733) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51601692620) for commit `ffd22bf2c6f7311aaa2f21550a03855eac448907`. The EXE, MSI and portable ZIP were downloaded and their SHA-256 digests verified.
+
+## Previous published baseline: v0.14.1
 
 [v0.14.1](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.1) is the published Windows x64 baseline. The [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51592102317) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51593945794) passed for commit `cd1527392133c72ed83238cbabc06e4f8127dc9a`. The native suite passed 57 tests and the browser suite passed 93 tests. Windows installer and portable checks passed, and the public EXE matched its published SHA-256 digest.
 
@@ -160,12 +164,17 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - Match the SFTP transfer progress track and fill to the workspace theme.
 - Select folders with one click for the toolbar actions. Open them with a double-click, Enter, or the context menu. Rename files and folders in place without replacing an existing target.
 
-## v0.14.2 release candidate
+## v0.14.2 editor and review update (published)
 
 - Delete populated SFTP folders through the toolbar or context menu after explicit confirmation of the remote path and its contents. Inspect the tree before deletion, reject links and special files, and refresh after an incomplete deletion.
 - Theme app dropdown lists with rounded panels, a soft highlight for hovered options, and a visible selected state.
 - Add regex search and reviewed replacement across open editable server files. Each tab retains its explicit save and undo workflow.
 - Make abandoned external working copies individually discardable with confirmation and a lease protecting active copies.
+
+## v0.14.3 SFTP follow-up
+
+- Keep folder navigation and directory refresh available during a transfer over a dedicated read-only SFTP channel. Keep file operations that could affect a transfer serialized.
+- Give transfer captions a stable height and show the full path in the filename tooltip.
 
 ## External v0.14.0 follow-up review
 
