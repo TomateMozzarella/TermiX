@@ -191,11 +191,24 @@ test('uses the same remembered clipboard consent for right-click and Ctrl+V', as
 
 test("recovered editor files appear on startup without SSH or automatic upload", async ({page}) => {
   await mockDesktop(page, true);
-  await page.addInitScript(() => { (window as any).recoveryCopies = [{remotePath: "/srv/config.yaml", localPath: "C:\\Recovery\\config.yaml"}]; });
+  await page.addInitScript(() => { (window as any).recoveryCopies = [{id: "copy", active: false, remotePath: "/srv/config.yaml", localPath: "C:\\Recovery\\config.yaml"}]; });
   await page.goto("/");
   await page.getByRole("button", {name: "Recovered files · 1"}).click();
   const dialog = page.getByRole("dialog", {name: "Recovered external editor files"});
   await expect(dialog.getByLabel("/srv/config.yaml")).toHaveValue("C:\\Recovery\\config.yaml");
   await preview(page, "TermiX-Recovered-Files");
   expect(await page.evaluate(() => (window as any).testCalls.some((c: any) => ["ssh_open", "editor_save", "editor_external"].includes(c.command)))).toBe(false);
+  const discard = dialog.getByRole("button", {name: "Discard local copy"});
+  const confirmation = page.getByRole("dialog", {name: "Confirm changes"});
+  await discard.click();
+  await expect(confirmation).toContainText("C:\\Recovery\\config.yaml");
+  await confirmation.getByRole("button", {name: "Cancel", exact: true}).last().click();
+  await expect(discard).toBeVisible();
+  await discard.click();
+  await confirmation.getByRole("button", {name: "Confirm", exact: true}).click();
+  await expect(discard).toHaveCount(0);
+  const actions = await page.evaluate(() => (window as any).testCalls
+    .filter((call: {command: string}) => ["editor_discard_recovery", "editor_save"].includes(call.command))
+    .map((call: {command: string; args: {id: string}}) => [call.command, call.args.id]));
+  expect(actions).toEqual([["editor_discard_recovery", "copy"]]);
 });

@@ -1,20 +1,23 @@
 use crate::error::AppError;
+use super::on_disk;
 #[tauri::command]
-pub fn get_snippets(app: tauri::AppHandle) -> Result<crate::snippets::Library, AppError> {
-    crate::snippets::read(&crate::app_data::directory(&app)?.join("commands.json")).map_err(AppError::from)
+pub async fn get_snippets(app: tauri::AppHandle) -> Result<crate::snippets::Library, AppError> {
+    on_disk("snippets_invalid", move || {
+        crate::snippets::read(&crate::app_data::directory(&app)?.join("commands.json")).map_err(AppError::from)
+    }).await
 }
 
 #[tauri::command]
-pub fn save_snippets(
+pub async fn save_snippets(
     app: tauri::AppHandle,
     library: crate::snippets::Library,
     expected: crate::snippets::Library,
 ) -> Result<crate::snippets::Library, AppError> {
-    crate::snippets::save_checked(
-        &crate::app_data::directory(&app)?.join("commands.json"),
-        library,
-        &expected,
-    ).map_err(AppError::from)
+    on_disk("snippets_save_failed", move || {
+        crate::snippets::save_checked(
+            &crate::app_data::directory(&app)?.join("commands.json"), library, &expected,
+        ).map_err(AppError::from)
+    }).await
 }
 
 #[tauri::command]
@@ -32,14 +35,14 @@ pub async fn pick_snippet_import(
 }
 
 #[tauri::command]
-pub fn import_snippets(
+pub async fn import_snippets(
     app: tauri::AppHandle,
     library: crate::snippets::Library,
 ) -> Result<crate::snippets::Library, AppError> {
-    crate::snippets::merge(
-        &crate::app_data::directory(&app)?.join("commands.json"),
-        library,
-    ).map_err(AppError::from)
+    on_disk("snippets_save_failed", move || {
+        crate::snippets::merge(&crate::app_data::directory(&app)?.join("commands.json"), library)
+            .map_err(AppError::from)
+    }).await
 }
 
 #[tauri::command]

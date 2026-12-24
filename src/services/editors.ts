@@ -1,10 +1,10 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 export const chooseEditor = () => invoke<string | null>("choose_editor");
 export const detectEditor = (editor: string) => invoke<string | null>("detect_editor", { editor });
 
 export type EditorDocument = {token: string; path: string; text: string};
 export type ExternalCopy = {digest: string; localPath: string};
-export type RecoveredCopy = {remotePath: string; localPath: string};
+export type RecoveredCopy = {id: string; remotePath: string; localPath: string; active: boolean};
 export const editorApi = {
   pickLocal: () => invoke<[string, string] | null>("editor_pick_local"),
   reload: (id: string, token: string) => invoke<EditorDocument>("editor_reload", {id, token}),
@@ -16,4 +16,5 @@ export const editorApi = {
   save: (id: string, token: string, text: string) => invoke<void>("editor_save", {id, token, text}),
   close: (id: string, token: string, discardExternal = false) => invoke<void>("editor_close", {id, token, discardExternal}),
   recoveryCopies: () => invoke<RecoveredCopy[]>("editor_recovery_copies"),
+  discardRecovery: (id: string) => invoke<void>("editor_discard_recovery", {id}),
 };

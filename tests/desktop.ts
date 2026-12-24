@@ -50,6 +50,10 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "import_snippets") { localStorage.setItem("test-commands", JSON.stringify(args.library)); return structuredClone(args.library); }
       if (command === "export_snippets") return true;
       if (command === "editor_recovery_copies") return mock.recoveryCopies ?? [];
+      if (command === "editor_discard_recovery") {
+        mock.recoveryCopies = mock.recoveryCopies.filter((copy: {id: string}) => copy.id !== args.id);
+        return;
+      }
       if (command === "editor_external") { if(mock.externalDelay) await new Promise(resolve=>setTimeout(resolve,200)); return {digest: "original", localPath: "C:\\Temp\\TermiX\\hello.txt"}; }
       if (command === "editor_external_state") { const digest=mock.externalVersion??"original"; return {digest,text:args.previousDigest===digest?null:mock.externalText??mock.editorText??"original text\n"}; }
       if (command === "sftp_file_action") {
@@ -63,7 +67,7 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
         const stored = localStorage.getItem("test-preferences");
         return stored ? JSON.parse(stored) : legacy ? { schemaVersion: 1, setupComplete: true, defaultShell: "cmd", fontSize: 18 } : configured ? { schemaVersion: 2, setupVersion: 2, setupComplete: true, defaultShell: "powershell", fontSize: 15, language: "en", theme: "system", accent: "#71c9bd", editor: "integrated", editorPath: "", uiScale: 100, sftpOpenOnConnect } : null;
       }
-      if (command === "save_preferences") { if (mock.preferencesConflict) { mock.preferencesConflict = false; throw "preferences_changed"; } if (mock.failSave) throw "preferences_save_failed"; localStorage.setItem("test-preferences", JSON.stringify(args.preferences)); return structuredClone(args.preferences); }
+      if (command === "save_preferences") { if (mock.preferencesConflict) { mock.preferencesConflict = false; throw {code: "preferences_changed"}; } if (mock.failSave) throw "preferences_save_failed"; localStorage.setItem("test-preferences", JSON.stringify(args.preferences)); return structuredClone(args.preferences); }
       if (command === "detect_editor") return mock.detectedEditorPath ?? null;
       if (command === "choose_editor") return mock.editorPickedPath ?? null;
       if (command === "normalize_session_address" || command === "parse_session_import") {

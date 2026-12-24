@@ -196,3 +196,11 @@ pub async fn editor_recovery_copies(app: tauri::AppHandle) -> Result<Vec<crate::
         .map_err(|_| "sftp_local".to_owned())?
         .map_err(AppError::from)
 }
+
+#[tauri::command]
+pub async fn editor_discard_recovery(app: tauri::AppHandle, id: String) -> Result<(), AppError> {
+    let root = crate::app_data::directory(&app)?;
+    super::on_disk("sftp_local", move || {
+        crate::document::discard_recovery(&root, &id).map_err(AppError::from)
+    }).await
+}

@@ -3,7 +3,7 @@
 use crate::{address, models::{Session, SessionKind}};
 use regex::Regex;
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use std::{collections::{HashMap, HashSet}, sync::LazyLock};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -49,9 +49,9 @@ fn session(name: &str, host: &str, port: u16, username: &str, group: &str) -> Op
 }
 
 fn openssh(text: &str, group: &str) -> Vec<Session> {
-    let line_pattern = Regex::new(r"(?i)^([a-z]+)(?:\s*=\s*|\s+)(.*?)$").unwrap();
-    let alias_pattern = Regex::new(r"^[A-Za-z0-9_.-]{1,100}$").unwrap();
-    let inline_comment = Regex::new(r"\s+#").unwrap();
+    static LINE_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^([a-z]+)(?:\s*=\s*|\s+)(.*?)$").expect("valid import pattern"));
+    static ALIAS_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_.-]{1,100}$").expect("valid import pattern"));
+    static INLINE_COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+#").expect("valid import pattern"));
     let mut result = Vec::new();
     let mut seen = HashSet::new();
     let mut entry: Option<HashMap<String, String>> = None;
@@ -67,12 +67,12 @@ fn openssh(text: &str, group: &str) -> Vec<Session> {
     };
     for line in text.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {continue}
-        let Some(matches) = line_pattern.captures(line) else {entry = None; continue};
+        let Some(matches) = LINE_PATTERN.captures(line) else {entry = None; continue};
         let key = matches[1].to_ascii_lowercase();
-        let value = inline_comment.split(&matches[2]).next().unwrap_or("");
+        let value = INLINE_COMMENT.split(&matches[2]).next().unwrap_or("");
         if key == "host" {
             finish(entry.take());
-            if alias_pattern.is_match(value) {
+            if ALIAS_PATTERN.is_match(value) {
                 entry = Some(HashMap::from([(key, value.to_owned())]));
             }
         } else if let Some(fields) = entry.as_mut() {
@@ -99,9 +99,9 @@ fn decode_putty_name(value: &str) -> Option<String> {
 fn putty(text: &str, group: &str) -> Vec<Session> {
     let mut lines = text.lines();
     if !matches!(lines.next(), Some("Windows Registry Editor Version 5.00" | "REGEDIT4")) {return Vec::new()}
-    let key = Regex::new(r"(?i)^\[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\([^\\\]]+)\]$").unwrap();
-    let setting = Regex::new(r#"^"([A-Za-z]+)"=(.+)$"#).unwrap();
-    let port_pattern = Regex::new(r"(?i)^dword:([0-9a-f]{8})$").unwrap();
+    static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\([^\\\]]+)\]$").expect("valid import pattern"));
+    static SETTING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^"([A-Za-z]+)"=(.+)$"#).expect("valid import pattern"));
+    static PORT_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^dword:([0-9a-f]{8})$").expect("valid import pattern"));
     let quote = |value: &str| value.strip_prefix('"').and_then(|v| v.strip_suffix('"')).map(str::to_owned);
     let mut result = Vec::new();
     let mut seen = HashSet::new();
@@ -112,7 +112,7 @@ fn putty(text: &str, group: &str) -> Vec<Session> {
         if values.get("Protocol").map(String::as_str) != Some(r#""ssh""#)
             || values.get("ProxyMethod").is_some_and(|v| v != "dword:00000000") {return}
         let (Some(host), Some(user)) = (values.get("HostName").and_then(|s| quote(s)), values.get("UserName").and_then(|s| quote(s))) else {return};
-        let Some(port) = port_pattern.captures(values.get("PortNumber").map(String::as_str).unwrap_or("dword:00000016")) else {return};
+        let Some(port) = PORT_PATTERN.captures(values.get("PortNumber").map(String::as_str).unwrap_or("dword:00000016")) else {return};
         let Ok(port) = u16::from_str_radix(&port[1], 16) else {return};
         if let Some(item) = session(&name, &host, port, &user, group) {
             if seen.insert(name.to_lowercase()) {result.push(item);}
@@ -122,9 +122,9 @@ fn putty(text: &str, group: &str) -> Vec<Session> {
         if line.starts_with('[') {
             finish(name.take(), &values);
             values.clear();
-            name = key.captures(line).and_then(|m| decode_putty_name(&m[1]));
+            name = KEY.captures(line).and_then(|m| decode_putty_name(&m[1]));
         } else if name.is_some() {
-            if let Some(m) = setting.captures(line) {
+            if let Some(m) = SETTING.captures(line) {
                 let k = &m[1];
                 if matches!(k, "Protocol" | "HostName" | "UserName" | "PortNumber" | "ProxyMethod") {
                     if values.insert(k.to_owned(), m[2].to_owned()).is_some() {name = None;}
@@ -137,14 +137,14 @@ fn putty(text: &str, group: &str) -> Vec<Session> {
 }
 
 fn moba(text: &str, group: &str) -> Vec<Session> {
-    let section = Regex::new(r"(?i)^\[Bookmarks(?:_[0-9]+)?\]$").unwrap();
-    let entry = Regex::new(r"^([^=]{1,100})=\s*#[0-9]+#0%([A-Za-z0-9_.:-]+)%([0-9]{1,5})%([^%#]*)").unwrap();
+    static SECTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\[Bookmarks(?:_[0-9]+)?\]$").expect("valid import pattern"));
+    static ENTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([^=]{1,100})=\s*#[0-9]+#0%([A-Za-z0-9_.:-]+)%([0-9]{1,5})%([^%#]*)").expect("valid import pattern"));
     let mut bookmarks = false;
     let mut result = Vec::new();
     for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {bookmarks = section.is_match(line); continue;}
+        if line.starts_with('[') {bookmarks = SECTION.is_match(line); continue;}
         if !bookmarks {continue}
-        if let Some(m) = entry.captures(line) {
+        if let Some(m) = ENTRY.captures(line) {
             if let Ok(port) = m[3].parse::<u16>() {
                 if let Some(item) = session(m[1].trim(), &m[2], port, &m[4], group) {result.push(item);}
             }

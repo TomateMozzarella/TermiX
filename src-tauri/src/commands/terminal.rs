@@ -31,9 +31,13 @@ pub async fn read_terminal(
 ) -> Result<tauri::ipc::Response, AppError> {
     let output = if id.starts_with("ssh-") {
         let session = ssh.get(&id)?;
-        tauri::async_runtime::spawn_blocking(move || session.read())
+        let output = tauri::async_runtime::spawn_blocking(move || session.read())
             .await
-            .map_err(|_| "ssh_failed".to_string())??
+            .map_err(|_| "ssh_failed".to_string())??;
+        if matches!(output, Output::Pending) {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        output
     } else {
         let session = state.get(&id)?;
         tauri::async_runtime::spawn_blocking(move || session.read())
@@ -49,10 +53,7 @@ pub async fn read_terminal(
 fn encode_output(output: Output) -> Vec<u8> {
     match output {
         Output::Pending => vec![0],
-        Output::Data { mut bytes } => {
-            bytes.insert(0, 1);
-            bytes
-        }
+        Output::Data { packet } => packet,
         Output::Exit { code } => {
             let mut packet = vec![2];
             if let Some(code) = code {
@@ -61,9 +62,10 @@ fn encode_output(output: Output) -> Vec<u8> {
             packet
         }
         Output::Error { message } => {
-            let mut bytes = message.into_bytes();
-            bytes.insert(0, 3);
-            bytes
+            let mut packet = Vec::with_capacity(message.len() + 1);
+            packet.push(3);
+            packet.extend_from_slice(message.as_bytes());
+            packet
         }
     }
 }
@@ -74,7 +76,7 @@ mod tests {
     #[test]
     fn binary_output_preserves_bytes_and_status() {
         assert_eq!(encode_output(Output::Pending), vec![0]);
-        assert_eq!(encode_output(Output::Data {bytes: vec![0, 255, 0xe2, 0x82]}), vec![1, 0, 255, 0xe2, 0x82]);
+        assert_eq!(encode_output(Output::Data {packet: vec![1, 0, 255, 0xe2, 0x82]}), vec![1, 0, 255, 0xe2, 0x82]);
         assert_eq!(encode_output(Output::Exit { code: None }), vec![2]);
         assert_eq!(encode_output(Output::Exit {code: Some(0x12345678)}), vec![2, 0x78, 0x56, 0x34, 0x12]);
         assert_eq!(encode_output(Output::Error {message: "SSH failed".into()}), b"\x03SSH failed");

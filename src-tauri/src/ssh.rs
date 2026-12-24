@@ -587,14 +587,15 @@ impl SshTerminal {
                 Err(_) => return Err("ssh_disconnected".into()),
             }
         }
-        let mut bytes = vec![0; 8192];
-        match io.channel.read(&mut bytes) {
+        let mut packet = vec![0; 8193];
+        packet[0] = crate::terminal::OUTPUT_DATA_TAG;
+        match io.channel.read(&mut packet[1..]) {
             Ok(n) if n > 0 => {
                 if !self.first_output.swap(true, Ordering::Relaxed) {
                     log_connection_time("first_output", self.shell_started);
                 }
-                bytes.truncate(n);
-                Ok(Output::Data { bytes })
+                packet.truncate(n + 1);
+                Ok(Output::Data { packet })
             }
             Ok(_) if io.channel.eof() => {
                 match io.channel.wait_close() {
@@ -620,7 +621,6 @@ impl SshTerminal {
                         return Err("ssh_disconnected".into());
                     }
                 }
-                std::thread::sleep(Duration::from_millis(10));
                 Ok(Output::Pending)
             }
             Err(_) => Err("ssh_disconnected".into()),

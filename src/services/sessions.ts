@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import type { Session, SessionCatalog, SessionFolder } from "../types";
 
 export const listSessions = () => invoke<Session[]>("list_sessions");

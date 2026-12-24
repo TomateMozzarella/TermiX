@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 
 export const clipboardApi = {
   read: () => invoke<string>("read_terminal_clipboard"),

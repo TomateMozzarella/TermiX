@@ -14,6 +14,8 @@ export function ExternalEditManager({request,language,onHandled,reminders=true}:
  const [recovered, setRecovered] = useState<RecoveredCopy[]>([]);
  const [showRecovery, setShowRecovery] = useState(false);
  const [recoveryError, setRecoveryError] = useState(false);
+ const [discardError, setDiscardError] = useState("");
+ const [discarding, setDiscarding] = useState(false);
  useEffect(() => {
   let active = true;
   void editorApi.recoveryCopies().then(value => {
@@ -22,6 +24,20 @@ export function ExternalEditManager({request,language,onHandled,reminders=true}:
   return () => { active = false; };
  }, []);
  const tr=(en:string,de:string)=>language==="de"?de:en;
+ async function discard(item: RecoveredCopy) {
+  if (discarding || item.active) return;
+  const prompt = tr("Close the external editor first. Permanently delete this local working copy and its unsaved changes?",
+   "Schließe zuerst den externen Editor. Diese lokale Arbeitskopie und ihre ungespeicherten Änderungen dauerhaft löschen?");
+  if (!await confirmation.confirm(`${prompt}\n\n${item.localPath}`)) return;
+  setDiscarding(true);
+  setDiscardError("");
+  try {
+   await editorApi.discardRecovery(item.id);
+   setRecovered(old => old.filter(copy => copy.id !== item.id));
+  } catch (error) {
+   setDiscardError(String(error));
+  } finally { setDiscarding(false); }
+ }
  const [copies,setCopies]=useState<Copy[]>([]),[review,setReview]=useState<string|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[showFiles,setShowFiles]=useState(false);
  const snoozed=useRef(new Map<string,string|undefined>());
  const current=useRef(copies);current.current=copies;const openingPaths=useRef(new Set<string>()),opening=useRef(new Set<string>()),alive=useRef(true),polling=useRef(false), failed=useRef(new Set<string>());
@@ -71,7 +87,13 @@ export function ExternalEditManager({request,language,onHandled,reminders=true}:
  {showRecovery && <Modal title={tr("Recovered external editor files", "Wiederherstellbare externe Editor-Dateien")} closeLabel={tr("Close", "Schließen")} onClose={() => setShowRecovery(false)}>
   <p>{tr("Local working copies from earlier sessions are available at these paths. Open them manually to recover changes and compare them with the current server version.", "Lokale Arbeitskopien früherer Sitzungen sind unter diesen Pfaden verfügbar. Öffne sie manuell, um Änderungen wiederherzustellen und mit der aktuellen Serverversion zu vergleichen.")}</p>
   {recoveryError && <p role="alert">{tr("Recovery files could not be listed.", "Wiederherstellbare Dateien konnten nicht angezeigt werden.")}</p>}
-  <div className="recovery-list">{recovered.map(item => <label className="field" key={item.localPath}>{item.remotePath}<input readOnly value={item.localPath}/></label>)}</div>
+  {discardError && <p role="alert">{remoteText(language, discardError as RemoteKey)}</p>}
+  <div className="recovery-list">{recovered.map(item => <div key={item.id}>
+   <label className="field">{item.remotePath}<input readOnly value={item.localPath}/></label>
+   <button className="btn secondary" disabled={discarding || item.active} onClick={() => void discard(item)}>
+    {item.active ? tr("In use", "In Verwendung") : tr("Discard local copy", "Lokale Kopie verwerfen")}
+   </button>
+  </div>)}</div>
  </Modal>}
  {statusHost && ((reminders&&copies.length>0)||error)&&createPortal(<aside className="external-status" aria-label={tr("External files","Externe Dateien")}><button aria-expanded={showFiles} onClick={()=>setShowFiles(v=>!v)}>{tr("External files","Externe Dateien")} · {copies.length}{pending.length?` (${pending.length} ${tr("changed","geändert")})`:""}<ChevronDown size={16} aria-hidden="true"/></button><div className="external-files-popover" hidden={!showFiles && !error}>{reminders&&showFiles&&copies.map(c=><div key={c.id+c.token}><span title={c.path}>{c.path}</span><button onClick={()=>setLocalCopy(c)}>{tr("Local copy","Lokale Kopie")}</button>{!c.disconnected&&c.text!==undefined&&<button onClick={()=>setReview(c.token)}>{tr("Review changes","Änderungen prüfen")}</button>}{c.disconnected
    ? <button onClick={()=>{setCopies(old=>old.filter(item=>item.token!==c.token||item.id!==c.id));setReview(key=>key===c.token?null:key);}}>{tr("Hide reminder","Hinweis ausblenden")}</button>

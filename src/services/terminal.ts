@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 
 export interface ShellProfile { id: string; name: string }
 export type TerminalOutput =

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 export const desktopApi = {
   setTitleBarAppearance: (dark: boolean, custom: boolean) => invoke<void>("set_title_bar_appearance", {dark, custom}),
   ready: () => invoke<void>("ui_ready"),

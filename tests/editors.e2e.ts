@@ -4,6 +4,50 @@ async function connected(page: import('@playwright/test').Page) {
  await mockDesktop(page, true); await page.addInitScript(() => { (window as any).hostStatus = 'known'; (window as any).savedSessions = [{ id: 'e1', name: 'Editor host', host: 'example.test', port: 22, username: 'test', kind: 'ssh', group: '' }]; });
  await page.goto('/'); await page.getByRole('button', { name: 'Open session: Editor host', exact: true }).click(); await page.getByRole('button', { name: 'Connect', exact: true }).click(); await page.getByRole('button', { name: "SFTP", exact: true }).click();
 }
+test("regex replacement previews open server files and leaves every change unsaved", async ({page}) => {
+  await connected(page);
+  await page.evaluate(() => {
+    const mock = window as any;
+    mock.editorText = "port=8080\r\nport=443\r\n";
+    mock.editorLocal = ["C:\\Docs\\reference.txt", "port=80"];
+  });
+  await page.getByRole("button", {name: "Edit: hello.txt"}).click();
+  const dialog = page.getByRole("dialog", {name: "TermiX Editor"});
+  const path = dialog.getByLabel("Remote file path");
+  await path.fill("/home/test/second.txt");
+  await path.press("Enter");
+  await expect(dialog.getByRole("tab", {name: "second.txt"})).toBeVisible();
+  await dialog.getByRole("button", {name: "Open local file"}).click();
+  await expect(dialog.getByRole("tab", {name: "reference.txt"})).toBeVisible();
+  await dialog.getByRole("tab", {name: "second.txt"}).click();
+  await dialog.getByRole("button", {name: "Replace", exact: true}).click();
+  const search = dialog.getByRole("region", {name: "Editor search"});
+  await search.getByLabel("Regular expression").check();
+  await search.getByLabel("Find text").fill("(");
+  await expect(search).toContainText("Invalid regular expression");
+  await search.getByLabel("Find text").fill("^port=(\\d+)$");
+  await search.getByLabel("Replacement text").fill("listen:$1");
+  await search.getByLabel("All open editable server files").check();
+  await expect(search).toContainText("4 matches in 2 editable server files");
+  await search.getByRole("button", {name: "Review replacement"}).click();
+  const preview = page.getByRole("dialog", {name: "Confirm changes"});
+  await expect(preview).toContainText("/home/test/hello.txt (2)");
+  await expect(preview).toContainText("/home/test/second.txt (2)");
+  await expect(preview).not.toContainText("reference.txt");
+  await preview.getByRole("button", {name: "Cancel", exact: true}).last().click();
+  await expect(dialog.getByRole("tab", {name: "second.txt", exact: true})).toBeVisible();
+  await search.getByRole("button", {name: "Review replacement"}).click();
+  await preview.getByRole("button", {name: "Confirm", exact: true}).click();
+  await expect(dialog.getByRole("tab", {name: "hello.txt •"})).toBeVisible();
+  await expect(dialog.getByRole("tab", {name: "second.txt •"})).toBeVisible();
+  await expect(dialog.getByRole("tab", {name: "reference.txt", exact: true})).toBeVisible();
+  expect(await page.evaluate(() => (window as any).editorSaved)).toBeUndefined();
+  await dialog.getByRole("tab", {name: "hello.txt •"}).click();
+  await dialog.getByRole("button", {name: "Save to server"}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).editorSaved))
+    .toBe("listen:8080\r\nlisten:443\r\n");
+});
+
 test('a dropped file waits for confirmation before upload', async ({page}) => {
  await connected(page);
  const drop = page.getByText('Drop a local file to upload (up to 8 MiB)', {exact: true});

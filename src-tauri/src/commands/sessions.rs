@@ -1,7 +1,20 @@
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 use crate::AppState;
 use crate::error::AppError;
 use crate::models::Session;
+use crate::storage::SessionStore;
+use super::on_disk;
+
+async fn update_catalog<T: Send + 'static>(
+    app: AppHandle,
+    operation: impl FnOnce(&mut SessionStore) -> Result<T, AppError> + Send + 'static,
+) -> Result<T, AppError> {
+    on_disk("session_save_failed", move || {
+        let state = app.state::<AppState>();
+        let mut store = state.sessions.lock().map_err(|_| AppError::LockPoisoned)?;
+        operation(&mut store)
+    }).await
+}
 
 #[tauri::command]
 pub fn take_launch_session(state: State<'_, AppState>) -> Result<Option<Session>, AppError> {
@@ -129,15 +142,13 @@ pub fn list_sessions(state: State<'_, AppState>) -> Result<Vec<Session>, AppErro
 }
 
 #[tauri::command]
-pub fn save_session(state: State<'_, AppState>, session: Session) -> Result<Session, AppError> {
-    let mut store = state.sessions.lock().map_err(|_| AppError::LockPoisoned)?;
-    store.upsert(session)
+pub async fn save_session(app: AppHandle, session: Session) -> Result<Session, AppError> {
+    update_catalog(app, move |store| store.upsert(session)).await
 }
 
 #[tauri::command]
-pub fn delete_session(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
-    let mut store = state.sessions.lock().map_err(|_| AppError::LockPoisoned)?;
-    store.delete(&id)
+pub async fn delete_session(app: AppHandle, id: String) -> Result<(), AppError> {
+    update_catalog(app, move |store| store.delete(&id)).await
 }
 
 #[tauri::command]
@@ -150,48 +161,32 @@ pub fn get_catalog(state: State<'_, AppState>) -> Result<crate::models::Catalog,
 }
 
 #[tauri::command]
-pub fn reload_catalog(state: State<'_, AppState>) -> Result<crate::models::Catalog, AppError> {
-    state
-        .sessions
-        .lock()
-        .map_err(|_| AppError::LockPoisoned)?
-        .reload()
+pub async fn reload_catalog(app: AppHandle) -> Result<crate::models::Catalog, AppError> {
+    update_catalog(app, SessionStore::reload).await
 }
 
 #[tauri::command]
-pub fn save_folder(
-    state: State<'_, AppState>,
+pub async fn save_folder(
+    app: AppHandle,
     folder: crate::models::Folder,
 ) -> Result<crate::models::Catalog, AppError> {
-    state
-        .sessions
-        .lock()
-        .map_err(|_| AppError::LockPoisoned)?
-        .save_folder(folder)
+    update_catalog(app, move |store| store.save_folder(folder)).await
 }
 
 #[tauri::command]
-pub fn delete_folder(
-    state: State<'_, AppState>,
+pub async fn delete_folder(
+    app: AppHandle,
     id: String,
 ) -> Result<crate::models::Catalog, AppError> {
-    state
-        .sessions
-        .lock()
-        .map_err(|_| AppError::LockPoisoned)?
-        .delete_folder(&id)
+    update_catalog(app, move |store| store.delete_folder(&id)).await
 }
 
 #[tauri::command]
-pub fn touch_session(
-    state: State<'_, AppState>,
+pub async fn touch_session(
+    app: AppHandle,
     id: String,
 ) -> Result<crate::models::Catalog, AppError> {
-    state
-        .sessions
-        .lock()
-        .map_err(|_| AppError::LockPoisoned)?
-        .touch(&id)
+    update_catalog(app, move |store| store.touch(&id)).await
 }
 
 #[tauri::command]
@@ -212,15 +207,11 @@ pub async fn pick_session_import(
 }
 
 #[tauri::command]
-pub fn import_sessions(
-    state: State<'_, AppState>,
+pub async fn import_sessions(
+    app: AppHandle,
     catalog: crate::models::Catalog,
 ) -> Result<crate::models::Catalog, AppError> {
-    state
-        .sessions
-        .lock()
-        .map_err(|_| AppError::LockPoisoned)?
-        .import(catalog)
+    update_catalog(app, move |store| store.import(catalog)).await
 }
 
 #[tauri::command]

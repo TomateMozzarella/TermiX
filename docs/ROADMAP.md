@@ -160,21 +160,23 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - Match the SFTP transfer progress track and fill to the workspace theme.
 - Select folders with one click for the toolbar actions. Open them with a double-click, Enter, or the context menu. Rename files and folders in place without replacing an existing target.
 
-## Changes on main after v0.14.1
+## v0.14.2 release candidate
 
 - Delete populated SFTP folders through the toolbar or context menu after explicit confirmation of the remote path and its contents. Inspect the tree before deletion, reject links and special files, and refresh after an incomplete deletion.
 - Theme app dropdown lists with rounded panels, a soft highlight for hovered options, and a visible selected state.
+- Add regex search and reviewed replacement across open editable server files. Each tab retains its explicit save and undo workflow.
+- Make abandoned external working copies individually discardable with confirmation and a lease protecting active copies.
 
 ## External v0.14.0 follow-up review
 
 The review covers source commit `8ab3795`. Prioritize reproducible compatibility problems and recovery validation while preserving existing safeguards.
 
 - **Windows file paths.** v0.14.1 accepts drive-letter case differences in verified paths. Other path components still use exact checks. Broader compatibility cases when long-path expansion is unavailable remain open.
-- **External editor recovery.** v0.14.1 validates the recorded remote path when reading recovery metadata. Explicit discard of abandoned copies with safeguards for pending edits and active copies remains open.
+- **External editor recovery.** v0.14.2 adds explicit discard for abandoned copies and protects working copies leased by an active editing session.
 - **Folder uploads.** The root-directory merge prompt is a separate confirmation from individual file Replace/Skip. Existing native tests cover honoring both file policies after the user approves the merge.
-- **SSH and terminal performance.** Measure shared-session contention, tunnel polling and pull-based terminal reads before choosing a larger transport change. Isolate channel/listener creation timeouts where the transport supports it. Evaluate binary streaming with backpressure, terminal packet allocation and caching the import regexes.
-- **Storage and interfaces.** Review stale credential and host-key entries, typed protocol/state fields and routing, generated IPC payload declarations, structured errors and blocking disk operations. Preserve old data and deliberate trust decisions. Consider SQLite if future search, history, synchronization or transaction requirements justify a migration.
-- **Maintainability and platform scope.** Review platform-specific code boundaries, large frontend modules, the SFTP extension module name and the checked-in foundation archive. Linux and macOS desktop integration remain separate feasibility work.
+- **SSH and terminal performance.** v0.14.2 builds terminal packets without shifting the payload and yields blocking workers during idle SSH reads. Measure shared-session contention, tunnel polling and pull-based terminal reads. Channel/listener timeout isolation and binary streaming with backpressure remain open.
+- **Storage and interfaces.** v0.14.2 returns structured IPC errors and moves several disk operations to blocking workers. Review stale credential and host-key entries, typed protocol/state fields and routing, and generated IPC payload declarations. Preserve old data and deliberate trust decisions. Consider SQLite when a future data requirement warrants it.
+- **Maintainability and platform scope.** v0.14.2 caches session import regexes, names the SFTP extension module for its responsibilities and removes the unused foundation archive from the source tree. Windows integration boundaries, large frontend modules and Linux or macOS desktop integration remain open.
 
 ## Recent releases and historical milestones
 

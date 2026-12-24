@@ -1,6 +1,6 @@
 [package]
 name = "termix"
-version = "0.14.1"
+version = "0.14.2"
 description = "Cross-platform remote connection manager"
 authors = ["TermiX contributors"]
 edition = "2021"
@@ -23,7 +23,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"
 percent-encoding = "2"
-tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "process", "io-util"] }
+tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "process", "io-util", "time"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 tracing = "0.1"

@@ -92,10 +92,11 @@ fn size(cols: u16, rows: u16) -> Result<PtySize, String> {
     })
 }
 
-#[derive(Serialize, Debug)]
-#[serde(tag = "type", rename_all = "camelCase")]
+pub const OUTPUT_DATA_TAG: u8 = 1;
+
+#[derive(Debug)]
 pub enum Output {
-    Data { bytes: Vec<u8> },
+    Data { packet: Vec<u8> },
     Pending,
     Exit { code: Option<u32> },
     Error { message: String },
@@ -156,9 +157,12 @@ impl TerminalSession {
             loop {
                 let message = match reader.read(&mut buffer) {
                     Ok(0) => break,
-                    Ok(n) => Output::Data {
-                        bytes: buffer[..n].to_vec(),
-                    },
+                    Ok(n) => {
+                        let mut packet = Vec::with_capacity(n + 1);
+                        packet.push(OUTPUT_DATA_TAG);
+                        packet.extend_from_slice(&buffer[..n]);
+                        Output::Data { packet }
+                    }
                     Err(e)
                         if matches!(
                             e.kind(),

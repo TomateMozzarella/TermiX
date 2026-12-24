@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 export interface HostProbe { ticket: string; host: string; port: number; algorithm: string; fingerprint: string; previousFingerprint: string | null; status: "known" | "unknown" | "changed" }
 export interface SshAuth { username: string; method: "password" | "stored" | "key" | "agent"; password: string; keyPath: string; passphrase: string; savePassword: boolean }
 export const sshApi = {

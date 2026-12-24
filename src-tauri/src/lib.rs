@@ -144,6 +144,7 @@ pub fn run() {
             commands::snippets::export_snippets,
             commands::editors::editor_external_state,
             commands::editors::editor_recovery_copies,
+            commands::editors::editor_discard_recovery,
             commands::sftp::sftp_file_action,
             commands::sessions::list_sessions,
             commands::sessions::save_session,

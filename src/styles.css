@@ -565,6 +565,7 @@ select option { background-color: var(--surface); color: var(--fg); }
 .editor-search-row input { flex: 1; min-width: 0; padding: 7px 9px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-control); }
 .editor-search-options { flex-wrap: wrap; font-size: .92em; }
 .editor-search-options label { display: flex; align-items: center; gap: 4px; }
+.confirmation-dialog .manager-content p { white-space: pre-line; overflow-wrap: anywhere; }
 .editor-search-close { position: absolute; inset: 7px 7px auto auto; }
 @container editor-content (max-width: 980px) {
   .editor-tools > .btn > span { display: none; }

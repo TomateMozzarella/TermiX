@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 
 export type Entry = { name: string; path: string; directory: boolean; link: boolean; regular?: boolean; size?: number; modified?: number | null; ownerId?: number | null; groupId?: number | null; ownerName?: string | null; groupName?: string | null; mode?: number | null };
 export type Listing = { path: string; entries: Entry[] };

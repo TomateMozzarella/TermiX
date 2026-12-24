@@ -27,7 +27,7 @@ pub(super) fn until(session: &TerminalSession, needle: &str) -> Vec<u8> {
     let mut bytes = Vec::new();
     while Instant::now() < deadline {
         match session.read().unwrap() {
-            Output::Data { bytes: chunk } => bytes.extend(chunk),
+            Output::Data { packet } => bytes.extend_from_slice(&packet[1..]),
             Output::Error { message } => panic!("{message}"),
             Output::Exit { .. } => panic!("Shell exited before expected output"),
             _ => {}
@@ -126,7 +126,7 @@ fn natural_exit_is_reported_and_output_is_drained() {
     loop {
         assert!(Instant::now() < deadline, "Shell exit timed out");
         match session.read().unwrap() {
-            Output::Data { bytes } => output.extend(bytes),
+            Output::Data { packet } => output.extend_from_slice(&packet[1..]),
             Output::Exit { code } => {
                 assert_eq!(code, Some(7));
                 break;

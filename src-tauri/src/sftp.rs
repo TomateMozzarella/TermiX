@@ -1,6 +1,6 @@
 //! Bounded SFTP work over the already verified/authenticated SSH transport.
 //! Local paths come only from owner-bound native pickers, never from IPC.
-mod atomic_rename;
+mod extensions;
 
 use crate::ssh::SshTerminal;
 use serde::Serialize;
@@ -181,7 +181,7 @@ pub(crate) fn replace_staged(
         Err(error) if matches!(error.as_str(), "sftp_failure" | "sftp_unsupported") => {
             // SFTP v3 cannot transmit overwrite flags. Use the advertised
             // extension after a definitive rejection of the standard rename.
-            atomic_rename::replace(terminal, temporary, target, cancelled, verify_target)
+            extensions::replace(terminal, temporary, target, cancelled, verify_target)
         }
         Err(error) if error == "sftp_timeout" => Err("sftp_replace_unconfirmed".into()),
         result => result,
@@ -321,7 +321,7 @@ fn fill_account_names(terminal: &SshTerminal, entries: &mut [Entry]) {
     let users = missing(entries.iter().filter_map(|entry| entry.owner_id).collect(), &cache.users);
     let groups = missing(entries.iter().filter_map(|entry| entry.group_id).collect(), &cache.groups);
     if !users.is_empty() || !groups.is_empty() {
-        match atomic_rename::account_names(terminal, &users, &groups) {
+        match extensions::account_names(terminal, &users, &groups) {
             Ok((user_names, group_names)) => {
                 cache.users.extend(users.into_iter().zip(user_names));
                 cache.groups.extend(groups.into_iter().zip(group_names));

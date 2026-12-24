@@ -35,7 +35,7 @@ fn receive(session: &SshTerminal, needle: &str) -> Vec<u8> {
     let mut output = Vec::new();
     while Instant::now() < deadline {
         match session.read().unwrap() {
-            Output::Data { bytes } => output.extend(bytes),
+            Output::Data { packet } => output.extend_from_slice(&packet[1..]),
             Output::Exit { .. } => panic!("Unexpected EOF"),
             _ => {}
         }
@@ -708,6 +708,8 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
         }
         let recovered = crate::document::recovery_copies(&dir).unwrap();
         assert_eq!(recovered.len(), 1);
+        assert!(recovered[0].active);
+        assert_eq!(crate::document::discard_recovery(&dir, &recovered[0].id).unwrap_err(), "editor_recovery_active");
         assert_eq!(recovered[0].remote_path, doc.path);
         assert_eq!(std::fs::read_to_string(&recovered[0].local_path).unwrap(), "external fixture edit");
         let record = std::path::Path::new(&recovered[0].local_path).parent().unwrap()
