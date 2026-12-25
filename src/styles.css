@@ -469,6 +469,10 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
   from { opacity: 0; transform: scale(0.97); }
   to { opacity: 1; transform: scale(1); }
 }
+.terminal-layer:not(.split-layer) {
+  --terminal-padding-block: 20px;
+  padding-block: var(--terminal-padding-block);
+}
 .terminal-search {
   display: flex;
   flex-wrap: wrap;
@@ -476,7 +480,7 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
   gap: 6px;
   box-sizing: border-box;
   align-self: stretch;
-  margin: 8px 8px 4px;
+  margin: 8px;
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -484,6 +488,9 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
   color: var(--fg);
   flex-shrink: 0;
   animation: terminal-search-enter 140ms ease-out;
+}
+.terminal-layer:not(.split-layer) .terminal-search {
+  margin-block: 0 var(--terminal-padding-block);
 }
 .terminal-search-field {
   display: flex;

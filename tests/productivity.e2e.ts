@@ -51,6 +51,14 @@ test('terminal context search finds output and saved commands run in the selecte
  const search = page.getByRole('search', {name:'Terminal search'});
  const horizontalInset = await search.evaluate(form => form.parentElement!.clientWidth - form.offsetWidth);
  expect(horizontalInset).toBe(16);
+ const verticalGaps = await search.evaluate(form => {
+   const pane = form.closest('.terminal-layer')!.getBoundingClientRect();
+   const bar = form.getBoundingClientRect();
+   const output = form.parentElement!.querySelector('.xterm-screen')!.getBoundingClientRect();
+   return {above: bar.top - pane.top, below: output.top - bar.bottom};
+ });
+ expect(verticalGaps.above).toBeGreaterThan(0);
+ expect(verticalGaps.below).toBeCloseTo(verticalGaps.above);
  const query = search.getByRole('textbox');
  await query.fill('absent-search-term');
  await query.press('Enter');
