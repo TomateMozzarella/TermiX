@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Command, Terminal, X } from "lucide-react";
 import type { Preferences } from "./services/preferences";
 import type { ShellProfile } from "./services/terminal";
@@ -8,6 +8,10 @@ import type { ConflictPolicy } from "./SftpPane";
 import { chooseEditor, detectEditor } from "./services/editors";
 
 import { defaultShortcuts, shortcutActions, shortcutConflict, workspaceShortcut, type ShortcutAction, type Shortcuts } from "./shortcuts";
+
+function sliderFill(value: number, min: number, max: number): CSSProperties {
+  return {"--slider-fill": `${Math.max(0, Math.min(1, (value - min) / (max - min))) * 100}%`} as CSSProperties;
+}
 
 const stages: Message[] = ["language", "shell", "appearance", "editor"];
 export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, onPreview, shortcuts, sftpSession }: {
@@ -32,6 +36,25 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
   const panel = useRef<HTMLDivElement>(null), title = useRef<HTMLHeadingElement>(null);
   const setup = mode === "setup", lang = draft.language, tr = (key: Message) => t(lang, key);
   const confirmation = useConfirmation(lang);
+  const tabs = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = tabs.current;
+    if (!list) return;
+    const active = list.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (!active) return;
+
+    const update = () => {
+      list.style.setProperty("--tab-x", `${active.offsetLeft}px`);
+      list.style.setProperty("--tab-y", `${active.offsetTop}px`);
+      list.style.setProperty("--tab-width", `${active.offsetWidth}px`);
+      list.style.setProperty("--tab-height", `${active.offsetHeight}px`);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    for (const button of list.querySelectorAll("button")) observer.observe(button);
+    return () => observer.disconnect();
+  }, [step, setup, lang]);
   useEffect(() => {
     if (!setupStatus || setupStatus.status !== "sent" || sftpSession?.id !== setupStatus.id || sftpSession.folder) return;
     const timeout = setTimeout(() => setSetupStatus({ id: setupStatus.id, status: "no-report" }), 4000);
@@ -91,7 +114,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
   }}>
     <div ref={panel} className={`preferences-panel ${setup?"":"settings-fixed"}`} role="dialog" aria-modal="true" aria-labelledby="preferences-title">
       <div className="preferences-brand"><img src="/termix.svg" alt=""/><span>TermiX</span><span className="preferences-eyebrow">{tr(setup ? "firstSteps" : "settings")}</span>{!setup && <button className="icon-button" aria-label={tr("closeSettings")} disabled={busy} onClick={onClose}><X size={18}/></button>}</div>
-      {!setup && <div className="settings-tabs" role="tablist" aria-label={tr("settings")} onKeyDown={e => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return; const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")]; const index = buttons.indexOf(e.target as HTMLButtonElement); if (index < 0) return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (index + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length; buttons[next].focus(); setStep(next); }}>{(["appearance", "shell", "editor", "files", "shortcuts"] as const).map((key, i) => <button role="tab" tabIndex={i === step ? 0 : -1} key={key} aria-selected={i === step} onClick={() => setStep(i)}>{key === "files" ? (lang === "de" ? "Dateien" : "Files") : key === "shortcuts" ? (lang === "de" ? "Tastenkürzel" : "Shortcuts") : tr(key)}</button>)}</div>}
+      {!setup && <div ref={tabs} className="settings-tabs settings-tablist" role="tablist" aria-label={tr("settings")} onKeyDown={e => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return; const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")]; const index = buttons.indexOf(e.target as HTMLButtonElement); if (index < 0) return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (index + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length; buttons[next].focus(); setStep(next); }}>{(["appearance", "shell", "editor", "files", "shortcuts"] as const).map((key, i) => <button role="tab" tabIndex={i === step ? 0 : -1} key={key} aria-selected={i === step} onClick={() => setStep(i)}>{key === "files" ? (lang === "de" ? "Dateien" : "Files") : key === "shortcuts" ? (lang === "de" ? "Tastenkürzel" : "Shortcuts") : tr(key)}</button>)}</div>}
       {setup && <div className="setup-progress four-steps">{stages.map((key, i) => <span key={key} className={i === step ? "current" : i < step ? "complete" : ""}>{String(i + 1).padStart(2, "0")} · {tr(key)}</span>)}</div>}
       <div className="preferences-content">
         <h1 ref={title} tabIndex={-1} id="preferences-title">{tr(!setup ? "workspaceSettings" : (["languageTitle", "terminalTitle", "appearanceTitle", "editorTitle"] as Message[])[step])}</h1>
@@ -107,15 +130,15 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
             <button disabled={busy} key={value} type="button" aria-pressed={draft.terminalPalette === value} onClick={() => edit({ terminalPalette: value })}>{tr(value === "auto" ? "system" : value)}</button>
           )}</div>
           <h2 className="spaced" id="theme-label">{tr("theme")}</h2><div className="segmented" role="group" aria-labelledby="theme-label">{(["system", "dark", "light"] as const).map(value => <button disabled={busy} key={value} type="button" aria-pressed={draft.theme === value} onClick={() => edit({ theme: value })}>{tr(value)}</button>)}</div><p className="preferences-note">{tr("autoNote")}</p>
-          <div className="preference-heading spaced"><h2 id="ui-scale-label">{tr("uiScale")}</h2><output>{draft.uiScale}%</output></div><input className="font-slider" disabled={busy} aria-labelledby="ui-scale-label" type="range" min="100" max="150" step="5" value={draft.uiScale} onChange={e => edit({ uiScale: Number(e.target.value) })}/><p className="preferences-note">{tr("uiScaleNote")}</p>
+          <div className="preference-heading spaced"><h2 id="ui-scale-label">{tr("uiScale")}</h2><output>{draft.uiScale}%</output></div><input className="font-slider" disabled={busy} aria-labelledby="ui-scale-label" type="range" min="100" max="150" step="5" value={draft.uiScale} style={sliderFill(draft.uiScale, 100, 150)} onChange={e => edit({ uiScale: Number(e.target.value) })}/><p className="preferences-note">{tr("uiScaleNote")}</p>
           <h2 className="spaced" id="accent-label">{tr("accent")}</h2><div className="accent-options">{["#71c9bd", "#5b9cf5", "#b692f6", "#ef9b63", "#e87da7"].map(colour => <button disabled={busy} key={colour} className="colour-swatch" aria-label={colour} aria-pressed={draft.accent.toLowerCase() === colour} style={{ background: colour }} onClick={() => edit({ accent: colour })}>{draft.accent.toLowerCase() === colour && <Check size={15}/>}</button>)}<label className="custom-colour">{tr("customColour")}<input disabled={busy} aria-label={tr("customColour")} type="color" value={/^#[a-f0-9]{6}$/i.test(draft.accent) ? draft.accent : "#71c9bd"} onChange={e => edit({ accent: e.target.value })}/></label></div>
-          <div className="preference-heading spaced"><h2 id="font-label">{tr("font")}</h2><output>{draft.fontSize} px</output></div><input className="font-slider" disabled={busy} aria-labelledby="font-label" type="range" min="11" max="22" value={draft.fontSize} onChange={e => edit({ fontSize: Number(e.target.value) })}/><div className="font-scale"><span>{tr("compact")}</span><span>{tr("spacious")}</span></div>
+          <div className="preference-heading spaced"><h2 id="font-label">{tr("font")}</h2><output>{draft.fontSize} px</output></div><input className="font-slider" disabled={busy} aria-labelledby="font-label" type="range" min="11" max="22" value={draft.fontSize} style={sliderFill(draft.fontSize, 11, 22)} onChange={e => edit({ fontSize: Number(e.target.value) })}/><div className="font-scale"><span>{tr("compact")}</span><span>{tr("spacious")}</span></div>
           <div className="terminal-preview" style={{ fontSize: draft.fontSize }} aria-label={tr("preview")}><div><span className="preview-prompt">{draft.defaultShell === "cmd" ? "C:\\Workspace>" : draft.defaultShell === "sh" ? "$" : "PS C:\\Workspace>"}</span> echo {tr("hello")}</div><div className="preview-output">{tr("hello")}</div><div><span className="preview-cursor"/></div></div>
         </section>}
-        {visible(3) && <label className="check-field"><input type="checkbox" checked={draft.externalFileReminders ?? true} onChange={e=>edit({externalFileReminders:e.target.checked})}/><span>{lang==="de"?"Hinweis auf offene externe Dateien anzeigen":"Show open external file reminders"}</span></label>}
+        {visible(3) && <label className="check-field"><input type="checkbox" disabled={busy} checked={draft.externalFileReminders ?? true} onChange={e=>edit({externalFileReminders:e.target.checked})}/><span>{lang==="de"?"Hinweis auf offene externe Dateien anzeigen":"Show open external file reminders"}</span></label>}
         {visible(3) && <section className="preference-section"><label className="field"><span>{tr("editor")}</span><select aria-label={tr("editor")} disabled={busy || finding} value={draft.editor} onChange={e => selectEditor(e.target.value as Preferences["editor"])}><option value="integrated">{tr("integrated")}</option><option value="notepad++">Notepad++</option><option value="vscode">Visual Studio Code</option><option value="custom">{tr("customEditor")}</option></select></label>
           {draft.editor !== "integrated" && <><label className="field"><span>{tr("editorPath")}</span><input disabled={busy} value={draft.editorPath} placeholder="C:\Tools\Editor.exe" onChange={e => { editorRequest.current++; setFinding(false); setEditorNote(null); edit({ editorPath: e.target.value }); }}/></label><div className="editor-actions"><button className="btn secondary" disabled={busy || finding} onClick={() => void browseEditor()}>{tr("browse")}</button>{draft.editor !== "custom" && <button className="btn secondary" disabled={busy || finding} onClick={() => void findEditor(draft.editor)}>{tr("detectEditor")}</button>}</div><p className="preferences-note" role="status">{finding ? tr("detectingEditor") : editorNote ? tr(editorNote) : tr("editorPathNote")}</p></>}
-          <label className="check-field"><input type="checkbox" checked={draft.editorHideAfterSave ?? true} onChange={e => edit({editorHideAfterSave: e.target.checked})}/><span>{lang === "de" ? "Editor nach erfolgreichem Speichern ausblenden" : "Hide editor after successful save"}</span></label>
+          <label className="check-field"><input type="checkbox" disabled={busy} checked={draft.editorHideAfterSave ?? true} onChange={e => edit({editorHideAfterSave: e.target.checked})}/><span>{lang === "de" ? "Editor nach erfolgreichem Speichern ausblenden" : "Hide editor after successful save"}</span></label>
           <label className="field"><span>{lang === "de" ? "Dateien öffnen mit" : "Open files with"}</span><select aria-label={lang === "de" ? "Dateien öffnen mit" : "Open files with"} value={draft.editorOpenMode} onChange={e => edit({ editorOpenMode: e.target.value as Preferences["editorOpenMode"] })}><option value="integrated">{tr("integrated")}</option><option value="external" disabled={draft.editor === "integrated" || !draft.editorPath}>{lang === "de" ? "Direkt im externen Editor" : "Directly in external editor"}</option></select></label><p className="preferences-note">{tr("editorNote")}</p></section>}
         {!setup && visible(5) && <section className="preference-section">
           <p>{lang === "de" ? "Feld fokussieren und Strg+Umschalt plus Buchstabe drücken. Alt ist optional. Entf löscht die Belegung. Die Kürzel gelten außerhalb von Eingabefeldern und Terminals." : "Focus a field and press Ctrl+Shift and a letter. Alt is optional. Delete clears the binding. Shortcuts apply outside input fields and terminals."}</p>

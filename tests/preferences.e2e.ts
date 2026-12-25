@@ -1,6 +1,38 @@
 import { test, expect } from "@playwright/test";
 import { mockDesktop, preview } from "./desktop";
 
+test("settings switches align right and both sliders follow the theme accent", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await page.goto("/");
+  await page.getByRole("button", {name: "Settings", exact: true}).click();
+  const dialog = page.getByRole("dialog", {name: "Your workspace"});
+  await dialog.getByRole("button", {name: "#b692f6", exact: true}).click();
+  for (const [name, value, fill] of [["Interface size", "125", "50%"], ["Font size", "22", "100%"]]) {
+    const slider = dialog.getByRole("slider", {name, exact: true});
+    await slider.fill(value);
+    await expect(slider).toHaveValue(value);
+    expect(await slider.evaluate(input => getComputedStyle(input).getPropertyValue("--slider-fill").trim())).toBe(fill);
+    await expect(slider).toHaveCSS("accent-color", "rgb(182, 146, 246)");
+  }
+  const filesTab = dialog.getByRole("tab", {name: "Files", exact: true});
+  await filesTab.click();
+  await expect(filesTab).toHaveAttribute("aria-selected", "true");
+  expect(await filesTab.evaluate(tab => getComputedStyle(tab.parentElement!, "::before").transitionDuration)).toBe("0s");
+  const toggle = dialog.getByRole("checkbox", {name: "Open SFTP after connecting via SSH"});
+  const layout = await toggle.evaluate(input => {
+    const row = input.closest("label")!;
+    const text = row.querySelector("span")!.getBoundingClientRect();
+    const control = input.getBoundingClientRect();
+    return {textLeft: text.left, controlLeft: control.left, endGap: row.getBoundingClientRect().right - control.right};
+  });
+  expect(layout.controlLeft).toBeGreaterThan(layout.textLeft);
+  expect(layout.endGap).toBeLessThan(2);
+  const checked = await toggle.isChecked();
+  await toggle.press("Space");
+  expect(await toggle.isChecked()).toBe(!checked);
+});
+
 test("dropdown pickers use the workspace theme and keep native keyboard selection", async ({page}) => {
   await mockDesktop(page, true);
   for (const scheme of ["dark", "light"] as const) {

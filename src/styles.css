@@ -395,20 +395,99 @@ input[type="checkbox"]:checked::before {
 }
 input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
 input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
+.preferences-panel .check-field, .toggle-field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
 .preferences-panel .check-field input[type="checkbox"], .toggle-field input[type="checkbox"] {
+  order: 1;
+  margin: 0;
   inline-size: 2.1em; block-size: 1.2em; border-radius: 1em;
   justify-items: start; padding-inline: 0.14em;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 .preferences-panel .check-field input[type="checkbox"]::before, .toggle-field input[type="checkbox"]::before {
   content: ""; inline-size: 0.72em; block-size: 0.72em; margin: 0;
-  border: 0; border-radius: 50%; background: var(--muted); transform: none;
+  border: 0; border-radius: 50%; background: var(--muted);
+  transform: translateX(0);
+  transition: transform 140ms ease, scale 100ms ease, background-color 140ms ease;
 }
 .preferences-panel .check-field input[type="checkbox"]:checked::before, .toggle-field input[type="checkbox"]:checked::before {
-  justify-self: end; background: var(--accent-foreground);
+  transform: translateX(calc(1.10em - 2px));
+  background: var(--accent-foreground);
+}
+.preferences-panel .check-field input[type="checkbox"]:active:not(:disabled)::before,
+.toggle-field input[type="checkbox"]:active:not(:disabled)::before {
+  scale: 1.15 0.9;
+}
+.font-slider {
+  appearance: none;
+  height: 24px;
+  background: transparent;
+}
+.font-slider::-webkit-slider-runnable-track {
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--slider-fill), var(--line) var(--slider-fill));
+}
+.font-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -3.5px;
+  border: 1px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+.font-slider::-moz-range-track { height: 7px; border-radius: 999px; background: var(--line); }
+.font-slider::-moz-range-progress { height: 7px; border-radius: 999px; background: var(--accent); }
+.font-slider::-moz-range-thumb { width: 12px; height: 12px; border: 1px solid var(--surface); border-radius: 50%; background: var(--accent); }
+.font-slider:disabled { opacity: 0.5; cursor: default; }
+.font-slider:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; border-radius: 6px; }
+.settings-tablist { position: relative; isolation: isolate; }
+.settings-tablist::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--tab-width, 0px);
+  height: var(--tab-height, 0px);
+  transform: translate(var(--tab-x, 0px), var(--tab-y, 0px));
+  border-radius: 8px;
+  background: var(--accent);
+  transition: transform 150ms ease, width 150ms ease, height 150ms ease;
+}
+.settings-tablist button { position: relative; }
+.settings-tablist button[aria-selected="true"] { background: transparent; border-color: var(--accent); }
+.anchored-context-menu { animation: context-menu-enter 120ms ease-out; }
+@keyframes context-menu-enter {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+.terminal-search { animation: terminal-search-enter 140ms ease-out; }
+@keyframes terminal-search-enter {
+  from { opacity: 0; clip-path: inset(0 7% 0 0); }
+  to { opacity: 1; clip-path: inset(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preferences-panel .check-field input[type="checkbox"],
+  .toggle-field input[type="checkbox"],
+  .preferences-panel .check-field input[type="checkbox"]::before,
+  .toggle-field input[type="checkbox"]::before,
+  .settings-tablist::before { transition: none; }
+  .preferences-panel .check-field input[type="checkbox"]:active:not(:disabled)::before,
+  .toggle-field input[type="checkbox"]:active:not(:disabled)::before { scale: none; }
+  .anchored-context-menu, .terminal-search { animation: none; }
 }
 @media (forced-colors: active) {
   input[type="checkbox"] { appearance: auto; }
   input[type="checkbox"]::before { display: none; }
+  .font-slider { appearance: auto; }
+  .font-slider::-webkit-slider-thumb { appearance: auto; }
+  .settings-tablist::before { display: none; }
+  .settings-tablist button[aria-selected="true"] { border-color: Highlight; color: Highlight; }
 }
 .sftp-conflict-path { overflow-wrap: anywhere; }
 .sftp-local > .btn, .sftp-local-toolbar > .btn { width: 100%; }
