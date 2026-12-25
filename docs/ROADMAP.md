@@ -2,7 +2,11 @@
 
 Last reviewed: 2026-12-24
 
-## Current published baseline: v0.14.4
+## Current published baseline: v0.14.5
+
+[v0.14.5](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.5) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51796096400) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51797539251) for commit `a1b110dc3baf51bdd07b9a66d65812f284718495`. All 58 native Windows tests and 98 browser tests passed. The public EXE, MSI and portable ZIP matched the published SHA-256 digests.
+
+## Previous published baseline: v0.14.4
 
 [v0.14.4](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.4) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51751729805) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51753749450) for commit `51bfc4ff23a92d418bd647587b4fc9b2d9cd18dc`. All 58 native Windows tests and 97 browser tests passed. The public EXE, MSI and portable ZIP matched the published SHA-256 digests.
 
