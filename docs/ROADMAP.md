@@ -10,6 +10,12 @@ Last reviewed: 2026-12-24
 
 [v0.14.4](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.4) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51751729805) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51753749450) for commit `51bfc4ff23a92d418bd647587b4fc9b2d9cd18dc`. All 58 native Windows tests and 97 browser tests passed. The public EXE, MSI and portable ZIP matched the published SHA-256 digests.
 
+## External v0.14.4 and v0.14.5 follow-up
+
+- The supplied review reports no new concrete backend or security findings. It confirms cancellable recursive deletion, serialized SFTP channel startup, Windows recovery-directory cleanup and the deliberate folder merge confirmation.
+- Longer-term work remains open: migrate string-backed session and preference fields to Rust enums with compatibility coverage, extract Win32 code when a second desktop platform needs it, and evaluate `russh` with Tokio for tunnel timeout isolation.
+- UI follow-up: style terminal search with theme colors and shared icon controls. Glide between neighboring settings tabs on the same row and move the highlight directly for longer jumps.
+
 ## Previous published baseline: v0.14.3
 
 [v0.14.3](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.3) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51669414944) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51672770495) for commit `1f8de26f1b851e06008c71bc3424f2d624e36300`. The Windows integration suite passed 58 tests and the local browser suite passed 97 tests. The public EXE, MSI and portable ZIP matched the published SHA-256 digests.

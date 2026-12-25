@@ -48,6 +48,14 @@ test('tab menus split, rename and protect pinned tabs during bulk close without 
 });
 test('terminal context search finds output and saved commands run in the selected terminal', async ({page}) => {
  await mockDesktop(page,true); await page.addInitScript(()=>{(window as any).terminalOutput='Welcome unique needle\r\n';}); await page.goto('/'); await page.getByRole("button", { name: "New tab", exact: true }).click(); await page.locator('.terminal-host').click({button:'right', modifiers:['Shift']}); await page.getByRole('menuitem',{name:'Find',exact:true}).click(); await page.getByLabel('Find in terminal').fill('needle'); await page.getByRole('button',{name:'Next',exact:true}).click(); await expect(page.getByText('No match',{exact:true})).toHaveCount(0);
+ const search = page.getByRole('search', {name:'Terminal search'});
+ const query = search.getByRole('textbox');
+ await query.fill('absent-search-term');
+ await query.press('Enter');
+ await expect(search.getByRole('status')).toHaveText('No match');
+ await query.press('Escape');
+ await expect(search).toBeHidden();
+ await expect(page.getByRole('textbox', {name:'Terminal input', exact:true})).toBeFocused();
  const inputsBeforePalette = await page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='write_terminal').length); await page.keyboard.press('Control+Shift+P'); await expect(page.getByRole('dialog',{name:'Command palette',exact:true})).toBeVisible(); expect(await page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='write_terminal').length)).toBe(inputsBeforePalette); await page.getByRole('button',{name:'Command snippets',exact:true}).click(); await page.getByRole('button',{name:'New command',exact:true}).click(); await page.getByLabel('Name',{exact:true}).fill('Who am I'); await page.getByLabel('Command',{exact:true}).fill('whoami'); await page.getByRole('button',{name:'Save command',exact:true}).click(); const before=await page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='write_terminal').length);
  await expect(page.getByRole('tab', {name:'Windows PowerShell', exact:true})).toHaveAttribute('aria-selected', 'true');
  await page.getByRole('button',{name:'Run: Who am I',exact:true}).click(); await expect.poll(()=>page.evaluate(()=>(window as any).testCalls.filter((c:any)=>c.command==='write_terminal').length)).toBeGreaterThan(before);await expect(page.locator('.terminal-layer:visible .xterm-helper-textarea')).toBeFocused();

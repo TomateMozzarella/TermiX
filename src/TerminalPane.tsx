@@ -1,6 +1,6 @@
 import { clipboardApi } from "./services/clipboard";
 import { useEffect, useRef, useState } from "react";
-import { ClipboardPaste, Copy, CopyCheck, Eraser, FileText, RotateCcw, ScanText, Search, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, ClipboardPaste, Copy, CopyCheck, Eraser, FileText, RotateCcw, ScanText, Search, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Terminal } from "@xterm/xterm";
 import { parseTerminalFolder } from "./sftpShell";
 import { terminalHighlights } from "./terminalHighlights";
@@ -159,7 +159,38 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
     return () => layer?.removeEventListener("keydown", retry, true);
   }, [canReconnect, active, onReconnect]);
   const find = (previous = false) => { if (!query) return; setFound(!!(previous ? controls.current?.search.findPrevious(query) : controls.current?.search.findNext(query))); };
-  return <>{confirmation.dialog}<div className="terminal-controls" onKeyDown={e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); setSearchOpen(true); } }}>{searchOpen && <form className="terminal-search" onSubmit={e => { e.preventDefault(); find(); }}><input autoFocus aria-label={tr("Find in terminal", "Im Terminal suchen")} value={query} onChange={e => setQuery(e.target.value)}/><button type="button" onClick={() => find(true)}>{tr("Previous", "Zurück")}</button><button>{tr("Next", "Weiter")}</button><button type="button" onClick={() => { setSearchOpen(false); controls.current?.search.clearDecorations(); }}>{tr("Close", "Schließen")}</button>{!found && <span role="status">{tr("No match", "Kein Treffer")}</span>}</form>}</div>{notice && <button className="terminal-notice terminal-toast" role="status" onClick={() => setNotice("")}>{notice}</button>}{context && <ContextMenu {...context} owner={host.current?.ownerDocument} onClose={() => setContext(null)} items={[{label: tr("Clipboard", "Zwischenablage"), heading:true}, {icon: Copy, label: tr("Copy", "Kopieren"), action: () => void copy()}, {icon: CopyCheck, label: tr("Copy all", "Alles kopieren"), action: () => void copy(true)}, {icon: ClipboardPaste, label: tr("Paste", "Einfügen"), action: () => void paste(), disabled: ended}, {icon: ScanText, label: tr("Select all", "Alles auswählen"), action: () => controls.current?.terminal.selectAll()}, {label: tr("Search", "Suche"), heading:true}, {icon: Search, label: tr("Find", "Suchen"), action: () => setSearchOpen(true)}, {label: tr("Appearance", "Darstellung"), heading:true}, {icon: ZoomIn, label: tr("Increase font size", "Schrift vergrößern"), action: () => setSizeOffset(v => Math.min(32 - fontSize, v + 1))}, {icon: ZoomOut, label: tr("Decrease font size", "Schrift verkleinern"), action: () => setSizeOffset(v => Math.max(11 - fontSize, v - 1))}, {icon: RotateCcw, label: tr("Reset font size", "Schrift zurücksetzen"), action: () => setSizeOffset(0)}, {label: tr("History", "Verlauf"), heading:true}, {icon: FileText, label: tr("Open output in editor", "Ausgabe im Editor öffnen"), action: () => {
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setFound(true);
+    controls.current?.search.clearDecorations();
+    focus.current(true);
+  };
+  return <>{confirmation.dialog}
+    {searchOpen && <form className="terminal-search" role="search" aria-label={tr("Terminal search", "Terminalsuche")}
+      onSubmit={e => { e.preventDefault(); find(); }}
+      onKeyDown={e => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        closeSearch();
+      }}>
+      <label className="terminal-search-field">
+        <Search size={15} aria-hidden="true"/>
+        <input autoFocus aria-label={tr("Find in terminal", "Im Terminal suchen")}
+          placeholder={tr("Find in terminal", "Im Terminal suchen")}
+          value={query} onChange={e => { setQuery(e.target.value); setFound(true); }}/>
+      </label>
+      <div className="terminal-search-actions">
+        <button type="button" className="icon-button" aria-label={tr("Previous", "Zurück")}
+          title={tr("Previous", "Zurück")} onClick={() => find(true)}><ChevronUp size={16}/></button>
+        <button type="submit" className="icon-button" aria-label={tr("Next", "Weiter")}
+          title={tr("Next", "Weiter")}><ChevronDown size={16}/></button>
+        <button type="button" className="icon-button" aria-label={tr("Close", "Schließen")}
+          title={tr("Close", "Schließen")} onClick={closeSearch}><X size={16}/></button>
+      </div>
+      {!found && <span className="terminal-search-status" role="status">{tr("No match", "Kein Treffer")}</span>}
+    </form>}
+    {notice && <button className="terminal-notice terminal-toast" role="status" onClick={() => setNotice("")}>{notice}</button>}{context && <ContextMenu {...context} owner={host.current?.ownerDocument} onClose={() => setContext(null)} items={[{label: tr("Clipboard", "Zwischenablage"), heading:true}, {icon: Copy, label: tr("Copy", "Kopieren"), action: () => void copy()}, {icon: CopyCheck, label: tr("Copy all", "Alles kopieren"), action: () => void copy(true)}, {icon: ClipboardPaste, label: tr("Paste", "Einfügen"), action: () => void paste(), disabled: ended}, {icon: ScanText, label: tr("Select all", "Alles auswählen"), action: () => controls.current?.terminal.selectAll()}, {label: tr("Search", "Suche"), heading:true}, {icon: Search, label: tr("Find", "Suchen"), action: () => setSearchOpen(true)}, {label: tr("Appearance", "Darstellung"), heading:true}, {icon: ZoomIn, label: tr("Increase font size", "Schrift vergrößern"), action: () => setSizeOffset(v => Math.min(32 - fontSize, v + 1))}, {icon: ZoomOut, label: tr("Decrease font size", "Schrift verkleinern"), action: () => setSizeOffset(v => Math.max(11 - fontSize, v - 1))}, {icon: RotateCcw, label: tr("Reset font size", "Schrift zurücksetzen"), action: () => setSizeOffset(0)}, {label: tr("History", "Verlauf"), heading:true}, {icon: FileText, label: tr("Open output in editor", "Ausgabe im Editor öffnen"), action: () => {
     const terminal = controls.current?.terminal;
     if (terminal) onOpenOutput(scrollback(terminal));
   }}, {icon: Eraser, label: tr("Clear scrollback", "Scrollback leeren"), action: async () => { if (await confirmation.confirm(tr("Clear this terminal's visible scrollback?", "Sichtbaren Scrollback dieses Terminals leeren?"), host.current?.ownerDocument)) controls.current?.terminal.clear(); }}]}/>} {tab.kind === "ssh" && (ended || !tab.transportId) && <div className="terminal-reconnect"><button className="btn secondary" onClick={onReconnect} aria-keyshortcuts="R">{t(language, "reconnect")} <kbd aria-hidden="true">R</kbd></button></div>}<div ref={host} className="terminal-host" onPasteCapture={event => { event.preventDefault(); event.stopPropagation(); }} onKeyDownCapture={e => {

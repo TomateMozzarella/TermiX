@@ -1,6 +1,26 @@
 import { test, expect } from "@playwright/test";
 import { mockDesktop, preview } from "./desktop";
 
+test("settings glide only between neighboring tabs and respect reduced motion", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.emulateMedia({reducedMotion: "no-preference"});
+  await page.goto("/");
+  await page.getByRole("button", {name: "Settings", exact: true}).click();
+  const tabs = page.getByRole("tablist", {name: "Settings", exact: true});
+  const motion = () => tabs.evaluate(list => getComputedStyle(list, "::before").transitionDuration);
+  const editor = tabs.getByRole("tab", {name: "Preferred editor", exact: true});
+  const files = tabs.getByRole("tab", {name: "Files", exact: true});
+
+  await editor.click();
+  await expect(editor).toHaveAttribute("aria-selected", "true");
+  expect(await motion()).toBe("0s");
+  await editor.press("ArrowRight");
+  await expect(files).toBeFocused();
+  expect(await motion()).toContain("0.15s");
+  await page.emulateMedia({reducedMotion: "reduce"});
+  expect(await motion()).toBe("0s");
+});
+
 test("settings switches align right and both sliders follow the theme accent", async ({page}) => {
   await mockDesktop(page, true);
   await page.emulateMedia({reducedMotion: "reduce"});

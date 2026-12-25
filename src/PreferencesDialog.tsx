@@ -37,22 +37,31 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
   const setup = mode === "setup", lang = draft.language, tr = (key: Message) => t(lang, key);
   const confirmation = useConfirmation(lang);
   const tabs = useRef<HTMLDivElement>(null);
+  const previousStep = useRef<number>();
   useLayoutEffect(() => {
     const list = tabs.current;
     if (!list) return;
-    const active = list.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    const buttons = list.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    const active = buttons[step];
     if (!active) return;
 
-    const update = () => {
-      list.style.setProperty("--tab-x", `${active.offsetLeft}px`);
-      list.style.setProperty("--tab-y", `${active.offsetTop}px`);
-      list.style.setProperty("--tab-width", `${active.offsetWidth}px`);
-      list.style.setProperty("--tab-height", `${active.offsetHeight}px`);
+    const previous = previousStep.current;
+    previousStep.current = step;
+    const update = (glide = false) => {
+      const bounds = {
+        "--tab-x": `${active.offsetLeft}px`,
+        "--tab-y": `${active.offsetTop}px`,
+        "--tab-width": `${active.offsetWidth}px`,
+        "--tab-height": `${active.offsetHeight}px`,
+      };
+      if (Object.entries(bounds).every(([key, value]) => list.style.getPropertyValue(key) === value)) return;
+      list.toggleAttribute("data-glide", glide);
+      for (const [key, value] of Object.entries(bounds)) list.style.setProperty(key, value);
     };
-    update();
-    const observer = new ResizeObserver(update);
+    update(previous !== undefined && Math.abs(previous - step) === 1 && buttons[previous].offsetTop === active.offsetTop);
+    const observer = new ResizeObserver(() => update());
     observer.observe(list);
-    for (const button of list.querySelectorAll("button")) observer.observe(button);
+    for (const button of buttons) observer.observe(button);
     return () => observer.disconnect();
   }, [step, setup, lang]);
   useEffect(() => {
