@@ -58,7 +58,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
       list.toggleAttribute("data-glide", glide);
       for (const [key, value] of Object.entries(bounds)) list.style.setProperty(key, value);
     };
-    update(previous !== undefined && Math.abs(previous - step) === 1 && buttons[previous].offsetTop === active.offsetTop);
+    update(previous !== undefined && previous !== step && buttons[previous].offsetTop === active.offsetTop);
     const observer = new ResizeObserver(() => update());
     observer.observe(list);
     for (const button of buttons) observer.observe(button);

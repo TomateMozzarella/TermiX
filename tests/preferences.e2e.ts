@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { mockDesktop, preview } from "./desktop";
 
-test("settings glide only between neighboring tabs and respect reduced motion", async ({page}) => {
+test("settings glide across multiple tabs and respect reduced motion", async ({page}) => {
   await mockDesktop(page, true);
   await page.emulateMedia({reducedMotion: "no-preference"});
   await page.goto("/");
@@ -13,10 +13,10 @@ test("settings glide only between neighboring tabs and respect reduced motion", 
 
   await editor.click();
   await expect(editor).toHaveAttribute("aria-selected", "true");
-  expect(await motion()).toBe("0s");
+  expect(await motion()).toContain("0.18s");
   await editor.press("ArrowRight");
   await expect(files).toBeFocused();
-  expect(await motion()).toContain("0.15s");
+  expect(await motion()).toContain("0.18s");
   await page.emulateMedia({reducedMotion: "reduce"});
   expect(await motion()).toBe("0s");
 });

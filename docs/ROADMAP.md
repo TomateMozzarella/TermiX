@@ -14,7 +14,7 @@ Last reviewed: 2026-12-24
 
 - The supplied review reports no new concrete backend or security findings. It confirms cancellable recursive deletion, serialized SFTP channel startup, Windows recovery-directory cleanup and the deliberate folder merge confirmation.
 - Longer-term work remains open: migrate string-backed session and preference fields to Rust enums with compatibility coverage, extract Win32 code when a second desktop platform needs it, and evaluate `russh` with Tokio for tunnel timeout isolation.
-- UI follow-up: style terminal search with theme colors and shared icon controls. Glide between neighboring settings tabs on the same row and move the highlight directly for longer jumps.
+- UI follow-up: use a full-width terminal search bar with theme colors and shared icon controls. Glide across settings tabs on the same row. Switch directly between rows at narrow widths.
 
 ## Previous published baseline: v0.14.3
 

@@ -460,7 +460,7 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
   background: var(--accent);
 }
 .settings-tablist[data-glide]::before {
-  transition: transform 150ms ease, width 150ms ease, height 150ms ease;
+  transition: transform 180ms ease, width 180ms ease, height 180ms ease;
 }
 .settings-tablist button { background: transparent; }
 .settings-tablist button[aria-selected="true"] { background: transparent; border-color: var(--accent); }
@@ -475,8 +475,7 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
   align-items: center;
   gap: 6px;
   box-sizing: border-box;
-  width: min(390px, calc(100% - 16px));
-  align-self: flex-end;
+  align-self: stretch;
   margin: 8px 8px 4px;
   padding: 5px;
   border: 1px solid var(--line);

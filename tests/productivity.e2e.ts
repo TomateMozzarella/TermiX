@@ -49,6 +49,8 @@ test('tab menus split, rename and protect pinned tabs during bulk close without 
 test('terminal context search finds output and saved commands run in the selected terminal', async ({page}) => {
  await mockDesktop(page,true); await page.addInitScript(()=>{(window as any).terminalOutput='Welcome unique needle\r\n';}); await page.goto('/'); await page.getByRole("button", { name: "New tab", exact: true }).click(); await page.locator('.terminal-host').click({button:'right', modifiers:['Shift']}); await page.getByRole('menuitem',{name:'Find',exact:true}).click(); await page.getByLabel('Find in terminal').fill('needle'); await page.getByRole('button',{name:'Next',exact:true}).click(); await expect(page.getByText('No match',{exact:true})).toHaveCount(0);
  const search = page.getByRole('search', {name:'Terminal search'});
+ const horizontalInset = await search.evaluate(form => form.parentElement!.clientWidth - form.offsetWidth);
+ expect(horizontalInset).toBe(16);
  const query = search.getByRole('textbox');
  await query.fill('absent-search-term');
  await query.press('Enter');
