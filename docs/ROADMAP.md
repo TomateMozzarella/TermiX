@@ -2,7 +2,11 @@
 
 Last reviewed: 2026-12-24
 
-## Current published baseline: v0.14.3
+## Current published baseline: v0.14.4
+
+[v0.14.4](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.4) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51751729805) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51753749450) for commit `51bfc4ff23a92d418bd647587b4fc9b2d9cd18dc`. All 58 native Windows tests and 97 browser tests passed. The public EXE, MSI and portable ZIP matched the published SHA-256 digests.
+
+## Previous published baseline: v0.14.3
 
 [v0.14.3](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.3) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51669414944) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51672770495) for commit `1f8de26f1b851e06008c71bc3424f2d624e36300`. The Windows integration suite passed 58 tests and the local browser suite passed 97 tests. The public EXE, MSI and portable ZIP matched the published SHA-256 digests.
 
@@ -183,7 +187,7 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - Retain the last monitoring sample when a file operation occupies the connection. Report an SFTP timeout that closes the connection in the terminal.
 - Generate the frontend services' argument and response types from Rust. Move the IPC checker, Windows build entry point, release receipt and publication to the Rust `xtask`. PowerShell still runs Windows installer and portable smoke tests. Python still provides the loopback SSH fixture and supporting test tools.
 
-## v0.14.4 SFTP and recovery
+## v0.14.4 SFTP and recovery (published)
 
 - Cancel recursive deletion between server requests while leaving the existing folder merge confirmation in place.
 - Serialize browse and extension startup on the shared libssh2 session. Test concurrent navigation and atomic replacement against the loopback SSH server.
