@@ -702,6 +702,7 @@ mod filename_tests {
         drop(lease);
         super::discard_recovery(&parent, &id).unwrap();
         assert!(!file.exists());
+        assert!(!directory.exists(), "discard left a recovery directory or lock behind");
         assert_eq!(std::fs::read_to_string(neighbor).unwrap(), "untouched");
         assert!(super::recovery_copies(&parent).unwrap().is_empty());
         std::fs::remove_dir_all(&parent).unwrap();

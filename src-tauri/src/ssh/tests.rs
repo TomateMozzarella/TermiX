@@ -30,6 +30,17 @@ fn auth(method: &str, username: &str) -> Auth {
         save_password: false,
     }
 }
+fn finished_file_operation(terminal: &SshTerminal) -> crate::sftp::Progress {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let progress = crate::sftp::progress(terminal).unwrap().unwrap();
+        if !matches!(progress.state.as_str(), "running" | "paused") {
+            return progress;
+        }
+        assert!(Instant::now() < deadline, "file operation stalled");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
 fn receive(session: &SshTerminal, needle: &str) -> Vec<u8> {
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut output = Vec::new();
@@ -406,7 +417,8 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     assert!(!part.exists());
     let upload = dir.join("upload.txt");
     std::fs::write(&upload, b"new bytes").unwrap();
-    let remote = format!("/test-{}.txt", uuid::Uuid::new_v4());
+    let name = format!("race-replace-{}.txt", uuid::Uuid::new_v4());
+    let remote = format!("/{name}");
     crate::sftp::start(
         Arc::clone(&terminal),
         remote.clone(),
@@ -444,8 +456,6 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     };
     assert_eq!(conflict.path, remote);
     assert!(!conflict.directory);
-    let browsing = crate::sftp::list(&terminal, "/").unwrap();
-    assert!(browsing.entries.iter().any(|entry| entry.path == remote));
     assert_eq!(crate::sftp::progress(&terminal).unwrap().unwrap().id, interactive_id);
     assert!(matches!(crate::sftp::file_action(&terminal, &remote, "delete"), Err(error) if error == "sftp_busy"));
     assert!(crate::sftp::resolve_upload_conflict(&terminal, &interactive_id, "stale", true).is_err());
@@ -471,6 +481,13 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         std::thread::sleep(Duration::from_millis(10));
     };
     crate::sftp::resolve_upload_conflict(&terminal, &replace_id, &conflict.id, true).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !_fixture.join(&name).is_file() {
+        assert!(Instant::now() < deadline, "replacement did not open an extension channel");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let browsing = crate::sftp::list(&terminal, "/").unwrap();
+    assert!(browsing.entries.iter().any(|entry| entry.path == remote));
     let replacement = finish(&terminal);
     assert_eq!(replacement.state, "done", "{:?}", replacement.error);
     assert_eq!(replacement.bytes, replacement_content.len() as u64);
@@ -673,31 +690,38 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     let child = renamed_folder.join("nested");
     std::fs::create_dir(&child).unwrap();
     std::fs::write(child.join(".hidden.txt"), b"nested contents").unwrap();
-    assert!(crate::sftp::file_action(&terminal, "/", "delete_tree").is_err());
-    assert!(crate::sftp::file_action(&terminal, &format!("/{renamed}/.."), "delete_tree").is_err());
+    assert!(crate::sftp::start_deletion(Arc::clone(&terminal), "/".into()).is_err());
+    assert!(crate::sftp::start_deletion(Arc::clone(&terminal), format!("/{renamed}/..")).is_err());
     assert!(child.join(".hidden.txt").is_file());
     let deep = (0..33).fold(renamed_folder.clone(), |parent, _| parent.join("d"));
     std::fs::create_dir_all(&deep).unwrap();
-    assert_eq!(
-        crate::sftp::file_action(&terminal, &format!("/{renamed}"), "delete_tree").unwrap_err(),
-        "sftp_too_many"
-    );
+    let remote_folder = format!("/{renamed}");
+    crate::sftp::start_deletion(Arc::clone(&terminal), remote_folder.clone()).unwrap();
+    assert_eq!(finished_file_operation(&terminal).error.as_deref(), Some("sftp_too_many"));
     assert!(child.join(".hidden.txt").is_file());
     std::fs::remove_dir_all(renamed_folder.join("d")).unwrap();
     std::fs::write(child.join("slow-delete.txt"), b"fixture").unwrap();
-    let remote_folder = format!("/{renamed}");
-    let delete_terminal = Arc::clone(&terminal);
-    let deletion = std::thread::spawn(move ||
-        crate::sftp::file_action(&delete_terminal, &remote_folder, "delete_tree"));
+    let deletion = crate::sftp::start_deletion(Arc::clone(&terminal), remote_folder.clone()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while !fixture.join("deleting").is_file() {
         assert!(Instant::now() < deadline, "deletion did not reach the server");
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(crate::sftp::list(&terminal, "/folder").unwrap().path, "/folder");
-    assert!(!deletion.is_finished(), "list waited for the deletion");
+    let progress = crate::sftp::progress(&terminal).unwrap().unwrap();
+    assert_eq!(progress.id, deletion);
+    assert_eq!(progress.state, "running", "list waited for the deletion");
+    assert!(crate::sftp::set_transfer_paused(&terminal, &deletion, true).is_err());
     assert!(matches!(crate::monitor::sample(&terminal), Err(error) if error == "monitor_busy"));
-    deletion.join().unwrap().unwrap();
+    crate::sftp::cancel(&terminal, &deletion);
+    std::fs::write(fixture.join("finish-delete-request"), []).unwrap();
+    let cancelled = finished_file_operation(&terminal);
+    assert_eq!(cancelled.state, "cancelled");
+    assert_eq!(cancelled.error.as_deref(), Some("sftp_delete_cancelled"));
+    assert!(!child.join("slow-delete.txt").exists());
+    assert!(child.is_dir());
+    crate::sftp::start_deletion(Arc::clone(&terminal), remote_folder).unwrap();
+    assert_eq!(finished_file_operation(&terminal).state, "done");
     assert!(!renamed_folder.exists());
     assert_eq!(std::fs::read_to_string(&fixture_file).unwrap(), "original ö\r\n");
     crate::document::save(&terminal, &doc.token, "updated\r\n".into()).unwrap();

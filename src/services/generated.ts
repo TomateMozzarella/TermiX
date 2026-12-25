@@ -292,6 +292,7 @@ export interface Commands {
   sftp_pause_transfer: { args: { id: string; transfer: string; paused: boolean }; result: void };
   sftp_progress: { args: { id: string }; result: SftpProgress | null };
   sftp_resolve_upload_conflict: { args: { id: string; transfer: string; conflict: string; replace: boolean }; result: void };
+  sftp_start_delete: { args: { id: string; path: string }; result: string };
   sftp_upload: { args: { id: string; directory: string; overwrite: boolean; conflictPolicy?: string | null }; result: string | null };
   sftp_upload_folder: { args: { id: string; directory: string; overwrite: boolean; conflictPolicy?: string | null }; result: string | null };
   ssh_cancel: { args: { ticket: string }; result: void };

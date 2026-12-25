@@ -25,7 +25,6 @@ pub struct Remote {
     pub(crate) subsystem: Mutex<Option<ssh2::Sftp>>,
     browse_subsystem: Mutex<Option<ssh2::Sftp>>,
     subsystem_open: Mutex<()>,
-    deleting: AtomicBool,
     pub transfer: Mutex<Option<Arc<Transfer>>>,
 }
 // Explicit nonblocking close avoids ssh2::File's blocking Drop path while a
@@ -257,7 +256,7 @@ pub fn list_with_details(terminal: &SshTerminal, value: &str, details: bool) -> 
         let active = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?
             .as_ref().is_some_and(|task| task.status.lock().is_ok_and(|status|
                 matches!(status.state.as_str(), "running" | "paused")));
-        if !active && !terminal.remote.deleting.load(Ordering::Acquire) {
+        if !active {
             return Err("sftp_busy".into());
         }
         open_subsystem(terminal, &terminal.remote.browse_subsystem, None).map_err(|error|
@@ -390,7 +389,8 @@ pub fn set_transfer_paused(terminal: &SshTerminal, id: &str, paused: bool) -> Re
     let task = slot.as_ref().ok_or("sftp_missing")?;
     let mut status = task.status.lock().map_err(|_| "ssh_state")?;
     let expected = if paused { "running" } else { "paused" };
-    if status.id != id || status.state != expected || task.cancel.load(Ordering::Acquire) {
+    if status.id != id || status.state != expected || status.direction == "delete"
+        || task.cancel.load(Ordering::Acquire) {
         return Err("sftp_busy".into());
     }
     status.state = if paused { "paused" } else { "running" }.into();
@@ -524,6 +524,25 @@ fn start_inner(
     policy: Option<UploadConflictPolicy>,
 ) -> Result<String, String> {
     let remote = path(&remote)?;
+    let name = remote.file_name().and_then(|name| name.to_str()).ok_or("sftp_path")?.to_owned();
+    let direction = if upload { "upload" } else { "download" };
+    start_operation(terminal, name, direction, policy, move |terminal, task| {
+        let local = match source {
+            Some(source) => source,
+            None if upload => LocalTransfer::UploadPath(&local),
+            None => LocalTransfer::Download(&local),
+        };
+        transfer(terminal, task, &remote, local, overwrite, false)
+    })
+}
+
+fn start_operation(
+    terminal: Arc<SshTerminal>,
+    name: String,
+    direction: &'static str,
+    policy: Option<UploadConflictPolicy>,
+    run: impl FnOnce(&SshTerminal, &Transfer) -> Result<(), String> + Send + 'static,
+) -> Result<String, String> {
     let mut slot = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
     if slot.as_ref().is_some_and(|t| {
         t.status
@@ -535,18 +554,13 @@ fn start_inner(
     // Acquire the gate before creating a task: no orphaned 'running' state.
     let gate = terminal.remote.gate.clone().try_lock_owned().map_err(|_| "sftp_busy")?;
     let id = uuid::Uuid::new_v4().to_string();
-    let name = remote
-        .file_name()
-        .and_then(|s| s.to_str())
-        .ok_or("sftp_path")?
-        .to_owned();
     let task = Arc::new(Transfer {
         cancel: AtomicBool::new(false),
         conflict_policy: policy,
         status: Mutex::new(Progress {
             id: id.clone(),
             name,
-            direction: if upload { "upload" } else { "download" }.into(),
+            direction: direction.into(),
             bytes: 0,
             total: 0,
             state: "running".into(),
@@ -559,17 +573,12 @@ fn start_inner(
     let published = Arc::clone(&task);
     let worker_terminal = Arc::clone(&terminal);
     std::thread::Builder::new().spawn(move || {
-        let _gate = gate;
-        let local = match source {
-            Some(source) => source,
-            None if upload => LocalTransfer::UploadPath(&local),
-            None => LocalTransfer::Download(&local),
-        };
-        let result = transfer(&worker_terminal, &task, &remote, local, overwrite, false);
+        let result = run(&worker_terminal, &task);
+        drop(gate);
         if let Ok(mut p) = task.status.lock() {
             p.state = if result.is_ok() {
                 "done"
-            } else if result.as_ref().is_err_and(|e| e == "sftp_cancelled") {
+            } else if result.as_ref().is_err_and(|e| matches!(e.as_str(), "sftp_cancelled" | "sftp_delete_cancelled")) {
                 "cancelled"
             } else {
                 "failed"
@@ -992,32 +1001,47 @@ pub fn file_action(terminal: &SshTerminal, value: &str, action: &str) -> Result<
                 _ => Err("sftp_type".into()),
             }
         }
-        "delete_tree" => {
-            struct Deletion<'a>(&'a AtomicBool);
-            impl Drop for Deletion<'_> {
-                fn drop(&mut self) { self.0.store(false, Ordering::Release); }
-            }
-            terminal.remote.deleting.store(true, Ordering::Release);
-            let _deletion = Deletion(&terminal.remote.deleting);
-            delete_tree(terminal, sftp, value)
-        }
         _ => Err("sftp_path".into()),
     }
 }
 
-fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<(), String> {
-    const ENTRY_LIMIT: usize = 5000;
-    const DEPTH_LIMIT: usize = 32;
+pub fn start_deletion(terminal: Arc<SshTerminal>, root: String) -> Result<String, String> {
+    path(&root)?;
     let tail = root.strip_prefix('/').ok_or("sftp_path")?;
     for name in tail.split('/') {
         validate_name(name)?;
     }
+    let name = tail.rsplit('/').next().ok_or("sftp_path")?.to_owned();
+    start_operation(terminal, name, "delete", None, move |terminal, task| {
+        let cancel = Some(&task.cancel);
+        let result = (|| {
+            let subsystem = open_subsystem(terminal, &terminal.remote.subsystem, cancel)?;
+            let sftp = subsystem.as_ref().ok_or("sftp_failed")?;
+            delete_tree(terminal, sftp, &root, &task.cancel)
+        })();
+        match result {
+            Err(error) if error == "sftp_cancelled" => {
+                if terminal.is_closed() { return Err("ssh_closed".into()); }
+                Err("sftp_delete_cancelled".into())
+            }
+            other => other,
+        }
+    })
+}
+
+fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str, cancelled: &AtomicBool) -> Result<(), String> {
+    const ENTRY_LIMIT: usize = 5000;
+    const DEPTH_LIMIT: usize = 32;
+    let cancel = Some(cancelled);
 
     let deadline = Instant::now() + Duration::from_secs(300);
     let mut pending = vec![(root.to_owned(), 0, None)];
     let mut plan = Vec::new();
     let mut seen = std::collections::HashSet::new();
     while let Some((value, depth, listed_kind)) = pending.pop() {
+        if cancelled.load(Ordering::Acquire) {
+            return Err("sftp_cancelled".into());
+        }
         if Instant::now() >= deadline {
             return Err("sftp_timeout".into());
         }
@@ -1029,7 +1053,7 @@ fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<
         let kind = if listed_kind == Some(0o100000) {
             0o100000
         } else {
-            retry(terminal, None, || sftp.lstat(&target))?.perm.unwrap_or(0) & 0o170000
+            retry(terminal, cancel, || sftp.lstat(&target))?.perm.unwrap_or(0) & 0o170000
         };
         if !matches!(kind, 0o040000 | 0o100000) || (depth == 0 && kind != 0o040000) {
             return Err("sftp_type".into());
@@ -1038,12 +1062,12 @@ fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<
         if kind != 0o040000 {
             continue;
         }
-        let canonical = retry(terminal, None, || sftp.realpath(&target))?;
+        let canonical = retry(terminal, cancel, || sftp.realpath(&target))?;
         if remote_string(&canonical)? != value {
             return Err("sftp_delete_changed".into());
         }
         let mut directory = Handle {
-            file: retry(terminal, None, || sftp.opendir(&target))?,
+            file: retry(terminal, cancel, || sftp.opendir(&target))?,
             terminal,
             closed: false,
         };
@@ -1051,7 +1075,7 @@ fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<
             if Instant::now() >= deadline {
                 return Err("sftp_timeout".into());
             }
-            let (name, stat) = match retry(terminal, None, || directory.readdir()) {
+            let (name, stat) = match retry(terminal, cancel, || directory.readdir()) {
                 Ok(entry) => entry,
                 Err(error) if error == "sftp_eof" => break,
                 Err(error) => return Err(error),
@@ -1080,18 +1104,21 @@ fn delete_tree(terminal: &SshTerminal, sftp: &ssh2::Sftp, root: &str) -> Result<
                 return Err("sftp_timeout".into());
             }
             let target = path(&value)?;
-            let current = retry(terminal, None, || sftp.lstat(&target))?;
-            let canonical = retry(terminal, None, || sftp.realpath(&target))?;
+            let current = retry(terminal, cancel, || sftp.lstat(&target))?;
+            let canonical = retry(terminal, cancel, || sftp.realpath(&target))?;
             if current.perm.unwrap_or(0) & 0o170000 != kind || remote_string(&canonical)? != value {
                 return Err("sftp_delete_changed".into());
             }
             if kind == 0o040000 {
-                retry(terminal, None, || sftp.rmdir(&target))
+                retry(terminal, cancel, || sftp.rmdir(&target))
             } else {
-                retry(terminal, None, || sftp.unlink(&target))
+                retry(terminal, cancel, || sftp.unlink(&target))
             }
         })();
         if let Err(error) = result {
+            if error == "sftp_cancelled" && !terminal.is_closed() {
+                return Err(error);
+            }
             if removed > 0 || error == "sftp_timeout" {
                 return Err("sftp_delete_partial".into());
             }

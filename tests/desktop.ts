@@ -58,11 +58,15 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "editor_external_state") { const digest=mock.externalVersion??"original"; return {digest,text:args.previousDigest===digest?null:mock.externalText??mock.editorText??"original text\n"}; }
       if (command === "sftp_file_action") {
         if (args.action === "rename" && mock.sftpRenameError) throw mock.sftpRenameError;
-        if (args.action === "delete_tree" && mock.holdDeletion) {
-          await new Promise<void>(resolve => { mock.completeDeletion = resolve; });
-        }
         mock.lastFileAction=structuredClone(args);
         return;
+      }
+      if (command === "sftp_start_delete") {
+        mock.sftpProgress = {
+          id:"delete-operation", name:args.path.split("/").at(-1), direction:"delete",
+          bytes:0, total:0, state:mock.holdDeletion ? "running" : "done",
+        };
+        return mock.sftpProgress.id;
       }
       if (command === "get_workspace") return JSON.parse(localStorage.getItem("test-workspace") ?? "null");
       if (command === "save_workspace") { localStorage.setItem("test-workspace", JSON.stringify(args.workspace)); return; }
@@ -129,7 +133,17 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "sftp_upload" || command === "sftp_local_upload" || command === "sftp_dropped_upload" || command === "sftp_upload_folder" || command === "sftp_download") { mock.sftpProgress = { id: crypto.randomUUID(), name: "hello.txt", direction: command !== "sftp_download" ? "upload" : "download", state: mock.immediateUpload ? "done" : "running", bytes: mock.immediateUpload ? 15 : 5, total: 15 }; return mock.sftpProgress.id; }
       if (command === "sftp_resolve_upload_conflict") { mock.sftpProgress.conflict = null; mock.sftpProgress.state = "done"; return; }
       if (command === "sftp_pause_transfer") { mock.sftpProgress.state = args.paused ? "paused" : "running"; return; }
-      if (command === "sftp_cancel") { mock.sftpProgress.state = "cancelled"; return; }
+      if (command === "sftp_cancel") {
+        if (mock.sftpProgress.direction === "delete" && mock.holdDeletion) {
+          mock.completeDeletion = () => {
+            mock.sftpProgress.state = "cancelled";
+            mock.sftpProgress.error = "sftp_delete_cancelled";
+          };
+        } else {
+          mock.sftpProgress.state = "cancelled";
+        }
+        return;
+      }
       if (command === "open_terminal") return `terminal-${mock.testCalls.length}`;
       if (command === "read_terminal" && args.id.startsWith("ssh-") && mock.disconnectSsh) {
         return Uint8Array.of(2).buffer;

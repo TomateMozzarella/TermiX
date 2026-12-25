@@ -14,8 +14,8 @@ test("SFTP context deletion confirms the clicked file or folder before refreshin
   const files = page.getByRole("region", {name: "Files", exact: true});
   const dialog = page.getByRole("dialog", {name: "Confirm changes"});
   const actions = () => page.evaluate(() => (window as any).testCalls
-    .filter((call: {command: string}) => call.command === "sftp_file_action")
-    .map((call: {args: {path: string; action: string}}) => [call.args.path, call.args.action]));
+    .filter((call: {command: string}) => ["sftp_file_action", "sftp_start_delete"].includes(call.command))
+    .map((call: {command: string; args: {path: string; action?: string}}) => [call.args.path, call.args.action ?? call.command]));
   const file = files.getByRole("button", {name: "hello.txt 15 B", exact: true});
   await file.click({button: "right"});
   await page.getByRole("menuitem", {name: "Delete file"}).click();
@@ -32,10 +32,10 @@ test("SFTP context deletion confirms the clicked file or folder before refreshin
   await expect(dialog).toContainText("/home/test/docs");
   await expect(dialog).toContainText("all of its contents");
   await dialog.getByRole("button", {name: "Confirm", exact: true}).click();
-  await expect.poll(actions).toEqual([["/home/test/hello.txt", "delete"], ["/home/test/docs", "delete_tree"]]);
+  await expect.poll(actions).toEqual([["/home/test/hello.txt", "delete"], ["/home/test/docs", "sftp_start_delete"]]);
   await expect.poll(() => page.evaluate(() => {
     const calls: {command: string; args: {path?: string}}[] = (window as any).testCalls;
-    const deleted = calls.findLastIndex(call => call.command === "sftp_file_action");
+    const deleted = calls.findLastIndex(call => call.command === "sftp_start_delete");
     return calls.slice(deleted + 1).some(call => call.command === "sftp_list" && call.args.path === "/home/test");
   })).toBe(true);
 
@@ -69,7 +69,7 @@ test("SFTP context deletion confirms the clicked file or folder before refreshin
   });
 });
 
-test("SFTP can navigate away while a confirmed folder deletion runs", async ({page}) => {
+test("SFTP can navigate away and stop a confirmed folder deletion", async ({page}) => {
   await mockDesktop(page, true, false, true);
   await page.addInitScript(() => {
     const mock = window as any;
@@ -92,11 +92,22 @@ test("SFTP can navigate away while a confirmed folder deletion runs", async ({pa
   await path.press("Enter");
   await expect(path).toHaveValue("/home/other");
   await expect(files.getByText("Deleting on server…")).toBeVisible();
+  await page.getByRole("button", {name:"Sessions", exact:true}).click();
+  await page.getByRole("button", {name:"SFTP", exact:true}).click();
+  const stop = files.getByRole("button", {name:"Stop deletion"});
+  await expect(stop).toBeVisible();
+  await expect(files.getByRole("button", {name:"Pause", exact:true})).toHaveCount(0);
+  await stop.click();
+  await expect(stop).toBeDisabled();
+  await expect(files.getByText("Stopping deletion…")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).testCalls.findLast((call: {command: string}) =>
+    call.command === "sftp_cancel")?.args.transfer)).toBe("delete-operation");
   await page.evaluate(() => (window as any).completeDeletion());
-  await expect(files.getByText("Deleting on server…")).toHaveCount(0);
+  await expect(files.getByText(/Items already deleted remain deleted/)).toBeVisible();
   await expect(files.getByRole("button", {name:"New folder", exact:true})).toBeEnabled();
   await expect(path).toHaveValue("/home/other");
-  const target = await page.evaluate(() => (window as any).lastFileAction.path);
+  const target = await page.evaluate(() => (window as any).testCalls.find((call: {command: string}) =>
+    call.command === "sftp_start_delete").args.path);
   expect(target).toBe("/home/test/docs");
 });
 

@@ -17,7 +17,8 @@ export const sftpApi = {
   upload: (args: Upload<"sftp_upload">) => invoke("sftp_upload", args),
   uploadFolder: (args: Upload<"sftp_upload_folder">) => invoke("sftp_upload_folder", args),
   download: (args: Args<"sftp_download">) => invoke("sftp_download", args),
-  fileAction: (args: Omit<Args<"sftp_file_action">, "action" | "name"> & ({action: "delete" | "delete_tree" | "create"} | {action: "rename"; name: string})) => invoke("sftp_file_action", args),
+  fileAction: (args: Omit<Args<"sftp_file_action">, "action" | "name"> & ({action: "delete" | "create"} | {action: "rename"; name: string})) => invoke("sftp_file_action", args),
+  startDelete: (args: Args<"sftp_start_delete">) => invoke("sftp_start_delete", args),
   pause: (args: Args<"sftp_pause_transfer">) => invoke("sftp_pause_transfer", args),
   mkdir: (args: Args<"sftp_mkdir">) => invoke("sftp_mkdir", args),
 };

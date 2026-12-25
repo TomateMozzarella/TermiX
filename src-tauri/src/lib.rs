@@ -146,6 +146,7 @@ pub fn run() {
             commands::editors::editor_recovery_copies,
             commands::editors::editor_discard_recovery,
             commands::sftp::sftp_file_action,
+            commands::sftp::sftp_start_delete,
             commands::sessions::list_sessions,
             commands::sessions::save_session,
             commands::sessions::delete_session,

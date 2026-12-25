@@ -111,9 +111,14 @@ fn with_extension<T>(
         }
         *pending = None;
     }
+    // libssh2 keeps an unfinished channel open on the SSH session across EAGAIN.
+    // Share the lock with the lazy browse subsystem until startup is resolved.
+    let opening = terminal.remote.subsystem_open.lock().map_err(|_| "ssh_state")?;
     let mut channel = retry(terminal, cancel, || terminal.ssh_session().channel_session())?;
+    let startup = retry(terminal, cancel, || channel.subsystem("sftp"));
+    drop(opening);
     let result = (|| {
-        retry(terminal, cancel, || channel.subsystem("sftp"))?;
+        startup?;
         let deadline = Instant::now() + Duration::from_secs(10);
         write_packet(terminal, &mut channel, deadline, &[1, 0, 0, 0, 3])?; // SSH_FXP_INIT
         let version = read_packet(terminal, &mut channel, deadline)?;

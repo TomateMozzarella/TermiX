@@ -294,6 +294,16 @@ pub async fn sftp_mkdir(
 }
 
 #[tauri::command]
+pub fn sftp_start_delete(
+    state: State<'_, crate::ssh::SshManager>,
+    id: String,
+    path: String,
+) -> Result<String, AppError> {
+    let terminal = state.get(&id)?;
+    crate::sftp::start_deletion(terminal, path).map_err(AppError::from)
+}
+
+#[tauri::command]
 pub async fn sftp_file_action(
     state: State<'_, crate::ssh::SshManager>,
     id: String,

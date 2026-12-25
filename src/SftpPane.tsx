@@ -163,6 +163,8 @@ export function SftpPane({
   const [deleting, setDeleting] = useState(Boolean(viewState.deleting));
   const paused = progress?.state === "paused";
   const running = progress?.state === "running" || paused;
+  const folderDeletion = progress?.direction === "delete";
+  const [cancelledTask, setCancelledTask] = useState<string>();
   const blocked = running || deleting;
   const [dropped, setDropped] = useState<{file: File; directory: string} | null>(null);
   async function resolveConflict(action: ConflictPolicy | "cancel") {
@@ -294,21 +296,28 @@ export function SftpPane({
   async function deleteEntry(entry: Entry) {
     if (busy || blocked || entry.link) return;
     const prompt = entry.directory
-      ? ui("Permanently delete this folder and all of its contents on the server?", "Diesen Ordner und seinen gesamten Inhalt dauerhaft auf dem Server löschen?")
+      ? ui("Permanently delete this folder and all of its contents on the server? If you stop the deletion, items already deleted stay deleted.",
+          "Diesen Ordner und seinen gesamten Inhalt dauerhaft auf dem Server löschen? Bei einem Abbruch bleiben bereits gelöschte Einträge gelöscht.")
       : ui("Delete this file on the server?", "Diese Datei auf dem Server löschen?");
     if (!await confirmation.confirm(`${prompt} ${entry.path}`) || !alive.current || viewState.deleting) return;
     viewState.deleting = true;
-    deletionRefresh.current = true;
+    if (!entry.directory) deletionRefresh.current = true;
     setDeleting(true);
     setError("");
     try {
-      await sftpApi.fileAction({id, path: entry.path, action: entry.directory ? "delete_tree" : "delete"});
+      if (entry.directory) await sftpApi.startDelete({id, path: entry.path});
+      else await sftpApi.fileAction({id, path: entry.path, action: "delete"});
     } catch (error) {
       failure(error);
     } finally {
       viewState.deleting = false;
       if (alive.current) setDeleting(false);
     }
+  }
+  async function stopDeletion(task: string) {
+    setCancelledTask(task);
+    try { await sftpApi.cancel({id, transfer: task}); }
+    catch (error) { setCancelledTask(undefined); failure(error); }
   }
   async function renameEntry() {
     if (!rename || busy || blocked) return;
@@ -417,7 +426,8 @@ export function SftpPane({
       </div>
     </div>
     {deleting && <p className="sftp-hint" role="status">{ui("Deleting on server…", "Wird auf dem Server gelöscht …")}</p>}
-    {(error || progress?.error) && <p className="sftp-error" role="alert">{message(error || progress!.error!)}</p>}
+    {(error || progress?.error && !(folderDeletion && progress.state === "cancelled")) &&
+      <p className="sftp-error" role="alert">{message(error || progress!.error!)}</p>}
     <div className={`sftp-list ${details ? "details-list" : ""}`} aria-busy={busy} onContextMenu={e => { e.preventDefault(); if (!busy) setContext({ x: e.clientX, y: e.clientY }); }}>
       <div className={details ? "sftp-detail-table" : undefined}>
       {details && <div className="sftp-detail-header">
@@ -492,7 +502,21 @@ export function SftpPane({
 
     </Modal>}
     <div className="sftp-drop" onDragOver={e => { if (!blocked && e.dataTransfer.types.includes("application/x-termix-remote")) e.preventDefault(); }} onDrop={e => { e.preventDefault(); try { const item = JSON.parse(e.dataTransfer.getData("application/x-termix-remote")); if (item.id === id && typeof item.path === "string" && !blocked) void download(item.path); } catch { /* unrelated drag */ } }}><Download size={17}/>{tr("dropDownload")}</div>
-    </div>{progress && <div className={`sftp-progress${running ? " is-running" : ""}`} role="status"><div><div className="sftp-progress-caption"><span title={progress.name}>{progress.name}</span><small>{currentConflict ? ui("Waiting for your choice", "Warte auf deine Entscheidung") : message(progress.state)}</small></div>{running && !currentConflict && <button className="btn secondary" onClick={() => void sftpApi.pause({id, transfer: progress.id, paused: !paused}).catch(failure)}>{paused ? ui("Resume", "Fortsetzen") : ui("Pause", "Pausieren")}</button>}{running && <button className="btn secondary" onClick={() => void sftpApi.cancel({ id, transfer: progress.id }).catch(failure)}>{tr("cancel")}</button>}</div><progress aria-label={ui("SFTP transfer progress", "SFTP-Übertragungsfortschritt")} max={Math.max(progress.total, progress.bytes, 1)} value={progress.bytes}/><small>{progress.bytes.toLocaleString(language)} / {progress.total.toLocaleString(language)} B</small>{!!progress.skippedLinks && <small>{language==="de"?"Übersprungene Verknüpfungen/Spezialdateien: ":"Skipped links/special files: "}{progress.skippedLinks}</small>}</div>}
+    </div>{progress && folderDeletion && <div className="sftp-progress">
+      <div>
+        <div className="sftp-progress-caption" role="status">
+          <span title={progress.name}>{progress.name}</span>
+          <small>{running ? cancelledTask === progress.id
+            ? ui("Stopping deletion…", "Löschung wird abgebrochen …")
+            : ui("Deleting on server…", "Wird auf dem Server gelöscht …")
+            : progress.state === "done" ? ui("Folder deleted", "Ordner gelöscht") : message(progress.state)}</small>
+        </div>
+        {running && <button className="btn secondary" disabled={cancelledTask === progress.id}
+          onClick={() => void stopDeletion(progress.id)}>{ui("Stop deletion", "Löschen abbrechen")}</button>}
+      </div>
+      {progress.state === "cancelled" && <small>{tr("sftp_delete_cancelled")}</small>}
+    </div>}
+    {progress && !folderDeletion && <div className={`sftp-progress${running ? " is-running" : ""}`} role="status"><div><div className="sftp-progress-caption"><span title={progress.name}>{progress.name}</span><small>{currentConflict ? ui("Waiting for your choice", "Warte auf deine Entscheidung") : message(progress.state)}</small></div>{running && !currentConflict && <button className="btn secondary" onClick={() => void sftpApi.pause({id, transfer: progress.id, paused: !paused}).catch(failure)}>{paused ? ui("Resume", "Fortsetzen") : ui("Pause", "Pausieren")}</button>}{running && <button className="btn secondary" onClick={() => void sftpApi.cancel({ id, transfer: progress.id }).catch(failure)}>{tr("cancel")}</button>}</div><progress aria-label={ui("SFTP transfer progress", "SFTP-Übertragungsfortschritt")} max={Math.max(progress.total, progress.bytes, 1)} value={progress.bytes}/><small>{progress.bytes.toLocaleString(language)} / {progress.total.toLocaleString(language)} B</small>{!!progress.skippedLinks && <small>{language==="de"?"Übersprungene Verknüpfungen/Spezialdateien: ":"Skipped links/special files: "}{progress.skippedLinks}</small>}</div>}
     {context && <ContextMenu {...context} onClose={() => setContext(null)} items={[{ label: language === "de" ? "Übertragung" : "Transfer", heading: true }, { icon: FolderPlus, label: language === "de" ? "Neuer Ordner" : "New folder", disabled: busy || blocked, action: () => { setError(""); setNewFolder(""); } }, { icon: Upload, label: tr("upload"), disabled: busy || blocked, action: () => void upload() }, {icon: Upload,label:language==="de"?"Ordner hochladen":"Upload folder",disabled:busy||blocked,action:()=>void uploadFolder()}, { label: language === "de" ? "Navigation" : "Navigation", heading: true }, { icon: RefreshCw, label: tr("refresh"), action: () => void refreshDirectory(listing.path) }, { icon: Folder, label: ui("Open SFTP start folder", "SFTP-Startordner öffnen"), action: () => void navigate(initialPath) }, ...entryActions(context.entry)]}/>}
     {newFile!==null&&<Modal title={language==="de"?"Neue Datei":"New file"} closeLabel={tr("cancel")} busy={busy} onClose={()=>setNewFile(null)} footer={<button className="btn primary" disabled={busy||!newFile.trim()||(newFile.includes("/")||newFile.includes(String.fromCharCode(92)))||newFile==="."||newFile===".."} onClick={()=>{setBusy(true);setError("");void sftpApi.fileAction({id,path:(listing.path.endsWith("/")?listing.path.slice(0,-1):listing.path)+"/"+newFile,action:"create"}).then(()=>{setNewFile(null);return navigate(listing.path);}).catch(failure).finally(()=>setBusy(false));}}>{language==="de"?"Erstellen":"Create"}</button>}><label className="field"><span>{language==="de"?"Dateiname":"File name"}</span><input value={newFile} maxLength={255} onChange={e=>setNewFile(e.target.value)} autoFocus/></label>{error&&<p role="alert">{message(error)}</p>}</Modal>}
     {newFolder !== null && <Modal title={language === "de" ? "Neuer Ordner" : "New folder"} closeLabel={tr("cancel")} busy={busy} onClose={() => setNewFolder(null)} footer={<button className="btn primary" disabled={busy || !newFolder.trim()} onClick={() => { setBusy(true); setError(""); void sftpApi.mkdir({ id, directory: listing.path, name: newFolder }).then(() => { setNewFolder(null); return navigate(listing.path); }).catch(failure).finally(() => setBusy(false)); }}>{language === "de" ? "Erstellen" : "Create"}</button>}><label className="field"><span>{language === "de" ? "Ordnername" : "Folder name"}</span><input value={newFolder} onChange={e => setNewFolder(e.target.value)} autoFocus/></label>{error && <p className="preferences-error" role="alert">{message(error)}</p>}</Modal>}

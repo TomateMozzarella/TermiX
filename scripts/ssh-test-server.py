@@ -83,6 +83,10 @@ class SftpServer(paramiko.SFTPServer):
 class Files(paramiko.SFTPServerInterface):
     omit_replace_reply = False
 
+    def __init__(self, server):
+        super().__init__(server)
+        self.server = server
+
     def local(self, value):
         candidate = (remote_root / value.lstrip('/')).resolve()
         if candidate != remote_root.resolve() and remote_root.resolve() not in candidate.parents:
@@ -130,13 +134,18 @@ class Files(paramiko.SFTPServerInterface):
             path = self.local(value)
             if path.name == "slow-delete.txt":
                 (root / "deleting").touch()
-                time.sleep(1.5)
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not (root / "finish-delete-request").exists():
+                    time.sleep(.01)
             path.unlink()
             return paramiko.SFTP_OK
         except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
     def rename(self, source, target):
         try:
-            if self.local(target).exists():
+            path = self.local(target)
+            if path.exists():
+                if path.name.startswith("race-replace-"):
+                    self.server.delay_channel_open = path.name
                 print('fixture SFTP rename rejected existing destination', file=sys.stderr, flush=True)
                 return paramiko.SFTP_FAILURE
             self.local(source).rename(self.local(target)); return paramiko.SFTP_OK
@@ -156,6 +165,7 @@ class Files(paramiko.SFTPServerInterface):
             return paramiko.SFTPServer.convert_errno(e.errno)
 
 class Server(paramiko.ServerInterface):
+    delay_channel_open = None
     def __init__(self): self.ready = threading.Event(); self.channel = None; self.direct={}; self.listeners={}
     def get_allowed_auths(self, username): return 'password,publickey'
     def check_auth_password(self, username, password):
@@ -196,6 +206,10 @@ class Server(paramiko.ServerInterface):
         listener=self.listeners.pop((address,port),None)
         if listener: listener.close()
     def check_channel_request(self, kind, chanid):
+        if kind == 'session' and self.delay_channel_open:
+            (root / self.delay_channel_open).touch()
+            self.delay_channel_open = None
+            time.sleep(0.5)
         return paramiko.OPEN_SUCCEEDED if kind == 'session' else paramiko.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
     def check_channel_pty_request(self, channel, term, width, height, pw, ph, modes): return True
     def check_channel_shell_request(self, channel): self.channel = channel; self.ready.set(); return True

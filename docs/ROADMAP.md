@@ -183,6 +183,12 @@ Review supplied by the user for source commit `3c6282a` (15 commits since v0.12.
 - Retain the last monitoring sample when a file operation occupies the connection. Report an SFTP timeout that closes the connection in the terminal.
 - Generate the frontend services' argument and response types from Rust. Move the IPC checker, Windows build entry point, release receipt and publication to the Rust `xtask`. PowerShell still runs Windows installer and portable smoke tests. Python still provides the loopback SSH fixture and supporting test tools.
 
+## v0.14.4 SFTP and recovery
+
+- Cancel recursive deletion between server requests while leaving the existing folder merge confirmation in place.
+- Serialize browse and extension startup on the shared libssh2 session. Test concurrent navigation and atomic replacement against the loopback SSH server.
+- Verify that discarding an inactive recovery copy removes its UUID directory and lock.
+
 ## External v0.14.0 follow-up review
 
 The review covers source commit `8ab3795`. Prioritize reproducible compatibility problems and recovery validation while preserving existing safeguards.
