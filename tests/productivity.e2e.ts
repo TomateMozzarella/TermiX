@@ -204,12 +204,24 @@ test('uses the same remembered clipboard consent for menu paste and Ctrl+V', asy
  await page.keyboard.press('Control+v');
  const toast = page.getByRole('status').filter({hasText: 'The clipboard contains no text.'});
  await expect(toast).toBeVisible();
+ const toastBox = await toast.boundingBox();
+ expect(before!.x + before!.width - toastBox!.x - toastBox!.width).toBeGreaterThanOrEqual(20);
  await preview(page, "TermiX-Clipboard-Notice");
  expect(await terminal.boundingBox()).toEqual(before);
  await toast.click();
  await expect(toast).toHaveCount(0);
  expect(await terminal.boundingBox()).toEqual(before);
  expect(await resizeCount()).toBe(count);
+ const viewport = terminal.locator('.xterm-viewport');
+ const scrollLayout = () => viewport.evaluate(element => ({
+   overflows: element.scrollHeight > element.clientHeight,
+   width: element.clientWidth,
+   arrowDisplay: getComputedStyle(element, '::-webkit-scrollbar-button').display,
+ }));
+ const emptyViewport = await scrollLayout();
+ expect(emptyViewport).toMatchObject({overflows: false, arrowDisplay: 'none'});
+ await page.evaluate(() => { (window as any).terminalOutput = 'scrollback line\r\n'.repeat(150); });
+ await expect.poll(scrollLayout).toEqual({overflows: true, width: emptyViewport.width, arrowDisplay: 'none'});
 });
 
 test("recovered editor files appear on startup without SSH or automatic upload", async ({page}) => {

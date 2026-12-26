@@ -628,7 +628,7 @@ export default function App() {
       {review && !reviewMatches && <p role="status">{ui("Targets changed. Review again.", "Die Ziele haben sich geändert. Bitte erneut prüfen.")}</p>}
       {multiResult && <p role="status">{multiResult}</p>}
     </Modal>}
-    {help && <Modal title={ui("Help and about TermiX", "Hilfe zu TermiX")} closeLabel={tr("closeDialog")} onClose={() => setHelp(false)} onBackdrop={() => setHelp(false)} footer={null}>
+    {help && <Modal title={ui("Help and about TermiX", "Hilfe zu TermiX")} className="help-dialog" closeLabel={tr("closeDialog")} onClose={() => setHelp(false)} onBackdrop={() => setHelp(false)} footer={null}>
       <div className="about-termix"><img src="/termix.svg" alt=""/><div><strong>TermiX</strong><small>{ui("Version", "Version")} {version}</small></div></div>
       <div className="help-links">{[
         {label: ui("Project", "Projektseite"), path: "project", icon: Globe},

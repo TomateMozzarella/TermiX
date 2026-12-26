@@ -156,7 +156,9 @@ test("custom shortcuts reject conflicts, persist and leave input fields alone", 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", {name: "Settings", exact: true}).focus();
   await page.keyboard.press("Control+Shift+Y");
-  await expect(page.getByRole("dialog", {name: "Help and about TermiX"})).toBeVisible();
+  const helpDialog = page.getByRole("dialog", {name: "Help and about TermiX"});
+  await expect(helpDialog).toBeVisible();
+  await expect(helpDialog.getByRole("heading", {name: "Help and about TermiX"})).toHaveCSS("clip-path", "inset(50%)");
 });
 
 test("English is default; setup saves language, shell, appearance and editor; relaunch skips it", async ({ page }) => {
