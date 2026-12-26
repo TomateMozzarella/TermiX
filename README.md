@@ -17,27 +17,29 @@ Choose the newest published version on [GitHub Releases](https://github.com/Toma
 | **Portable ZIP** | Extract and run TermiX without setup. Keep the adjacent data folder when updating. |
 | **MSI** | Install through Windows Installer. |
 
-WebView2 Runtime is required. Release pages include checksums and a build receipt. Windows may warn about unsigned downloads.
+WebView2 Runtime is required. Release pages include checksums and a build receipt. Windows may warn about unsigned downloads. To see new stable releases in TermiX, turn on notifications under **Settings → Appearance**.
 
-The [v0.13.0 release notes](docs/releases/v0.13.0.md) cover atomic SFTP replacement, configurable editor hiding after a successful save, directory refresh and stability improvements. Latest patch updates and grouped change notes are published on the [GitHub Releases page](https://github.com/TomateMozzarella/TermiX/releases); the versioned notes are also kept in [`docs/releases`](docs/releases).
+[Release notes](docs/releases)
 
 ## Workspace tour
 
-![Demo showing the transition from SSH terminal to SFTP and the integrated editor](docs/media/walkthrough.gif)
+![TermiX demo showing terminal search, SFTP browsing and finding text in the integrated editor](docs/media/walkthrough.gif)
 
-*The demo uses the production interface with an illustrative, simulated SSH session.*
+*Captured from TermiX v0.14.7 with a simulated SSH session.*
 
 | Tool | What you can do |
 | --- | --- |
 | **Terminals** | Open PowerShell, CMD or SSH. Find output with Ctrl+F or open the terminal menu with a right-click. Arrange up to six panes, detach live terminals or send a confirmed command to selected panes. |
 | **Sessions** | Connect with a saved password after host-key verification, organize connections in folders, import compatible OpenSSH, PuTTY and MobaXterm entries, or launch saved RDP sessions in Windows Remote Desktop. |
 | **SFTP** | Open SFTP automatically after SSH sign-in (configurable under Settings → Files), set a starting folder per connection and optionally [follow the terminal folder](docs/SFTP.md). Browse local and remote files with an optional details table, upload folders, resume verified partial downloads and compare files in the integrated editor. |
-| **Editor** | Search with regular expressions, preview replacements across open editable server files, compare files and save each changed file explicitly. |
-| **Editor** | Find, replace, jump to a line and compare open files. Review local files in read-only tabs and explicitly save remote edits. |
+| **Editor** | Search with regular expressions, preview replacements across open editable server files and compare files. Review local files in read-only tabs and explicitly save each changed remote file. |
 | **Commands and tunnels** | Record terminal input as an editable macro, import or export saved commands, and manage local and remote SSH forwards. |
 | **Monitoring** | View available read-only metrics from Linux, FreeBSD, macOS or Windows SSH hosts. |
 
 <table>
+<tr>
+<td colspan="2"><a href="docs/media/terminal-search-dark.png"><img src="docs/media/terminal-search-dark.png" alt="Full-width search in the SSH terminal"></a><br><strong>Terminal search with Ctrl+F</strong></td>
+</tr>
 <tr>
 <td width="50%"><a href="docs/media/sftp-dark.png"><img src="docs/media/sftp-dark.png" alt="SFTP sidebar"></a><br><strong>SFTP beside the terminal</strong></td>
 <td width="50%"><a href="docs/media/editor-search-dark.png"><img src="docs/media/editor-search-dark.png" alt="TermiX Editor search panel"></a><br><strong>Search in the TermiX Editor</strong></td>

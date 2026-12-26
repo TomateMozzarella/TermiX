@@ -1,12 +1,16 @@
 # TermiX – Product Roadmap and Project Handoff
 
-Last reviewed: 2026-12-25
+Last reviewed: 2026-12-26
 
-## Current published baseline: v0.14.6
+## Current published baseline: v0.14.7
+
+[v0.14.7](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.7) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51926887014) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51928239417) for commit `9102502a3905d8bd18d8dff624116b6e67098c5d`. The EXE, MSI and portable ZIP are published with SHA-256 digests and a build receipt.
+
+## Previous published baseline: v0.14.6
 
 [v0.14.6](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.6) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51832067019) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51834232030) for commit `1921dcc159c7746cd9aa9d88e1dabbf8de4bb825`. The EXE, MSI and portable ZIP are published with SHA-256 digests and a build receipt.
 
-## Changes for v0.14.7
+## Changes in v0.14.7
 
 - Plain right-click opens the terminal context menu with Copy, Paste and Find. Ctrl+F opens search in the focused terminal. Menu paste retains clipboard consent and multiline confirmation.
 - The New Connection dialog uses one address-feedback area for help, validated destinations and errors. The area keeps its height while a port or IPv6 address is being typed.
