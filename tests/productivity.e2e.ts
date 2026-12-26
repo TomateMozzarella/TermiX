@@ -216,12 +216,13 @@ test('uses the same remembered clipboard consent for menu paste and Ctrl+V', asy
  const scrollLayout = () => viewport.evaluate(element => ({
    overflows: element.scrollHeight > element.clientHeight,
    width: element.clientWidth,
-   arrowDisplay: getComputedStyle(element, '::-webkit-scrollbar-button').display,
+   overflowY: getComputedStyle(element).overflowY,
  }));
  const emptyViewport = await scrollLayout();
- expect(emptyViewport).toMatchObject({overflows: false, arrowDisplay: 'none'});
+ expect(emptyViewport).toMatchObject({overflows: false, overflowY: 'auto'});
  await page.evaluate(() => { (window as any).terminalOutput = 'scrollback line\r\n'.repeat(150); });
- await expect.poll(scrollLayout).toEqual({overflows: true, width: emptyViewport.width, arrowDisplay: 'none'});
+ await expect.poll(scrollLayout).toEqual({...emptyViewport, overflows: true});
+ expect(await viewport.evaluate(element => getComputedStyle(element, '::-webkit-scrollbar-button').display)).not.toBe('none');
 });
 
 test("recovered editor files appear on startup without SSH or automatic upload", async ({page}) => {

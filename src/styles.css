@@ -805,11 +805,10 @@ select option { background-color: var(--surface); color: var(--fg); }
 .terminal-host .xterm-viewport {
   overflow-y: auto;
   scrollbar-gutter: stable;
-  scrollbar-width: auto;
-  scrollbar-color: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) var(--terminal);
 }
 .terminal-host .xterm-viewport::-webkit-scrollbar { width: var(--terminal-scrollbar-width); }
-.terminal-host .xterm-viewport::-webkit-scrollbar-button { display: none; }
 .terminal-window-surface > .terminal-toast {
   position: absolute;
   inset-block-start: 12px;
