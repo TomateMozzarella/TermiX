@@ -33,6 +33,7 @@ test("SFTP context deletion confirms the clicked file or folder before refreshin
   await expect(dialog).toContainText("all of its contents");
   await dialog.getByRole("button", {name: "Confirm", exact: true}).click();
   await expect.poll(actions).toEqual([["/home/test/hello.txt", "delete"], ["/home/test/docs", "sftp_start_delete"]]);
+  await expect(files.getByText("Folder deleted", {exact: true})).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
     const calls: {command: string; args: {path?: string}}[] = (window as any).testCalls;
     const deleted = calls.findLastIndex(call => call.command === "sftp_start_delete");
