@@ -6,14 +6,15 @@ Last reviewed: 2026-12-25
 
 [v0.14.6](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.6) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51832067019) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51834232030) for commit `1921dcc159c7746cd9aa9d88e1dabbf8de4bb825`. The EXE, MSI and portable ZIP are published with SHA-256 digests and a build receipt.
 
-## Next interface and release follow-up
+## Changes for v0.14.7
 
-- Make terminal search discoverable through an explicit workspace action and show the `Ctrl+Shift+F` and `Shift` + right-click entry points. Preserve the existing right-click clipboard behavior.
-- Keep the New Connection dialog stable when address feedback appears or disappears, including while entering a colon for a port or IPv6. Reserve feedback space and verify both languages and larger interface scales.
-- Add a switch for checking public GitHub releases in the app. A newer stable version should produce a notification with a release link. Respect the off setting, handle offline use quietly and avoid repeat notifications for the same version.
-- Enlarge the shared on/off switches and center the thumb vertically. Compare checked, unchecked and focused states in both themes and at larger interface scales.
+- Plain right-click opens the terminal context menu with Copy, Paste and Find. Ctrl+F opens search in the focused terminal. Menu paste retains clipboard consent and multiline confirmation.
+- The New Connection dialog uses one address-feedback area for help, validated destinations and errors. The area keeps its height while a port or IPv6 address is being typed.
+- Settings → Appearance offers an opt-in GitHub release check at startup and every six hours while TermiX is open. It shows a notice for newer stable versions and opens the project releases on request.
+- Settings switches use a larger track and a centered thumb.
 
 ## Previous published baseline: v0.14.5
+
 
 [v0.14.5](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.5) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51796096400) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51797539251) for commit `a1b110dc3baf51bdd07b9a66d65812f284718495`. All 58 native Windows tests and 98 browser tests passed. The public EXE, MSI and portable ZIP matched the published SHA-256 digests.
 

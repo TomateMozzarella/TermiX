@@ -126,14 +126,14 @@ test("SFTP retries busy listings, remembers its folder and follows shell reports
   await expect(files.getByRole("alert")).toHaveCount(0);
 });
 
-test("terminal selection copies via Ctrl+C and right-click", async ({page}) => {
+test("terminal selection copies via Ctrl+C and the context menu", async ({page}) => {
   await mockDesktop(page, true);
   await page.addInitScript(() => { (window as any).terminalOutput = "selected text\r\n"; });
   await page.goto("/");
   await page.getByRole("button", {name: "New tab", exact: true}).click();
   const terminal = page.locator(".terminal-host:visible");
   async function selectAll() {
-    await terminal.click({button: "right", modifiers: ["Shift"]});
+    await terminal.click({button: "right"});
     await page.getByRole("menuitem", {name: "Select all", exact: true}).click();
     await terminal.locator("textarea").focus();
   }
@@ -145,5 +145,6 @@ test("terminal selection copies via Ctrl+C and right-click", async ({page}) => {
   await expect.poll(copies).toEqual([expect.stringContaining("selected text")]);
   await selectAll();
   await terminal.click({button: "right"});
+  await page.getByRole("menuitem", {name: "Copy", exact: true}).click();
   await expect.poll(copies).toEqual([expect.stringContaining("selected text"), expect.stringContaining("selected text")]);
 });

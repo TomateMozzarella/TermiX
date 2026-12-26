@@ -22,6 +22,7 @@ TermiX verbindet lokale Terminals, SSH, SFTP und einen integrierten Editor in ei
 
 - Sitzungen und Ordner per Rechtsklick verwalten und gezielt als JSON importieren oder exportieren. Bei SSH kannst du dich mit einem anderen Benutzernamen verbinden oder SFTP öffnen.
 - Terminal-Tabs sortieren, umbenennen, mit einer eigenen Farbe markieren und anheften. Bis zu sechs Terminals gleichzeitig anzeigen und Befehle per Multi-Execute an die bestätigten Ziele senden.
+- Mit Strg+F im Terminal suchen. Rechtsklick öffnet das Menü mit Kopieren, Einfügen und Suchen.
 - Dateien über die geprüfte SSH-Verbindung per SFTP übertragen und bearbeiten. Eine optionale Tabelle zeigt Besitzer, Gruppe, Rechte und Änderungszeit. Nach einem Upload aktualisiert sich der Dateibrowser automatisch.
 - Im integrierten Editor mit regulären Ausdrücken suchen, Treffer in geöffneten Serverdateien gemeinsam ersetzen und Dateien vergleichen. Die Ersetzung zeigt vorab die betroffenen Tabs. Gespeichert wird pro Datei. Terminalausgaben öffnen sich im eingestellten Editor. Nach einem Neustart zeigt TermiX wiederherstellbare externe Arbeitskopien an.
 - Benannte Befehle in der Seitenleiste speichern, ausführen und als JSON importieren oder exportieren.

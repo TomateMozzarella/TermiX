@@ -9,6 +9,7 @@ import type { TerminalWriter } from "./TerminalPane";
 import { useWindowClosing } from "./windowClosing";
 import {version} from "../package.json";
 import { desktopApi } from "./services/desktop";
+import { ReleaseNotice } from "./ReleaseNotice";
 import { getWorkspace, saveWorkspace, type Workspace } from "./services/preferences";
 import { openRdpSession, takeLaunchSession, createSessionShortcut, pingSession } from "./services/sessions";
 import { editorApi } from "./services/editors";
@@ -499,7 +500,10 @@ export default function App() {
   }
   return <div className={`app-shell ${workspaceFull ? "workspace-full" : ""}`}>
     <TextContextMenu language={lang}/>
-    <header className="topbar"><div className="brand"><img className="brand-logo" src="/termix.svg" alt=""/><span>Termi<span className="brand-x">X</span></span><span className="version">{version}</span></div><div className="topbar-actions">{previousWorkspace?.tabs.length ? <button className="settings-button" disabled={!catalogReady || !preferences} onClick={restoreWorkspace}>{ui("Restore workspace", "Arbeitsbereich wiederherstellen")}</button> : null}</div></header>
+    <header className="topbar"><div className="brand"><img className="brand-logo" src="/termix.svg" alt=""/><span>Termi<span className="brand-x">X</span></span><span className="version">{version}</span></div><div className="topbar-actions">
+      {configured && preferences?.releaseNotifications && <ReleaseNotice version={version} language={lang}/>}
+      {previousWorkspace?.tabs.length ? <button className="settings-button" disabled={!catalogReady || !preferences} onClick={restoreWorkspace}>{ui("Restore workspace", "Arbeitsbereich wiederherstellen")}</button> : null}
+    </div></header>
     <nav className="workspace-tools" aria-label={ui("Workspace tools", "Werkzeugleiste")}>
       <button className="btn primary" disabled={!configured || busy} onClick={() => createSession()}><Plus size={16}/>{ui("New connection", "Neue Verbindung")}</button>
       <button className="btn secondary" disabled={!tabs.length} onClick={() => setLayout(true)}><Columns2 size={16}/>{ui("Split view", "Ansicht teilen")}</button>
@@ -637,6 +641,7 @@ export default function App() {
       }}><Icon size={17} aria-hidden="true"/>{label}<ExternalLink size={13} aria-hidden="true"/></button>)}</div>
       {helpError && <p role="alert">{helpError}</p>}
       <div className="help-topics">
+        <details><summary>{ui("Terminal search", "Terminalsuche")}</summary><p>{ui("Press Ctrl+F in the terminal or choose Find from its right-click menu.", "Drücke Strg+F im Terminal oder wähle Suchen im Rechtsklick-Menü.")}</p></details>
         <details open><summary>{ui("Tabs and split view", "Tabs und Split-Ansicht")}</summary><p>{ui("Use the mouse wheel over the tab strip or the arrow buttons to scroll. Split view arranges up to six open terminals.", "Scrolle mit dem Mausrad über der Tab-Leiste oder mit den Pfeilschaltflächen. In der Split-Ansicht kannst du bis zu sechs offene Terminals anordnen.")}</p></details>
         <details><summary>Multi-Execute</summary><p>{ui("With at least two ready terminals in the split view, review all recipients before sending a command.", "Sind mindestens zwei Terminals in der Split-Ansicht bereit, kannst du vor dem Senden alle Ziele prüfen.")}</p></details>
         <details><summary>{ui("Reconnect SSH", "SSH erneut verbinden")}</summary><p>{ui("Press R in the active disconnected SSH terminal to reconnect.", "Drücke R im aktiven, getrennten SSH-Terminal, um die Verbindung wiederherzustellen.")}</p></details>

@@ -8,6 +8,28 @@ async function createLocal(page: Page, name: string) {
   await page.getByRole("button", { name: "Save session", exact: true }).click();
 }
 
+test("incomplete host and port input keeps the connection dialog stable", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.goto("/");
+  await page.getByRole("button", {name: "New connection", exact: true}).click();
+  const dialog = page.getByRole("dialog", {name: "New connection"});
+  const address = dialog.getByLabel("Hostname / IP", {exact: true});
+  const feedback = dialog.locator(".address-preview");
+  await expect(feedback).toContainText("You can paste");
+  const layout = () => dialog.evaluate(element => ({
+    dialogHeight: element.offsetHeight,
+    feedbackHeight: element.querySelector<HTMLElement>(".address-preview")!.offsetHeight,
+    formHeight: element.querySelector<HTMLElement>(".manager-content")!.scrollHeight,
+  }));
+  const originalLayout = await layout();
+  await address.fill("server.example:");
+  await expect(feedback).toContainText("Enter a valid");
+  expect(await layout()).toEqual(originalLayout);
+  await address.fill("[2001:db8::1]:2200");
+  await expect(feedback).toContainText("[2001:db8::1]:2200");
+  expect(await layout()).toEqual(originalLayout);
+});
+
 test("desktop shortcut uses a saved ID and startup opens SSH verification", async ({page}) => {
   await mockDesktop(page, true);
   await page.addInitScript(() => {

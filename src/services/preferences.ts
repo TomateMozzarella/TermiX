@@ -24,9 +24,10 @@ type PreferenceChoices = {
   sftpScriptButtons: boolean;
   sftpFollowTerminal: boolean;
   externalFileReminders: boolean;
+  releaseNotifications: boolean;
 };
 
-export const defaults = (shell: string): Preferences => ({ schemaVersion: 2, setupComplete: false, setupVersion: 0, defaultShell: shell, fontSize: 15, language: "en", theme: "system", accent: "#71c9bd", editor: "integrated", editorPath: "", uiScale: 100, editorOpenMode: "integrated", editorHideAfterSave: true, sftpLayout: "shared", sftpSide: "left", sftpStart: ".", sftpOpenOnConnect: true, sftpScriptButtons: true, sftpFollowTerminal: false, externalFileReminders: true, terminalPalette: "auto" });
+export const defaults = (shell: string): Preferences => ({ schemaVersion: 2, setupComplete: false, setupVersion: 0, defaultShell: shell, fontSize: 15, language: "en", theme: "system", accent: "#71c9bd", editor: "integrated", editorPath: "", uiScale: 100, editorOpenMode: "integrated", editorHideAfterSave: true, sftpLayout: "shared", sftpSide: "left", sftpStart: ".", sftpOpenOnConnect: true, sftpScriptButtons: true, sftpFollowTerminal: false, externalFileReminders: true, terminalPalette: "auto", releaseNotifications: false });
 
 export const getPreferences = () => invoke("get_preferences").then(value => value as Preferences | null);
 export const savePreferences = (preferences: Preferences, expected: Preferences | null) => invoke("save_preferences", { preferences, expected }).then(value => value as Preferences);

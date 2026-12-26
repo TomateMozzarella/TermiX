@@ -35,9 +35,16 @@ export function SessionDialog({ initial, editing, folders, profiles, language, o
     <p className="preferences-intro">{tr(editing ? "sessionEditNote" : "connectionIntro")}</p>
     <div className="form-row"><label className="field grow"><span>{tr("connectionType")}</span><select aria-label={tr("connectionType")} disabled={busy} value={draft.kind} onChange={e => { const kind = e.target.value as SessionKind; edit({kind}); setPort(kind === "rdp" ? "3389" : "22"); }}><option value="ssh">SSH</option><option value="rdp">RDP</option><option value="local">{tr("localTerminal")}</option>{!["ssh", "local", "rdp"].includes(draft.kind) && <option value={draft.kind}>{draft.kind.toUpperCase()} · {tr("planned")}</option>}</select></label><label className="field grow"><span>{tr("folder")}</span><select aria-label={tr("folder")} disabled={busy} value={draft.group} onChange={e => edit({ group: e.target.value })}><option value="">{tr("unassigned")}</option>{folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label></div>
     <label className="field"><span>{tr("displayName")}</span><input disabled={busy} value={draft.name} maxLength={120} onChange={e => edit({ name: e.target.value })} placeholder="Proxmox"/></label>
-    {network && <><div className="form-row"><label className="field grow"><span>{tr("hostname")}</span><input disabled={busy} value={draft.host} onChange={e => edit({ host: e.target.value })} onBlur={() => { if (endpoint && !("error" in endpoint)) { edit({ host: endpoint.host }); setPort(String(endpoint.port)); } }} placeholder="server.example" autoComplete="off"/></label><label className="field port"><span>{tr("port")}</span><input disabled={busy} value={port} onChange={e => setPort(e.target.value)} inputMode="numeric"/></label></div>
-      <p className="address-preview">{endpoint && !("error" in endpoint) ? <>{draft.kind === "rdp" ? "RDP" : tr("addressPreview")}: <strong>{endpoint.host.includes(":") ? `[${endpoint.host}]` : endpoint.host}:{endpoint.port}</strong></> : draft.kind === "rdp" ? (language === "de" ? "Öffnet die gespeicherte Verbindung im Windows-Remotedesktop." : "Opens the saved connection in Windows Remote Desktop.") : tr("addressNote")}</p>
-      {endpoint && "error" in endpoint && <p className="preferences-note">{errorText(endpoint.error, language)}</p>}
+    {network && <><div className="form-row"><label className="field grow"><span>{tr("hostname")}</span><input disabled={busy} value={draft.host} aria-describedby="session-address-feedback" aria-invalid={Boolean(endpoint && "error" in endpoint)} onChange={e => edit({ host: e.target.value })} onBlur={() => { if (endpoint && !("error" in endpoint)) { edit({ host: endpoint.host }); setPort(String(endpoint.port)); } }} placeholder="server.example" autoComplete="off"/></label><label className="field port"><span>{tr("port")}</span><input disabled={busy} value={port} aria-describedby="session-address-feedback" onChange={e => setPort(e.target.value)} inputMode="numeric"/></label></div>
+      <p id="session-address-feedback" className="address-preview">
+        {endpoint
+          ? "error" in endpoint
+            ? <strong>{errorText(endpoint.error, language)}</strong>
+            : <>{draft.kind === "rdp" ? "RDP" : tr("addressPreview")}: <strong>{endpoint.host.includes(":") ? `[${endpoint.host}]` : endpoint.host}:{endpoint.port}</strong></>
+          : draft.kind === "rdp"
+            ? (language === "de" ? "Öffnet die gespeicherte Verbindung im Windows-Remotedesktop." : "Opens the saved connection in Windows Remote Desktop.")
+            : tr("addressNote")}
+      </p>
     </>}
     {draft.kind === "ssh" && <>
       <label className="field"><span>{tr("username")}</span><input disabled={busy} value={draft.username} onChange={e => edit({ username: e.target.value })} autoComplete="username" maxLength={256}/></label>

@@ -116,6 +116,7 @@ export type PreferencesPreferences = {
   sftpFollowTerminal?: boolean;
   terminalPalette?: string;
   externalFileReminders?: boolean;
+  releaseNotifications?: boolean;
 };
 
 export type SessionImportFormat = "openssh" | "putty" | "moba";

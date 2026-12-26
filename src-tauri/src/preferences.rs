@@ -42,6 +42,8 @@ pub struct Preferences {
     pub terminal_palette: String,
     #[serde(default = "default_reminders")]
     pub external_file_reminders: bool,
+    #[serde(default)]
+    pub release_notifications: bool,
 }
 
 fn default_editor_hide_after_save() -> bool {
@@ -207,6 +209,7 @@ mod tests {
             sftp_follow_terminal: false,
             terminal_palette: default_terminal_palette(),
             external_file_reminders: true,
+            release_notifications: false,
         }
     }
     #[test]
@@ -223,6 +226,7 @@ mod tests {
         assert_eq!(store.read().unwrap(), Some(value()));
         drop(guard);
         updated.editor_hide_after_save = false;
+        updated.release_notifications = true;
         store.save(updated.clone()).unwrap();
         assert_eq!(
             PreferencesStore::new(dir.join("preferences.json"))

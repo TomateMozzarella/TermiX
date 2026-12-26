@@ -29,7 +29,7 @@ The [v0.13.0 release notes](docs/releases/v0.13.0.md) cover atomic SFTP replacem
 
 | Tool | What you can do |
 | --- | --- |
-| **Terminals** | Open PowerShell, CMD or SSH. Arrange up to six panes, detach live terminals or send a confirmed command to selected panes. |
+| **Terminals** | Open PowerShell, CMD or SSH. Find output with Ctrl+F or open the terminal menu with a right-click. Arrange up to six panes, detach live terminals or send a confirmed command to selected panes. |
 | **Sessions** | Connect with a saved password after host-key verification, organize connections in folders, import compatible OpenSSH, PuTTY and MobaXterm entries, or launch saved RDP sessions in Windows Remote Desktop. |
 | **SFTP** | Open SFTP automatically after SSH sign-in (configurable under Settings → Files), set a starting folder per connection and optionally [follow the terminal folder](docs/SFTP.md). Browse local and remote files with an optional details table, upload folders, resume verified partial downloads and compare files in the integrated editor. |
 | **Editor** | Search with regular expressions, preview replacements across open editable server files, compare files and save each changed file explicitly. |
