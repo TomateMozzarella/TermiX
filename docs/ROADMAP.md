@@ -13,6 +13,17 @@ Last reviewed: 2026-12-27
 - Show only filenames and the unsaved-changes indicator on editor tabs, including duplicate filenames. Keep each file identified by its full path internally. Keep the full path in the tooltip and in the path display when the file is active.
 - Make a signed in-app Windows update the main feature. Include installed EXE upgrade and restart coverage, and regression checks for profiles, clipboard, active transfers and unsaved editor work. Track Pi and Docker interoperability and SSH startup measurements as practical validation.
 
+### SFTP transfer queue and installed workflows
+
+- Add a per-session queue for explicitly selected uploads and downloads. Keep one active transfer per connection, allow queued items and active transfers to be cancelled, and show each result without taking over the file browser. Reuse existing conflict and resume handling. Keep queued work within the live session.
+- Exercise folder following, file replacement, navigation during transfers and disconnect recovery in the installed app on Pi and Docker. Use the existing SSH timing diagnostics to measure startup before working on performance.
+
+### Frontend, backend and release tooling
+
+- Keep React responsible for interaction, rendering and editor state. Let the Rust updater service own release checks, update decisions, download and installation. Expose status and progress through the generated IPC contract.
+- Start with Rust enums for a small set of stable preference choices such as theme and SFTP layout, and derive the TypeScript choices from that schema. Preserve existing serialized values and upgrade fixtures. Keep cosmetic UI state local and bring persisted settings into the Rust preference store when they need cross-window consistency.
+- Consolidate portable archive staging and creation into the existing Rust xtask if it can preserve the current package and receipt checks. Keep the Windows installation smoke test and Paramiko test fixture where they exercise platform behavior directly.
+
 ### In-app Windows updates
 
 - Extend the existing GitHub release check with an Updates section in Settings. Include a manual check, available version, release notes, download progress and an explicit install-and-restart action with TermiX's existing styles.
