@@ -8,6 +8,8 @@ Last reviewed: 2026-12-27
 
 ## v0.15.0 release scope
 
+First implementation on `main`: adopt GPL-3.0-only for TermiX, enable release notifications for new or unset preferences, align the Help toolbar button, and show filenames on editor tabs while keeping full paths accessible. The release notice is remembered after dismissal or opening its release page. Signed in-app installation and the SFTP transfer queue are pending.
+
 - Make GitHub release notifications enabled by default for new or unset preferences. Keep explicitly disabled preferences off and retain the toggle.
 - Match the Help button's resting background to the other secondary toolbar buttons.
 - Show only filenames and the unsaved-changes indicator on editor tabs, including duplicate filenames. Keep each file identified by its full path internally. Keep the full path in the tooltip and in the path display when the file is active.

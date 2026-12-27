@@ -200,8 +200,12 @@ test('retains same-named files from distinct paths and compares either order', a
   await path.press('Enter');
   await expect(dialog.getByRole('tab')).toHaveCount(directory === 'app' ? 2 : 3);
  }
- await expect(dialog.getByRole('tab', {name: '/home/app/docker-compose.yaml'})).toBeVisible();
- await expect(dialog.getByRole('tab', {name: '/home/db/docker-compose.yaml'})).toBeVisible();
+ const composeTabs = dialog.getByRole('tab', {name: 'docker-compose.yaml', exact: true});
+ await expect(composeTabs).toHaveCount(2);
+ const appTab = composeTabs.and(dialog.getByTitle('/home/app/docker-compose.yaml', {exact: true}));
+ await appTab.click();
+ await expect(path).toHaveValue('/home/app/docker-compose.yaml');
+ await composeTabs.and(dialog.getByTitle('/home/db/docker-compose.yaml', {exact: true})).click();
  await dialog.getByRole('button', {name: 'Compare files'}).click();
  await dialog.getByRole('combobox', {name: 'Original', exact: true}).selectOption('/home/app/docker-compose.yaml');
  await expect(dialog.getByRole('combobox', {name: 'Compare with', exact: true})).toHaveValue('/home/db/docker-compose.yaml');

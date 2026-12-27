@@ -32,6 +32,6 @@ Die Bilder und die GIF-Demo zeigen die echte Oberfläche mit Beispieldaten und s
 
 ## Entwicklung und Lizenz
 
-TermiX wurde überwiegend mit KI-Unterstützung entwickelt. Für das Projekt gilt die [PolyForm Noncommercial License 1.0.0](../LICENSE). Kommerzielle Nutzung und Weiterverkauf erfordern eine gesonderte Erlaubnis. Drittanbieter-Komponenten behalten ihre eigenen Lizenzen.
+TermiX steht unter der [GNU General Public License, Version 3](../LICENSE) (`GPL-3.0-only`). Drittanbieter-Komponenten behalten ihre eigenen Lizenzen.
 
-[Übersicht der Lizenzoptionen](LICENSING.md)
+[Lizenz und Quellcode](LICENSING.md)

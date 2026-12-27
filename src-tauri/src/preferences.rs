@@ -42,8 +42,12 @@ pub struct Preferences {
     pub terminal_palette: String,
     #[serde(default = "default_reminders")]
     pub external_file_reminders: bool,
-    #[serde(default)]
+    #[serde(default = "default_release_notifications")]
     pub release_notifications: bool,
+}
+
+fn default_release_notifications() -> bool {
+    true
 }
 
 fn default_editor_hide_after_save() -> bool {
@@ -209,7 +213,7 @@ mod tests {
             sftp_follow_terminal: false,
             terminal_palette: default_terminal_palette(),
             external_file_reminders: true,
-            release_notifications: false,
+            release_notifications: true,
         }
     }
     #[test]
@@ -226,7 +230,7 @@ mod tests {
         assert_eq!(store.read().unwrap(), Some(value()));
         drop(guard);
         updated.editor_hide_after_save = false;
-        updated.release_notifications = true;
+        updated.release_notifications = false;
         store.save(updated.clone()).unwrap();
         assert_eq!(
             PreferencesStore::new(dir.join("preferences.json"))
@@ -316,6 +320,7 @@ mod tests {
         assert_eq!(migrated.theme, "system");
         assert_eq!(migrated.setup_version, 0);
         assert_eq!(migrated.ui_scale, 100);
+        assert!(migrated.release_notifications);
         assert_eq!(fs::read(&store.path).unwrap(), bytes);
         let mut bad = migrated.clone();
         bad.accent = "url(bad)".into();

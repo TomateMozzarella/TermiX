@@ -17,6 +17,13 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
   });
   await page.addInitScript(({ configured, legacy, sftpOpenOnConnect }) => {
     const mock = window as any;
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (!mock.useReleaseEndpoint && input === "https://api.github.com/repos/TomateMozzarella/TermiX/releases/latest") {
+        return Promise.resolve(new Response(null, {status: 404}));
+      }
+      return fetch(input, init);
+    };
     mock.callbacks={};mock.listeners={};mock.callbackId=0;mock.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:(event:string,id:number)=>{delete mock.listeners[id];}};
     mock.testCalls = []; mock.failSave = false; mock.failLibrary = false; mock.hostStatus = "unknown"; mock.sshDelay = false;
     mock.catalog = JSON.parse(localStorage.getItem("test-catalog") ?? 'null') ?? { schemaVersion: 2, revision: 0, folders: [], sessions: [] };

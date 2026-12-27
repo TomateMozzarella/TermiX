@@ -43,10 +43,7 @@ export function ReleaseNotice({ version, language }: { version: string; language
         const tag = typeof details.tag_name === "string" && details.tag_name.startsWith("v")
           ? details.tag_name.slice(1) : "";
         if (!isNewer(tag, version) || (seen.current && !isNewer(tag, seen.current))) return;
-        seen.current = tag;
-        try { localStorage.setItem(seenKey, tag); } catch { /* storage unavailable */ }
-        setAvailable(tag);
-        setOpenFailed(false);
+        setAvailable(current => !current || isNewer(tag, current) ? tag : current);
       } catch { /* retry on the next scheduled check */ }
     }
 
@@ -55,16 +52,24 @@ export function ReleaseNotice({ version, language }: { version: string; language
     return () => { lifetime.abort(); window.clearInterval(timer); };
   }, [version]);
 
+  function acknowledge(tag: string) {
+    if (!seen.current || isNewer(tag, seen.current)) {
+      seen.current = tag;
+      try { localStorage.setItem(seenKey, tag); } catch { /* storage unavailable */ }
+    }
+    setAvailable(current => current === tag ? "" : current);
+  }
+
   if (!available) return null;
   const de = language === "de";
   const label = de ? `Version ${available} verfügbar` : `Version ${available} available`;
   return <div className="release-notice" role="status">
     <button className="btn secondary" onClick={() => {
       setOpenFailed(false);
-      void desktopApi.openProjectLink("updates").then(() => setAvailable("")).catch(() => setOpenFailed(true));
+      void desktopApi.openProjectLink("updates").then(() => acknowledge(available)).catch(() => setOpenFailed(true));
     }}><Download size={15} aria-hidden="true"/>{label}</button>
     <button className="icon-button" aria-label={de ? "Update-Hinweis schließen" : "Dismiss release notice"}
-      onClick={() => setAvailable("")}><X size={15} aria-hidden="true"/></button>
+      onClick={() => acknowledge(available)}><X size={15} aria-hidden="true"/></button>
     {openFailed && <span>{de ? "GitHub konnte nicht geöffnet werden." : "Could not open GitHub."}</span>}
   </div>;
 }

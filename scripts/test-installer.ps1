@@ -79,6 +79,7 @@ try {
 $finalVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $installDir 'termix.exe'))
 $expectedVersion = [version]$version
 if ($finalVersion.ProductMajorPart -ne $expectedVersion.Major -or $finalVersion.ProductMinorPart -ne $expectedVersion.Minor -or $finalVersion.ProductBuildPart -ne $expectedVersion.Build) { throw 'Upgrade installed the wrong executable version' }
+if ((Get-FileHash (Join-Path $installDir 'LICENSE.txt')).Hash -ne (Get-FileHash 'LICENSE').Hash) { throw 'Installed project license differs from source' }
 Write-Output "Verified upgrade from $bootstrapVersion to $version."
 Write-Output 'Upgrade closes the running installed app and preserves catalog, preferences and known hosts byte-for-byte.'
 Write-Output "Silent installation of $version, executable version, bundled licenses and existing desktop shortcut icon verified."

@@ -2,6 +2,7 @@
 name = "termix"
 version = "0.14.8"
 description = "Cross-platform remote connection manager"
+license = "GPL-3.0-only"
 authors = ["TermiX contributors"]
 edition = "2021"
 

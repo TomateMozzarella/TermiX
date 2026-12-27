@@ -58,6 +58,6 @@ The application uses Tauri, Rust, React, TypeScript, xterm.js and Monaco. Develo
 
 ## License
 
-TermiX is source-available under the **PolyForm Noncommercial License 1.0.0**. Commercial use and resale require separate permission. Third-party components retain their own licenses. [License notice](LICENSE) · [Licensing options](docs/LICENSING.md)
+TermiX is licensed under the **GNU General Public License, version 3 only** (`GPL-3.0-only`). Third-party components retain their respective licenses. [License text](LICENSE) · [Licensing and source code](docs/LICENSING.md)
 
 [Release notes](docs/releases) · [Report an issue](https://github.com/TomateMozzarella/TermiX/issues)

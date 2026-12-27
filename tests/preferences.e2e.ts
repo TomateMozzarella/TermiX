@@ -53,8 +53,9 @@ test("settings switches align right and both sliders follow the theme accent", a
   expect(await toggle.isChecked()).toBe(!checked);
 });
 
-test("release notifications are opt-in and remember releases already shown", async ({page}) => {
+test("release notifications default to on and remember acknowledged releases", async ({page}) => {
   await mockDesktop(page, true);
+  await page.addInitScript(() => { (window as any).useReleaseEndpoint = true; });
   let requests = 0;
   await page.route("https://api.github.com/repos/TomateMozzarella/TermiX/releases/latest", route => {
     requests++;
@@ -65,18 +66,14 @@ test("release notifications are opt-in and remember releases already shown", asy
   const settings = page.getByRole("button", {name: "Settings", exact: true});
   const toggle = page.getByRole("checkbox", {name: "Notify me about new releases"});
   const save = page.getByRole("button", {name: "Save changes", exact: true});
-  await settings.click();
-  await expect(toggle).not.toBeChecked();
-  expect(requests).toBe(0);
-  await toggle.check();
-  expect(requests).toBe(0);
-  await save.click();
+  await expect(notice).toBeVisible();
+  await page.reload();
   await expect(notice).toBeVisible();
   await page.getByRole("button", {name: "Dismiss release notice"}).click();
   await expect(notice).toBeHidden();
 
   await page.reload();
-  await expect.poll(() => requests).toBe(2);
+  await expect.poll(() => requests).toBe(3);
   await settings.click();
   await expect(toggle).toBeChecked();
   await expect(notice).toBeHidden();
@@ -85,7 +82,7 @@ test("release notifications are opt-in and remember releases already shown", asy
   await page.reload();
   await settings.click();
   await expect(toggle).not.toBeChecked();
-  expect(requests).toBe(2);
+  expect(requests).toBe(3);
 });
 
 test("dropdown pickers use the workspace theme and keep native keyboard selection", async ({page}) => {

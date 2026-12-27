@@ -145,7 +145,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
           <div className="terminal-preview" style={{ fontSize: draft.fontSize }} aria-label={tr("preview")}><div><span className="preview-prompt">{draft.defaultShell === "cmd" ? "C:\\Workspace>" : draft.defaultShell === "sh" ? "$" : "PS C:\\Workspace>"}</span> echo {tr("hello")}</div><div className="preview-output">{tr("hello")}</div><div><span className="preview-cursor"/></div></div>
         </section>}
         {!setup && visible(2) && <>
-          <label className="check-field"><input type="checkbox" disabled={busy} checked={draft.releaseNotifications ?? false}
+          <label className="check-field"><input type="checkbox" disabled={busy} checked={draft.releaseNotifications ?? true}
             aria-describedby="release-notifications-note" onChange={e => edit({releaseNotifications: e.target.checked})}/>
             <span>{lang === "de" ? "Über neue Versionen benachrichtigen" : "Notify me about new releases"}</span>
           </label>
