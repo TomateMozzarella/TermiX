@@ -6,9 +6,16 @@ Last reviewed: 2026-12-27
 
 [v0.14.8](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.8) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51962964255) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51964900029) for commit `81b7c19e25c4f3afc0e397a0e879abea68fb2daf`. The EXE, MSI and portable ZIP are published with SHA-256 digests and a build receipt. This release shows the terminal scrollbar and its native arrows when output overflows, insets clipboard notices and simplifies Help.
 
-## Proposed in-app Windows updates
+## v0.15.0 release scope
 
-- Extend the existing opt-in GitHub release check with an Updates section in Settings. Include a manual check, available version, release notes, download progress and an explicit install-and-restart action with TermiX's existing styles.
+- Make GitHub release notifications enabled by default for new or unset preferences. Keep explicitly disabled preferences off and retain the toggle.
+- Match the Help button's resting background to the other secondary toolbar buttons.
+- Show only filenames and the unsaved-changes indicator on editor tabs, including duplicate filenames. Keep each file identified by its full path internally. Keep the full path in the tooltip and in the path display when the file is active.
+- Make a signed in-app Windows update the main feature. Include installed EXE upgrade and restart coverage, and regression checks for profiles, clipboard, active transfers and unsaved editor work. Track Pi and Docker interoperability and SSH startup measurements as practical validation.
+
+### In-app Windows updates
+
+- Extend the existing GitHub release check with an Updates section in Settings. Include a manual check, available version, release notes, download progress and an explicit install-and-restart action with TermiX's existing styles.
 - Start with the installed Windows EXE workflow. Use signed Tauri updater artifacts and publish update metadata after the exact installer has passed CI. Keep GitHub downloads available for portable and MSI installations during initial rollout.
 - Download and verify before closing the current app. Use the existing close checks for unsaved work, running transfers and tunnels. Validate interrupted downloads, bad signatures, installer cancellation, profile preservation and restart on the new version. Define and test recovery before enabling automatic installation of any kind.
 
