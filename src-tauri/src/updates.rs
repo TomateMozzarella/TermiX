@@ -266,6 +266,49 @@ pub async fn update_install(
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "runs only against the isolated CI installation and signed installer"]
+    fn signed_upgrade_launches_installer() {
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        use tauri_plugin_updater::UpdaterExt;
+
+        assert_eq!(std::env::var("CI").as_deref(), Ok("true"));
+        let value = |name| std::env::var(name).unwrap();
+        let work = std::path::PathBuf::from(value("RUNNER_TEMP"));
+        let installed = work.join("TermiX-installer-check/termix.exe");
+        let installer = std::path::PathBuf::from(value("TERMIX_UPGRADE_INSTALLER"));
+        let key = std::fs::read_to_string(work.join("termix-signed-upgrade/public.key")).unwrap();
+        let signature = std::fs::read_to_string(installer.with_extension("exe.sig")).unwrap();
+        let version = value("TERMIX_UPGRADE_VERSION");
+        let filename = installer.file_name().unwrap().to_str().unwrap();
+        let mut context = mock_context(noop_assets());
+        context.package_info_mut().name = "TermiX".into();
+        context.package_info_mut().version = value("TERMIX_UPGRADE_BASELINE").parse().unwrap();
+        context.config_mut().plugins.0.insert("updater".into(), serde_json::json!({
+            "pubkey": key,
+            "requireSignedVersion": true,
+            "endpoints": ["https://github.com/TomateMozzarella/TermiX/releases/latest/download/latest.json"],
+            "windows": { "installMode": "passive" }
+        }));
+        let app = mock_builder().plugin(tauri_plugin_updater::Builder::new().build())
+            .build(context).unwrap();
+        let update = app.handle().updater_builder()
+            .executable_path(&installed).target("windows-x86_64-nsis").restart_after_install(true)
+            .build().unwrap().restore_update(serde_json::json!({
+                "version": version,
+                "platforms": { "windows-x86_64-nsis": {
+                    "url": format!("https://github.com/{REPO}/releases/download/v{version}/{filename}"),
+                    "signature": signature.trim()
+                }}
+            })).unwrap().expect("expected newer signed release");
+        let bytes = std::fs::read(&installer).unwrap();
+        update.verify(&bytes).unwrap();
+        // The Windows updater exits this test process after launching the verified installer.
+        update.install(&bytes).unwrap();
+        panic!("Windows updater did not exit after launch");
+    }
+
     #[test]
     fn only_a_new_stable_release_with_an_update_manifest_offers_installation() {
         let current = Version::new(0, 15, 0);

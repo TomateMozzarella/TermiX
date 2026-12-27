@@ -6,4 +6,5 @@ export const updateApi = {
   download: (version: string) => invoke("update_download", {version}),
   cancel: () => invoke("update_cancel"),
   install: (version: string) => invoke("update_install", {version}),
+  notify: (version: string) => invoke("update_notify", {version}),
 };

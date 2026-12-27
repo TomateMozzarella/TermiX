@@ -30,5 +30,5 @@ commands.allow = ["open_project_link"]
 [[permission]]
 identifier = "updates"
 description = "Check official TermiX releases and explicitly install a signature-verified NSIS update."
-commands.allow = ["update_check", "update_progress", "update_download", "update_cancel", "update_install"]
+commands.allow = ["update_check", "update_progress", "update_download", "update_cancel", "update_install", "update_notify"]
 

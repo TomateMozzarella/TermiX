@@ -138,6 +138,10 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
         ]});
       }
       if (command === "update_check") { mock.updateChecks = (mock.updateChecks ?? 0) + 1; return mock.updateRelease ?? null; }
+      if (command === "update_notify") {
+        localStorage.setItem("test-update-toasts", String(Number(localStorage.getItem("test-update-toasts") ?? "0") + 1));
+        return true;
+      }
       if (command === "update_progress") return mock.updateProgress ?? null;
       if (command === "update_download") {
         mock.updateProgress = {state: "downloading", version: args.version, bytes: 640, total: 1280};

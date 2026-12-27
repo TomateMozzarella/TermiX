@@ -117,6 +117,7 @@ export type PreferencesPreferences = {
   terminalPalette?: string;
   externalFileReminders?: boolean;
   releaseNotifications?: boolean;
+  desktopUpdateNotifications?: boolean;
 };
 
 export type SessionImportFormat = "openssh" | "putty" | "moba";
@@ -332,6 +333,7 @@ export interface Commands {
   update_check: { args: undefined; result: UpdatesReleaseInfo | null };
   update_download: { args: { version: string }; result: void };
   update_install: { args: { version: string }; result: void };
+  update_notify: { args: { version: string }; result: boolean };
   update_progress: { args: undefined; result: UpdatesDownloadStatus | null };
   write_terminal: { args: { id: string; data: Array<number> }; result: void };
   write_terminal_clipboard: { args: { text: string }; result: void };

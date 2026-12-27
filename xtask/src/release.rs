@@ -38,13 +38,8 @@ fn update_url(version: &str, filename: &str) -> String {
 
 fn signed_update(root: &Path, installer: &Path, version: &str) -> Result<PathBuf> {
     let key = env::var("TERMIX_UPDATER_PUBLIC_KEY").context("configure the updater public key")?;
-    ensure!(env::var("TAURI_SIGNING_PRIVATE_KEY").is_ok_and(|value| !value.trim().is_empty()), "configure the updater signing secret");
-    let result = Command::new("node").args([
-        "node_modules/@tauri-apps/cli/tauri.js", "signer", "sign", "--app-version", version,
-    ]).arg(installer).output()?;
-    ensure!(result.status.success(), "Tauri could not sign the checked Windows EXE");
     let signature_path = installer.with_extension("exe.sig");
-    let signature = fs::read_to_string(&signature_path)?;
+    let signature = fs::read_to_string(&signature_path).context("missing signature from the Windows upgrade test")?;
     verify_update_signature(installer, &signature, version, &key)?;
     let filename = installer.file_name().and_then(|name| name.to_str()).context("installer filename")?;
     let path = root.join(UPDATE_MANIFEST);

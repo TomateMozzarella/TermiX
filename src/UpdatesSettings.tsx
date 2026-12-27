@@ -6,7 +6,9 @@ import { desktopApi } from "./services/desktop";
 import { updateApi } from "./services/updates";
 import { closeWarnings } from "./windowClosing";
 
-export function UpdatesSettings({language, version}: {language: Language; version: string}) {
+export function UpdatesSettings({language, version, desktopNotifications, setDesktopNotifications, saving}: {
+  language: Language; version: string; desktopNotifications: boolean; setDesktopNotifications: (enabled: boolean) => void; saving: boolean;
+}) {
   const [release, setRelease] = useState<Commands["update_check"]["result"]>();
   const [progress, setProgress] = useState<Commands["update_progress"]["result"]>(null);
   const [action, setAction] = useState<"check" | "download" | "install">();
@@ -62,6 +64,10 @@ export function UpdatesSettings({language, version}: {language: Language; versio
 
   return <section className="preference-section update-settings">
     <div className="preference-heading"><h2>{ui("Installed version", "Installierte Version")}</h2><output>{version}</output></div>
+    <label className="check-field"><input type="checkbox" checked={desktopNotifications} disabled={saving}
+      onChange={event => setDesktopNotifications(event.target.checked)}/>
+      {ui("Windows notifications for new versions", "Windows-Benachrichtigungen für neue Versionen")}
+    </label>
     <div className="update-actions">
       <button className="btn secondary" disabled={!!action || downloading} onClick={() => void run("check", async () => setRelease(await updateApi.check()))}>
         <RefreshCw size={16}/>{action === "check" ? ui("Checking…", "Wird geprüft…") : ui("Check for updates", "Nach Updates suchen")}

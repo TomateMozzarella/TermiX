@@ -11,6 +11,7 @@ if (!$installer) { throw 'Installer missing' }
 $bootstrapInstaller = $installer
 $bootstrapVersion = $version
 $upgradeBaselines = @{
+ '0.15.0' = @{ Version = '0.14.8'; Hash = '6553F2B2FAA9D13B508097D8742A8400952E3592A1A6B85242482D95BD5DA191' }
  '0.10.0' = @{ Version = '0.9.0'; Hash = '38D79115A06F675EF9B2D3FC24F895DEBAB99F2103A5D98A5FBDD347447616BE' }
  '0.11.0' = @{ Version = '0.10.0'; Hash = '01777E131AC56CD93F6995195BBFF510CBD32338055ADD010DF556801D9C87E3' }
  '0.12.4' = @{ Version = '0.12.3'; Hash = 'C6C2E82F7612AF12B3207BC7EDBFEE4C2A27846360DFA6825380A30388F89017' }
@@ -67,20 +68,40 @@ foreach ($fileName in $seed.Keys) {
  $before[$fileName] = (Get-FileHash (Join-Path $dataDir $fileName)).Hash
 }
 $appProcess = Start-Process -FilePath (Join-Path $installDir 'termix.exe') -WindowStyle Hidden -PassThru
+$restart = $null
+$installedExe = Join-Path $installDir 'termix.exe'
 try {
  Start-Sleep -Seconds 4
  if ($appProcess.HasExited) { throw 'Installed app failed to remain running before upgrade' }
- $upgrade = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$installDir") -WindowStyle Hidden -Wait -PassThru
- if ($upgrade.ExitCode -ne 0) { throw 'Upgrade of running application failed' }
+ $env:TERMIX_UPGRADE_INSTALLER = $installer
+ $env:TERMIX_UPGRADE_VERSION = $version
+ $env:TERMIX_UPGRADE_BASELINE = $bootstrapVersion
+ cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- updates::tests::signed_upgrade_launches_installer --exact --ignored
+ if ($LASTEXITCODE -ne 0) { throw 'Signed installer launch failed' }
+ $deadline = (Get-Date).AddSeconds(90)
+ while (!$restart -and (Get-Date) -lt $deadline) {
+   Start-Sleep -Milliseconds 500
+   $restart = Get-Process -Name 'termix' -ErrorAction SilentlyContinue | Where-Object {
+     $_.Path -eq $installedExe -and $_.Id -ne $appProcess.Id
+   } | Select-Object -First 1
+ }
+ if (!$restart) { throw 'The verified installer did not restart TermiX' }
+ Start-Sleep -Seconds 4
+ $restart.Refresh()
+ if ($restart.HasExited) { throw 'Updated TermiX exited during its first startup' }
  $appProcess.Refresh()
  if (!$appProcess.HasExited) { throw 'Upgrade did not close the exact installed application' }
  foreach ($fileName in $seed.Keys) { if ((Get-FileHash (Join-Path $dataDir $fileName)).Hash -ne $before[$fileName]) { throw "Upgrade changed user data: $fileName" } }
-} finally { $appProcess.Refresh(); if (!$appProcess.HasExited) { $appProcess.Kill() } }
+} finally {
+ $appProcess.Refresh()
+ if (!$appProcess.HasExited) { $appProcess.Kill() }
+ if ($restart -and !$restart.HasExited) { $restart.Kill(); $restart.WaitForExit() }
+}
 $finalVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $installDir 'termix.exe'))
 $expectedVersion = [version]$version
 if ($finalVersion.ProductMajorPart -ne $expectedVersion.Major -or $finalVersion.ProductMinorPart -ne $expectedVersion.Minor -or $finalVersion.ProductBuildPart -ne $expectedVersion.Build) { throw 'Upgrade installed the wrong executable version' }
 if ((Get-FileHash (Join-Path $installDir 'LICENSE.txt')).Hash -ne (Get-FileHash 'LICENSE').Hash) { throw 'Installed project license differs from source' }
 if (!(Test-Path -LiteralPath (Join-Path $installDir 'termix-nsis.install') -PathType Leaf)) { throw 'In-app updater installation marker missing' }
-Write-Output "Verified upgrade from $bootstrapVersion to $version."
+Write-Output "Verified signed upgrade and automatic restart from $bootstrapVersion to $version."
 Write-Output 'Upgrade closes the running installed app and preserves catalog, preferences and known hosts byte-for-byte.'
 Write-Output "Silent installation of $version, executable version, bundled licenses and existing desktop shortcut icon verified."

@@ -225,7 +225,9 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
         {needsReload && <button className="btn secondary" onClick={() => {setDraft(initial); setKeys(shortcuts); setNeedsReload(false); setError("");}}>
           {lang === "de" ? "Aktuelle Einstellungen laden" : "Reload latest settings"}
         </button>}
-        {!setup && step === 5 && <UpdatesSettings language={lang} version={version}/>}
+        {!setup && step === 5 && <UpdatesSettings language={lang} version={version} saving={busy}
+          desktopNotifications={draft.desktopUpdateNotifications}
+          setDesktopNotifications={desktopUpdateNotifications => edit({desktopUpdateNotifications})}/>}
       </div>
       <footer className="preferences-footer"><span>{tr(setup ? "later" : "localSaved")}</span><div className="preferences-actions">
         {setup && step > 0 && <button className="btn secondary" disabled={busy} onClick={() => setStep(v => v - 1)}><ArrowLeft size={15}/>{tr("back")}</button>}

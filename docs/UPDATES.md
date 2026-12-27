@@ -6,7 +6,8 @@ The installed Windows x64 EXE supports checking, downloading and applying an upd
 
 - Generate a dedicated Tauri updater signing key in a secure environment. Back up the private key separately. Add the public key's complete encoded value as the GitHub Actions repository variable `TERMIX_UPDATER_PUBLIC_KEY`.
 - Add the private key as the Actions secret `TAURI_SIGNING_PRIVATE_KEY`. Set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as a secret when the key is password protected. Keep private material out of Git and build artifacts.
-- On the requested release build, Windows CI embeds the public key and signs the exact EXE after the installer checks. It verifies the signature and its version binding. The release receipt covers `latest.json` and the installer together. Publication verifies both again before exposing the draft as a release.
+- On the requested release build, Windows CI embeds the public key and signs the exact EXE. The installed-upgrade test verifies the signature and its version binding, starts the installer through Tauri and checks restart and profile preservation. The release receipt covers `latest.json` and the installer together. Publication verifies both again before exposing the draft as a release.
+- If CI has no production key pair, the upgrade test uses a disposable key. This verifies the upgrade mechanics while keeping publication gated on a production signature.
 - Keep using the same public key for upgrades to already installed copies. Plan and verify a key migration before rotating it. This updater signature is separate from Windows Authenticode.
 
 ## Before the first signed publication

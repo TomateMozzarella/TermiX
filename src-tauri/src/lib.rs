@@ -55,7 +55,8 @@ pub fn run() {
     }
     let builder = tauri::Builder::default();
     #[cfg(windows)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init());
     builder
         .manage(terminal::TerminalManager::default())
         .manage(tunnels::Tunnels::default())
@@ -209,6 +210,7 @@ pub fn run() {
             commands::updates::update_download,
             commands::updates::update_cancel,
             commands::updates::update_install,
+            commands::updates::update_notify,
             commands::sftp::sftp_cancel,
             commands::sftp::sftp_pause_transfer,
             commands::sftp::sftp_resolve_upload_conflict,

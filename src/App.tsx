@@ -501,7 +501,9 @@ export default function App() {
   return <div className={`app-shell ${workspaceFull ? "workspace-full" : ""}`}>
     <TextContextMenu language={lang}/>
     <header className="topbar"><div className="brand"><img className="brand-logo" src="/termix.svg" alt=""/><span>Termi<span className="brand-x">X</span></span><span className="version">{version}</span></div><div className="topbar-actions">
-      {configured && preferences?.releaseNotifications && <ReleaseNotice version={version} language={lang}/>}
+      {configured && (preferences?.releaseNotifications || preferences?.desktopUpdateNotifications) &&
+        <ReleaseNotice version={version} language={lang} inApp={preferences.releaseNotifications}
+          desktop={preferences.desktopUpdateNotifications}/>}
       {previousWorkspace?.tabs.length ? <button className="settings-button" disabled={!catalogReady || !preferences} onClick={restoreWorkspace}>{ui("Restore workspace", "Arbeitsbereich wiederherstellen")}</button> : null}
     </div></header>
     <nav className="workspace-tools" aria-label={ui("Workspace tools", "Werkzeugleiste")}>

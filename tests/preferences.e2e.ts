@@ -13,6 +13,8 @@ test("settings glide across multiple tabs and respect reduced motion", async ({p
 
   await editor.click();
   await expect(editor).toHaveAttribute("aria-selected", "true");
+  expect(await editor.evaluate(tab => getComputedStyle(tab).borderColor)).toBe(
+    await files.evaluate(tab => getComputedStyle(tab).borderColor));
   expect(await motion()).toContain("0.18s");
   await editor.press("ArrowRight");
   await expect(files).toBeFocused();
@@ -118,6 +120,32 @@ test("manual update verifies before enabling install and allows retry after a ba
   await page.evaluate(() => { (window as any).installFailure = null; });
   await install.click();
   await expect.poll(() => page.evaluate(() => (window as any).updateInstalled)).toBe("9.10.0");
+});
+
+test("Windows update notifications are opt-in and deduplicated separately from the banner", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.addInitScript(() => {
+    (window as any).updateRelease = {version: "9.10.0", notes: "", installable: false};
+  });
+  await page.goto("/");
+  const settings = page.getByRole("button", {name: "Settings", exact: true});
+  const toastCount = () => page.evaluate(() => Number(localStorage.getItem("test-update-toasts") ?? "0"));
+  const notice = page.getByRole("button", {name: "Version 9.10.0 available"});
+  await expect(notice).toBeVisible();
+  expect(await toastCount()).toBe(0);
+  await settings.click();
+  const save = page.getByRole("button", {name: "Save changes", exact: true});
+  await page.getByRole("checkbox", {name: "Notify me about new releases"}).uncheck();
+  await page.getByRole("tab", {name: "Updates"}).click();
+  const desktop = page.getByRole("checkbox", {name: "Windows notifications for new versions"});
+  await expect(desktop).not.toBeChecked();
+  await desktop.check();
+  await save.click();
+  await expect.poll(toastCount).toBe(1);
+  await expect(notice).toBeHidden();
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => (window as any).updateChecks ?? 0)).toBe(1);
+  expect(await toastCount()).toBe(1);
 });
 
 test("dropdown pickers use the workspace theme and keep native keyboard selection", async ({page}) => {

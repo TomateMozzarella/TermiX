@@ -135,7 +135,14 @@ jobs:
         env:
           TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
         run: cargo run --locked --manifest-path xtask/Cargo.toml -- build-windows
-      - name: Verify installed files and refresh of an existing desktop shortcut
+      - name: Sign the exact Windows installer for the upgrade test
+        if: env.PACKAGE_WINDOWS == 'true'
+        env:
+          TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./scripts/sign-upgrade.ps1
+      - name: Verify signed upgrade, restart, profiles and shortcut
         if: env.PACKAGE_WINDOWS == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -149,8 +156,6 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
           TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: cargo run --locked --manifest-path xtask/Cargo.toml -- release-receipt
       - uses: actions/cache/save@v4
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' && steps.compile-tests.outcome == 'success' }}

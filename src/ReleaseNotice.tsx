@@ -6,6 +6,7 @@ import type { Language } from "./i18n";
 
 const checkInterval = 6 * 60 * 60 * 1000;
 const seenKey = "termix.lastReleaseNotice";
+const desktopKey = "termix.lastDesktopUpdateNotice";
 const stableTag = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 
 function isNewer(candidate: string, current: string): boolean {
@@ -19,16 +20,21 @@ function isNewer(candidate: string, current: string): boolean {
   return false;
 }
 
-export function ReleaseNotice({ version, language }: { version: string; language: Language }) {
+export function ReleaseNotice({ version, language, inApp, desktop }: {
+  version: string; language: Language; inApp: boolean; desktop: boolean;
+}) {
   const [available, setAvailable] = useState("");
   const [openFailed, setOpenFailed] = useState(false);
   const seen = useRef("");
+  const desktopSeen = useRef("");
 
   useEffect(() => {
     let active = true;
     try {
       const last = localStorage.getItem(seenKey) ?? "";
       if (stableTag.test(last)) seen.current = last;
+      const lastDesktop = localStorage.getItem(desktopKey) ?? "";
+      if (stableTag.test(lastDesktop)) desktopSeen.current = lastDesktop;
     } catch { /* storage unavailable */ }
 
     async function check() {
@@ -36,7 +42,14 @@ export function ReleaseNotice({ version, language }: { version: string; language
         const release = await updateApi.check();
         if (!active || !release) return;
         const tag = release.version;
-        if (!isNewer(tag, version) || (seen.current && !isNewer(tag, seen.current))) return;
+        if (!isNewer(tag, version)) return;
+        if (desktop && (!desktopSeen.current || isNewer(tag, desktopSeen.current))) {
+          if (await updateApi.notify(tag).catch(() => false)) {
+            desktopSeen.current = tag;
+            try { localStorage.setItem(desktopKey, tag); } catch { /* storage unavailable */ }
+          }
+        }
+        if (!active || (seen.current && !isNewer(tag, seen.current))) return;
         setAvailable(current => !current || isNewer(tag, current) ? tag : current);
       } catch { /* retry on the next scheduled check */ }
     }
@@ -44,7 +57,7 @@ export function ReleaseNotice({ version, language }: { version: string; language
     void check();
     const timer = window.setInterval(() => void check(), checkInterval);
     return () => { active = false; window.clearInterval(timer); };
-  }, [version]);
+  }, [version, desktop]);
 
   function acknowledge(tag: string) {
     if (!seen.current || isNewer(tag, seen.current)) {
@@ -54,7 +67,7 @@ export function ReleaseNotice({ version, language }: { version: string; language
     setAvailable(current => current === tag ? "" : current);
   }
 
-  if (!available) return null;
+  if (!available || !inApp) return null;
   const de = language === "de";
   const label = de ? `Version ${available} verfügbar` : `Version ${available} available`;
   return <div className="release-notice" role="status">

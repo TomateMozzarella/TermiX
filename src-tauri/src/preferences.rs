@@ -44,6 +44,8 @@ pub struct Preferences {
     pub external_file_reminders: bool,
     #[serde(default = "default_release_notifications")]
     pub release_notifications: bool,
+    #[serde(default)]
+    pub desktop_update_notifications: bool,
 }
 
 fn default_release_notifications() -> bool {
@@ -214,6 +216,7 @@ mod tests {
             terminal_palette: default_terminal_palette(),
             external_file_reminders: true,
             release_notifications: true,
+            desktop_update_notifications: false,
         }
     }
     #[test]
@@ -321,6 +324,7 @@ mod tests {
         assert_eq!(migrated.setup_version, 0);
         assert_eq!(migrated.ui_scale, 100);
         assert!(migrated.release_notifications);
+        assert!(!migrated.desktop_update_notifications);
         assert_eq!(fs::read(&store.path).unwrap(), bytes);
         let mut bad = migrated.clone();
         bad.accent = "url(bad)".into();
