@@ -30,6 +30,24 @@ Last reviewed: 2026-12-27
 - Start with the installed Windows EXE workflow. Use signed Tauri updater artifacts and publish update metadata after the exact installer has passed CI. Keep GitHub downloads available for portable and MSI installations during initial rollout.
 - Download and verify before closing the current app. Use the existing close checks for unsaved work, running transfers and tunnels. Validate interrupted downloads, bad signatures, installer cancellation, profile preservation and restart on the new version. Define and test recovery before enabling automatic installation of any kind.
 
+## External review of v0.14.8
+
+- The supplied review found no new critical issues in its scope. It confirmed the remaining update-notice, SSH lifecycle, persistence schema and portability work. The release plan below groups open findings by the behavior they affect.
+- In v0.15, move update checks into Rust and remove the GitHub exception from WebView `connect-src` once the UI uses IPC. Mark a release as seen only after the user dismisses it or opens its release details. Test reopening TermiX after exiting without interacting with the notice.
+
+## Proposed v0.16.0 — SSH transport and terminal responsiveness
+
+- Measure SSH startup, terminal output, SFTP browsing and tunnel contention using installed Windows builds and representative Pi and Docker sessions. Use those baselines to compare the existing libssh2 transport with a `russh` and Tokio prototype. Treat adoption as conditional on interoperability, cancellation and reproducible improvements.
+- Keep the terminal and SFTP usable when a tunnel channel or listener times out. Test forwarding in both directions, timeout isolation, concurrent traffic, cancellation and reconnect. Address tunnel polling and shared-session contention within that work.
+- Replace string-prefix terminal routing with typed transport identifiers. Evaluate bounded binary push channels with backpressure and detached-window lifecycle coverage alongside the existing pull implementation.
+
+## Proposed v0.17.0 — Session data and workspace maintenance
+
+- Use protocol-specific session types and Rust enums for authentication, transport and operation states, preserving serialized data and import compatibility. Use optional folder references internally, centralize schema validation and keep older session fixtures.
+- Review saved workspace references and give users explicit controls for unused credentials and trusted hosts. Retain any entries shared with live or saved connections, and keep trust decisions visible and deliberate.
+- Organize large React modules by workflow, align Rust state ownership and preserve structured IPC errors across the frontend boundary. Extract Win32 integration behind platform modules where it improves testing or supports a concrete port.
+- Keep the existing JSON store for present requirements. Revisit SQLite if full-text search, connection history or multi-window transactions justify the migration. Scope a Linux desktop milestone after platform boundaries are proven, with macOS and protocol expansion evaluated separately.
+
 ## Previous published baseline: v0.14.7
 
 [v0.14.7](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.7) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51926887014) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51928239417) for commit `9102502a3905d8bd18d8dff624116b6e67098c5d`. The EXE, MSI and portable ZIP are published with SHA-256 digests and a build receipt.

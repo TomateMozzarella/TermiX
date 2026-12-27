@@ -1,0 +1,13 @@
+# GitHub language statistics focus on handwritten application sources.
+**/tests/** -linguist-detectable
+**/fixtures/** -linguist-detectable
+*.test.* -linguist-detectable
+*.spec.* -linguist-detectable
+*.e2e.* -linguist-detectable
+tests.rs -linguist-detectable
+*_tests.rs -linguist-detectable
+
+# Development, packaging and generated IPC files stay available in the repository.
+/scripts/** -linguist-detectable
+/xtask/** -linguist-detectable
+/src/services/generated.ts -linguist-detectable
