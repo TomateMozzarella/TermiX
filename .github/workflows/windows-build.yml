@@ -132,6 +132,8 @@ jobs:
         run: ./scripts/prepare-bundlers.ps1
       - name: Build Windows installer
         if: env.PACKAGE_WINDOWS == 'true'
+        env:
+          TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
         run: cargo run --locked --manifest-path xtask/Cargo.toml -- build-windows
       - name: Verify installed files and refresh of an existing desktop shortcut
         if: env.PACKAGE_WINDOWS == 'true'
@@ -144,6 +146,11 @@ jobs:
         run: ./scripts/build-portable.ps1
       - name: Record installer checksums and source commit
         if: env.PACKAGE_WINDOWS == 'true'
+        env:
+          GH_REPO: ${{ github.repository }}
+          TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: cargo run --locked --manifest-path xtask/Cargo.toml -- release-receipt
       - uses: actions/cache/save@v4
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' && steps.compile-tests.outcome == 'success' }}
@@ -159,6 +166,7 @@ jobs:
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/portable/*.zip
             src-tauri/target/release/bundle/release-manifest.json
+            src-tauri/target/release/bundle/latest.json
             src-tauri/target/release/bundle/SHA256SUMS
           if-no-files-found: error
   desktop-download:

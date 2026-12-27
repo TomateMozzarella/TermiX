@@ -6,6 +6,7 @@ pub(crate) mod editors;
 pub(crate) mod sftp;
 pub(crate) mod desktop;
 pub(crate) mod snippets;
+pub(crate) mod updates;
 
 async fn on_disk<T: Send + 'static>(
     fallback: &'static str,

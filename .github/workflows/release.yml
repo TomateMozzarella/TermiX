@@ -38,4 +38,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TERMIX_BUILD_RUN: ${{ github.event.workflow_run.id }}
           TERMIX_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
         run: cargo run --locked --manifest-path xtask/Cargo.toml -- publish-release

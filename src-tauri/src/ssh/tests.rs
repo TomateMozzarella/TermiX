@@ -634,6 +634,52 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     manager.close(&id);
 }
 #[test]
+fn sftp_queue_retains_fifo_order_and_cancels_waiting_jobs() {
+    let Some((port, _fixture)) = fixture() else { return };
+    let dir = directory();
+    let manager = SshManager::new(dir.join("known-hosts.json"));
+    let probe = manager.probe("127.0.0.1", port).unwrap();
+    let id = manager.open(&probe.ticket, "trust", "", auth("password", "sftp-queue"), 80, 24).unwrap();
+    let terminal = manager.get(&id).unwrap();
+    let gate = terminal.remote.gate.blocking_lock();
+    let download = |name| crate::sftp::start(
+        Arc::clone(&terminal), "/hello.txt".into(), dir.join(name), false, false,
+    ).unwrap();
+    let first = download("first.txt");
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while crate::sftp::queue_snapshot(&terminal).unwrap().active.is_none() {
+        assert!(Instant::now() < deadline, "queue worker did not start");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let second = download("second.txt");
+    let cancelled = download("cancelled.txt");
+    let third = download("third.txt");
+    let changed = download("changed.txt");
+    assert_eq!(
+        crate::sftp::queue_snapshot(&terminal).unwrap().queued.iter().map(|p| &p.id).collect::<Vec<_>>(),
+        [&second, &cancelled, &third, &changed]
+    );
+    crate::sftp::cancel(&terminal, &cancelled);
+    assert_eq!(crate::sftp::queue_snapshot(&terminal).unwrap().recent[0].state, "cancelled");
+    std::fs::write(dir.join("changed.txt"), b"keep local edits").unwrap();
+    drop(gate);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while crate::sftp::has_work(&terminal) {
+        assert!(Instant::now() < deadline, "queue did not drain");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let snapshot = crate::sftp::queue_snapshot(&terminal).unwrap();
+    assert_eq!(snapshot.recent.iter().map(|p| &p.id).collect::<Vec<_>>(), [&changed, &third, &second, &first, &cancelled]);
+    assert_eq!(snapshot.recent[0].error.as_deref(), Some("sftp_changed"));
+    assert!(snapshot.recent[1..4].iter().all(|p| p.state == "done"));
+    assert_eq!(std::fs::read(dir.join("changed.txt")).unwrap(), b"keep local edits");
+    assert!(!dir.join("cancelled.txt").exists());
+    assert_eq!(std::fs::read(dir.join("first.txt")).unwrap(), std::fs::read(dir.join("third.txt")).unwrap());
+    manager.close(&id);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     let Some((port, fixture)) = fixture() else {
         return;

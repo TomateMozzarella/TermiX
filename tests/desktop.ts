@@ -17,13 +17,6 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
   });
   await page.addInitScript(({ configured, legacy, sftpOpenOnConnect }) => {
     const mock = window as any;
-    const fetch = window.fetch.bind(window);
-    window.fetch = (input, init) => {
-      if (!mock.useReleaseEndpoint && input === "https://api.github.com/repos/TomateMozzarella/TermiX/releases/latest") {
-        return Promise.resolve(new Response(null, {status: 404}));
-      }
-      return fetch(input, init);
-    };
     mock.callbacks={};mock.listeners={};mock.callbackId=0;mock.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:(event:string,id:number)=>{delete mock.listeners[id];}};
     mock.testCalls = []; mock.failSave = false; mock.failLibrary = false; mock.hostStatus = "unknown"; mock.sshDelay = false;
     mock.catalog = JSON.parse(localStorage.getItem("test-catalog") ?? 'null') ?? { schemaVersion: 2, revision: 0, folders: [], sessions: [] };
@@ -137,10 +130,49 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
       if (command === "sftp_mkdir") { mock.createdFolder = args.name; return; }
       if (command === "sftp_list") { if (mock.sftpBusyCount > 0) { mock.sftpBusyCount--; throw "sftp_busy"; } if (mock.sftpFailure) throw mock.sftpFailure; if (mock.sftpListings?.[args.path]) return mock.sftpListings[args.path]; return { path: args.path === "." ? "/home/test" : args.path, entries: [{ name: "docs", path: "/home/test/docs", directory: true, link: false }, { name: "hello.txt", path: "/home/test/hello.txt", size: 15, directory: false, link: false }] }; }
       if (command === "sftp_progress") return structuredClone(mock.sftpProgress ?? null);
-      if (command === "sftp_upload" || command === "sftp_local_upload" || command === "sftp_dropped_upload" || command === "sftp_upload_folder" || command === "sftp_download") { mock.sftpProgress = { id: crypto.randomUUID(), name: "hello.txt", direction: command !== "sftp_download" ? "upload" : "download", state: mock.immediateUpload ? "done" : "running", bytes: mock.immediateUpload ? 15 : 5, total: 15 }; return mock.sftpProgress.id; }
+      if (command === "sftp_queue") {
+        const progress = mock.sftpProgress;
+        const active = progress && ["running", "paused"].includes(progress.state) ? progress : null;
+        return structuredClone({active, queued: mock.sftpQueued ?? [], recent: [
+          ...(progress && !active ? [progress] : []), ...(mock.sftpRecent ?? []),
+        ]});
+      }
+      if (command === "update_check") { mock.updateChecks = (mock.updateChecks ?? 0) + 1; return mock.updateRelease ?? null; }
+      if (command === "update_progress") return mock.updateProgress ?? null;
+      if (command === "update_download") {
+        mock.updateProgress = {state: "downloading", version: args.version, bytes: 640, total: 1280};
+        await new Promise<void>(resolve => { mock.completeUpdate = resolve; });
+        if (mock.updateFailure) { mock.updateProgress = null; throw mock.updateFailure; }
+        mock.updateProgress = {state: "ready", version: args.version, bytes: 1280, total: 1280};
+        return;
+      }
+      if (command === "update_cancel") {
+        mock.updateFailure = "update_cancelled";
+        mock.completeUpdate?.();
+        return;
+      }
+      if (command === "update_install") {
+        if (mock.installFailure) throw mock.installFailure;
+        mock.updateInstalled = args.version;
+        return;
+      }
+      if (command === "sftp_upload" || command === "sftp_local_upload" || command === "sftp_dropped_upload" || command === "sftp_upload_folder" || command === "sftp_download") {
+        const job = {id: crypto.randomUUID(), name: args.name ?? args.path?.split("/").at(-1) ?? "hello.txt",
+          direction: command === "sftp_download" ? "download" : "upload", state: mock.immediateUpload ? "done" : "running",
+          bytes: mock.immediateUpload ? 15 : 5, total: 15};
+        if (["running", "paused"].includes(mock.sftpProgress?.state)) (mock.sftpQueued ??= []).push({...job, state: "queued", bytes: 0});
+        else mock.sftpProgress = job;
+        return job.id;
+      }
       if (command === "sftp_resolve_upload_conflict") { mock.sftpProgress.conflict = null; mock.sftpProgress.state = "done"; return; }
       if (command === "sftp_pause_transfer") { mock.sftpProgress.state = args.paused ? "paused" : "running"; return; }
       if (command === "sftp_cancel") {
+        const index = mock.sftpQueued?.findIndex((item: any) => item.id === args.transfer) ?? -1;
+        if (index >= 0) {
+          const [item] = mock.sftpQueued.splice(index, 1);
+          (mock.sftpRecent ??= []).unshift({...item, state: "cancelled"});
+          return;
+        }
         if (mock.sftpProgress.direction === "delete" && mock.holdDeletion) {
           mock.completeDeletion = () => {
             mock.sftpProgress.state = "cancelled";

@@ -195,6 +195,11 @@ impl Tunnels {
             }
         }
     }
+    pub fn has_running(&self) -> bool {
+        self.entries.lock().map_or(true, |entries|
+            entries.values().any(|tunnel| !tunnel.stop.load(Ordering::Acquire) && !tunnel.terminal.is_closed()))
+    }
+
     pub fn stop_all(&self) {
         if let Ok(mut entries) = self.entries.lock() {
             for (_, t) in entries.drain() {

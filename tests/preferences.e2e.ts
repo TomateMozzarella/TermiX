@@ -55,12 +55,10 @@ test("settings switches align right and both sliders follow the theme accent", a
 
 test("release notifications default to on and remember acknowledged releases", async ({page}) => {
   await mockDesktop(page, true);
-  await page.addInitScript(() => { (window as any).useReleaseEndpoint = true; });
-  let requests = 0;
-  await page.route("https://api.github.com/repos/TomateMozzarella/TermiX/releases/latest", route => {
-    requests++;
-    return route.fulfill({ json: {tag_name: "v9.10.0", draft: false, prerelease: false} });
+  await page.addInitScript(() => {
+    (window as any).updateRelease = {version: "9.10.0", notes: "", installable: false};
   });
+  const requests = () => page.evaluate(() => (window as any).updateChecks ?? 0);
   await page.goto("/");
   const notice = page.getByRole("button", {name: "Version 9.10.0 available"});
   const settings = page.getByRole("button", {name: "Settings", exact: true});
@@ -73,7 +71,7 @@ test("release notifications default to on and remember acknowledged releases", a
   await expect(notice).toBeHidden();
 
   await page.reload();
-  await expect.poll(() => requests).toBe(3);
+  await expect.poll(requests).toBe(1);
   await settings.click();
   await expect(toggle).toBeChecked();
   await expect(notice).toBeHidden();
@@ -82,7 +80,44 @@ test("release notifications default to on and remember acknowledged releases", a
   await page.reload();
   await settings.click();
   await expect(toggle).not.toBeChecked();
-  expect(requests).toBe(3);
+  expect(await requests()).toBe(0);
+});
+
+test("manual update verifies before enabling install and allows retry after a bad signature", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.addInitScript(() => {
+    (window as any).updateRelease = {version: "9.10.0", notes: "Release notes", installable: true};
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Settings", exact: true}).click();
+  await page.getByRole("tab", {name: "Updates"}).click();
+  await page.getByRole("button", {name: "Check for updates"}).click();
+  await expect(page.getByText("Release notes", {exact: true})).toBeVisible();
+  const download = page.getByRole("button", {name: "Download signed update"});
+  const install = page.getByRole("button", {name: "Install and restart"});
+  await download.click();
+  await expect(page.getByRole("progressbar", {name: "Update download progress"})).toHaveAttribute("value", "640");
+  await expect(install).toHaveCount(0);
+  await page.evaluate(() => {
+    const mock = window as any;
+    mock.updateFailure = "update_signature";
+    mock.completeUpdate();
+  });
+  await expect(page.getByRole("alert")).toContainText("signature could not be verified");
+  await expect(install).toHaveCount(0);
+  await download.click();
+  await page.evaluate(() => {
+    const mock = window as any;
+    mock.updateFailure = null;
+    mock.installFailure = "update_workspace_busy";
+    mock.completeUpdate();
+  });
+  await expect(page.getByText("Signature verified", {exact: false})).toBeVisible();
+  await install.click();
+  await expect(page.getByRole("alert")).toContainText("Finish SFTP transfers");
+  await page.evaluate(() => { (window as any).installFailure = null; });
+  await install.click();
+  await expect.poll(() => page.evaluate(() => (window as any).updateInstalled)).toBe("9.10.0");
 });
 
 test("dropdown pickers use the workspace theme and keep native keyboard selection", async ({page}) => {

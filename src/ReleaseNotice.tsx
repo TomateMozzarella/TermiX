@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, X } from "lucide-react";
 import { desktopApi } from "./services/desktop";
+import { updateApi } from "./services/updates";
 import type { Language } from "./i18n";
 
-const latestRelease = "https://api.github.com/repos/TomateMozzarella/TermiX/releases/latest";
 const checkInterval = 6 * 60 * 60 * 1000;
 const seenKey = "termix.lastReleaseNotice";
 const stableTag = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
@@ -25,7 +25,7 @@ export function ReleaseNotice({ version, language }: { version: string; language
   const seen = useRef("");
 
   useEffect(() => {
-    const lifetime = new AbortController();
+    let active = true;
     try {
       const last = localStorage.getItem(seenKey) ?? "";
       if (stableTag.test(last)) seen.current = last;
@@ -33,15 +33,9 @@ export function ReleaseNotice({ version, language }: { version: string; language
 
     async function check() {
       try {
-        const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(8000)]);
-        const response = await fetch(latestRelease, {
-          signal, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
-        });
-        if (!response.ok) return;
-        const details = await response.json();
-        if (signal.aborted || details?.draft !== false || details?.prerelease !== false) return;
-        const tag = typeof details.tag_name === "string" && details.tag_name.startsWith("v")
-          ? details.tag_name.slice(1) : "";
+        const release = await updateApi.check();
+        if (!active || !release) return;
+        const tag = release.version;
         if (!isNewer(tag, version) || (seen.current && !isNewer(tag, seen.current))) return;
         setAvailable(current => !current || isNewer(tag, current) ? tag : current);
       } catch { /* retry on the next scheduled check */ }
@@ -49,7 +43,7 @@ export function ReleaseNotice({ version, language }: { version: string; language
 
     void check();
     const timer = window.setInterval(() => void check(), checkInterval);
-    return () => { lifetime.abort(); window.clearInterval(timer); };
+    return () => { active = false; window.clearInterval(timer); };
   }, [version]);
 
   function acknowledge(tag: string) {

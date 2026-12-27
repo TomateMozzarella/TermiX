@@ -5,6 +5,7 @@ mod extensions;
 use crate::ssh::SshTerminal;
 use serde::Serialize;
 use std::{
+    collections::VecDeque,
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
@@ -25,7 +26,7 @@ pub struct Remote {
     pub(crate) subsystem: Mutex<Option<ssh2::Sftp>>,
     browse_subsystem: Mutex<Option<ssh2::Sftp>>,
     subsystem_open: Mutex<()>,
-    pub transfer: Mutex<Option<Arc<Transfer>>>,
+    transfer: Mutex<TransferQueue>,
 }
 // Explicit nonblocking close avoids ssh2::File's blocking Drop path while a
 // terminal shares the transport. The subsystem is retained until TCP shutdown.
@@ -69,6 +70,58 @@ pub struct Transfer {
     conflict_policy: Option<UploadConflictPolicy>,
     status: Mutex<Progress>,
 }
+type TransferWork = Box<dyn FnOnce(&SshTerminal, &Transfer) -> Result<(), String> + Send>;
+
+struct Job {
+    task: Arc<Transfer>,
+    run: TransferWork,
+}
+
+#[derive(Default)]
+struct TransferQueue {
+    active: Option<Arc<Transfer>>,
+    pending: VecDeque<Job>,
+    recent: VecDeque<Progress>,
+    worker: bool,
+}
+
+const QUEUE_LIMIT: usize = 8;
+const RECENT_LIMIT: usize = 8;
+
+impl TransferQueue {
+    fn record(&mut self, progress: Progress) {
+        if self.recent.len() == RECENT_LIMIT {
+            self.recent.pop_back();
+        }
+        self.recent.push_front(progress);
+    }
+
+    fn cancel(&mut self, id: &str) {
+        if let Some(task) = &self.active {
+            if task.status.lock().is_ok_and(|status| status.id == id) {
+                task.cancel.store(true, Ordering::Release);
+                return;
+            }
+        }
+        if let Some(index) = self.pending.iter().position(|job|
+            job.task.status.lock().is_ok_and(|status| status.id == id)
+        ) {
+            if let Some(job) = self.pending.remove(index) {
+                if let Ok(status) = finish(&job.task, Err("sftp_cancelled".into())) {
+                    self.record(status);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct QueueSnapshot {
+    pub active: Option<Progress>,
+    pub queued: Vec<Progress>,
+    pub recent: Vec<Progress>,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
@@ -254,7 +307,7 @@ pub fn list_with_details(terminal: &SshTerminal, value: &str, details: bool) -> 
         subsystem(terminal)?
     } else {
         let active = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?
-            .as_ref().is_some_and(|task| task.status.lock().is_ok_and(|status|
+            .active.as_ref().is_some_and(|task| task.status.lock().is_ok_and(|status|
                 matches!(status.state.as_str(), "running" | "paused")));
         if !active {
             return Err("sftp_busy".into());
@@ -365,28 +418,42 @@ fn fill_account_names(terminal: &SshTerminal, entries: &mut [Entry], request_mis
 }
 
 pub fn progress(terminal: &SshTerminal) -> Result<Option<Progress>, String> {
-    let task = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
-    task.as_ref()
-        .map(|t| {
-            t.status
-                .lock()
-                .map(|s| s.clone())
-                .map_err(|_| "ssh_state".into())
-        })
-        .transpose()
+    let queue = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
+    if let Some(task) = &queue.active {
+        return snapshot(task).map(Some);
+    }
+    if let Some(job) = queue.pending.front() {
+        let mut status = snapshot(&job.task)?;
+        status.state = "running".into();
+        return Ok(Some(status));
+    }
+    Ok(queue.recent.front().cloned())
+}
+
+fn snapshot(task: &Arc<Transfer>) -> Result<Progress, String> {
+    task.status.lock().map(|status| status.clone()).map_err(|_| "ssh_state".into())
+}
+
+pub fn queue_snapshot(terminal: &SshTerminal) -> Result<QueueSnapshot, String> {
+    let queue = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
+    Ok(QueueSnapshot {
+        active: queue.active.as_ref().map(snapshot).transpose()?,
+        queued: queue.pending.iter().map(|job| snapshot(&job.task)).collect::<Result<_, _>>()?,
+        recent: queue.recent.iter().cloned().collect(),
+    })
 }
 pub fn cancel(terminal: &SshTerminal, id: &str) {
-    if let Ok(task) = terminal.remote.transfer.lock() {
-        if let Some(t) = task.as_ref() {
-            if t.status.lock().is_ok_and(|s| s.id == id) {
-                t.cancel.store(true, Ordering::Release);
-            }
-        }
+    if let Ok(mut queue) = terminal.remote.transfer.lock() {
+        queue.cancel(id);
     }
 }
+pub fn has_work(terminal: &SshTerminal) -> bool {
+    terminal.remote.transfer.lock().map_or(true, |queue| queue.worker)
+}
+
 pub fn set_transfer_paused(terminal: &SshTerminal, id: &str, paused: bool) -> Result<(), String> {
     let slot = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
-    let task = slot.as_ref().ok_or("sftp_missing")?;
+    let task = slot.active.as_ref().ok_or("sftp_missing")?;
     let mut status = task.status.lock().map_err(|_| "ssh_state")?;
     let expected = if paused { "running" } else { "paused" };
     if status.id != id || status.state != expected || status.direction == "delete"
@@ -401,7 +468,7 @@ pub fn resolve_upload_conflict(
     terminal: &SshTerminal, transfer: &str, conflict: &str, replace: bool,
 ) -> Result<(), String> {
     let slot = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
-    let task = slot.as_ref().ok_or("sftp_missing")?;
+    let task = slot.active.as_ref().ok_or("sftp_missing")?;
     let mut status = task.status.lock().map_err(|_| "ssh_state")?;
     if status.id != transfer || status.state != "running"
         || task.cancel.load(Ordering::Acquire)
@@ -462,7 +529,44 @@ enum LocalTransfer<'a> {
     UploadPath(&'a Path),
     UploadFile(std::fs::File),
     UploadBytes(Vec<u8>),
-    Download(&'a Path),
+    Download(&'a DownloadTarget),
+}
+
+struct DownloadTarget {
+    path: PathBuf,
+    identity: Option<(u64, std::time::SystemTime)>,
+}
+
+impl DownloadTarget {
+    fn select(path: &Path) -> Result<Self, String> {
+        let parent = std::fs::canonicalize(path.parent().ok_or("sftp_local")?)
+            .map_err(|_| "sftp_local")?;
+        let path = parent.join(path.file_name().ok_or("sftp_local")?);
+        let identity = Self::identity(&path)?;
+        Ok(Self { path, identity })
+    }
+
+    fn identity(path: &Path) -> Result<Option<(u64, std::time::SystemTime)>, String> {
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() && !crate::local_files::is_link(&meta) => {
+                let modified = meta.modified().map_err(|_| "sftp_local")?;
+                Ok(Some((meta.len(), modified)))
+            }
+            Ok(_) => Err("sftp_type".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err("sftp_local".into()),
+        }
+    }
+
+    fn verify(&self) -> Result<(), String> {
+        let parent = self.path.parent().ok_or("sftp_local")?;
+        if std::fs::canonicalize(parent).map_err(|_| "sftp_local")? != parent
+            || Self::identity(&self.path)? != self.identity
+        {
+            return Err("sftp_changed".into());
+        }
+        Ok(())
+    }
 }
 pub fn start(
     terminal: Arc<SshTerminal>,
@@ -526,11 +630,12 @@ fn start_inner(
     let remote = path(&remote)?;
     let name = remote.file_name().and_then(|name| name.to_str()).ok_or("sftp_path")?.to_owned();
     let direction = if upload { "upload" } else { "download" };
+    let download = if upload { None } else { Some(DownloadTarget::select(&local)?) };
     start_operation(terminal, name, direction, policy, move |terminal, task| {
         let local = match source {
             Some(source) => source,
             None if upload => LocalTransfer::UploadPath(&local),
-            None => LocalTransfer::Download(&local),
+            None => LocalTransfer::Download(download.as_ref().ok_or("sftp_local")?),
         };
         transfer(terminal, task, &remote, local, overwrite, false)
     })
@@ -543,16 +648,16 @@ fn start_operation(
     policy: Option<UploadConflictPolicy>,
     run: impl FnOnce(&SshTerminal, &Transfer) -> Result<(), String> + Send + 'static,
 ) -> Result<String, String> {
-    let mut slot = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
-    if slot.as_ref().is_some_and(|t| {
-        t.status
-            .lock()
-            .is_ok_and(|p| matches!(p.state.as_str(), "running" | "paused"))
-    }) {
+    let mut queue = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
+    if terminal.is_closed() {
+        return Err("ssh_closed".into());
+    }
+    if direction == "delete" && queue.worker {
         return Err("sftp_busy".into());
     }
-    // Acquire the gate before creating a task: no orphaned 'running' state.
-    let gate = terminal.remote.gate.clone().try_lock_owned().map_err(|_| "sftp_busy")?;
+    if queue.pending.len() == QUEUE_LIMIT {
+        return Err("sftp_queue_full".into());
+    }
     let id = uuid::Uuid::new_v4().to_string();
     let task = Arc::new(Transfer {
         cancel: AtomicBool::new(false),
@@ -563,35 +668,69 @@ fn start_operation(
             direction: direction.into(),
             bytes: 0,
             total: 0,
-            state: "running".into(),
+            state: "queued".into(),
             error: None,
             skipped_links: 0,
             conflict: None,
             conflict_decision: None,
         }),
     });
-    let published = Arc::clone(&task);
-    let worker_terminal = Arc::clone(&terminal);
-    std::thread::Builder::new().spawn(move || {
-        let result = run(&worker_terminal, &task);
-        drop(gate);
-        if let Ok(mut p) = task.status.lock() {
-            p.state = if result.is_ok() {
-                "done"
-            } else if result.as_ref().is_err_and(|e| matches!(e.as_str(), "sftp_cancelled" | "sftp_delete_cancelled")) {
-                "cancelled"
-            } else {
-                "failed"
-            }
-            .into();
-            p.conflict = None;
-            p.conflict_decision = None;
-            p.error = result.err();
-        }
-    }).map_err(|_| "sftp_failed")?;
-    *slot = Some(published);
+    if !queue.worker {
+        let terminal = Arc::clone(&terminal);
+        std::thread::Builder::new().spawn(move || run_queue(&terminal))
+            .map_err(|_| "sftp_failed")?;
+        queue.worker = true;
+    }
+    queue.pending.push_back(Job { task, run: Box::new(run) });
     Ok(id)
 }
+
+fn finish(task: &Transfer, result: Result<(), String>) -> Result<Progress, String> {
+    let mut status = task.status.lock().map_err(|_| "ssh_state")?;
+    status.state = match result.as_ref().map_err(String::as_str) {
+        Ok(_) => "done",
+        Err("sftp_cancelled" | "sftp_delete_cancelled") => "cancelled",
+        Err(_) => "failed",
+    }.into();
+    status.conflict = None;
+    status.conflict_decision = None;
+    status.error = result.err();
+    Ok(status.clone())
+}
+
+fn run_queue(terminal: &SshTerminal) {
+    loop {
+        let job = {
+            let Ok(mut queue) = terminal.remote.transfer.lock() else { return };
+            let Some(job) = queue.pending.pop_front() else {
+                queue.worker = false;
+                return;
+            };
+            let Ok(mut status) = job.task.status.lock() else { continue };
+            status.state = "running".into();
+            drop(status);
+            queue.active = Some(Arc::clone(&job.task));
+            job
+        };
+        let gate = terminal.remote.gate.blocking_lock();
+        let result = if terminal.is_closed() || job.task.cancel.load(Ordering::Acquire) {
+            Err("sftp_cancelled".into())
+        } else {
+            (job.run)(terminal, &job.task)
+        };
+        drop(gate);
+        let Ok(mut queue) = terminal.remote.transfer.lock() else { return };
+        if let Ok(status) = finish(&job.task, result) {
+            queue.record(status);
+        }
+        queue.active = None;
+        if queue.pending.is_empty() {
+            queue.worker = false;
+            return;
+        }
+    }
+}
+
 pub(crate) fn io_retry<T>(
     terminal: &SshTerminal,
     cancel: Option<&AtomicBool>,
@@ -829,9 +968,11 @@ fn transfer(
         }
         Ok(())
     } else {
-        let LocalTransfer::Download(local) = local else {
+        let LocalTransfer::Download(target) = local else {
             unreachable!()
         };
+        target.verify()?;
+        let local = &target.path;
         let stat = retry(terminal, cancelled, || sftp.lstat(remote))?;
         if stat.perm.unwrap_or(0) & 0o170000 != 0o100000 {
             return Err("sftp_type".into());
@@ -842,17 +983,7 @@ fn transfer(
             closed: false,
         };
         task.status.lock().map_err(|_| "ssh_state")?.total = stat.size.unwrap_or(0);
-        let parent = local.parent().ok_or("sftp_local")?;
-        let parent = std::fs::canonicalize(parent).map_err(|_| "sftp_local")?;
-        let local = parent.join(local.file_name().ok_or("sftp_local")?);
-        let before = std::fs::symlink_metadata(&local).ok();
-        if before
-            .as_ref()
-            .is_some_and(|m| !m.is_file() || crate::local_files::is_link(m))
-        {
-            return Err("sftp_type".into());
-        }
-        let temporary = download_part_path(&local, remote, &terminal.download_scope)?;
+        let temporary = download_part_path(local, remote, &terminal.download_scope)?;
         let mut destination = crate::local_files::open_download_part(&temporary)?;
         let partial_size = destination.metadata().map_err(|_| "sftp_local")?.len();
         let mut verified = partial_size == 0;
@@ -903,19 +1034,7 @@ fn transfer(
             if task.cancel.load(Ordering::Acquire) {
                 return Err("sftp_cancelled".into());
             }
-            if std::fs::canonicalize(&parent).map_err(|_| "sftp_local")? != parent {
-                return Err("sftp_changed".into());
-            }
-            let now = std::fs::symlink_metadata(&local).ok();
-            if before.as_ref().map(|m| (m.len(), m.modified().ok()))
-                != now.as_ref().map(|m| (m.len(), m.modified().ok()))
-                || now
-                    .as_ref()
-                    .is_some_and(|m| !m.is_file() || crate::local_files::is_link(m))
-            {
-                return Err("sftp_changed".into());
-            }
-            Ok(())
+            target.verify()
         })();
         drop(destination);
         if let Err(error) = result {
@@ -932,7 +1051,7 @@ fn transfer(
                 error
             });
         }
-        crate::atomic::replace_file(&temporary, &local).map_err(|_| "sftp_local".to_owned())
+        crate::atomic::replace_file(&temporary, local).map_err(|_| "sftp_local".to_owned())
     }
 }
 
@@ -1329,55 +1448,9 @@ fn start_folder_inner(
         .ok_or("sftp_path")?;
     let remote = path(&directory)?.join(name);
     path(&remote_string(&remote)?)?;
-    let mut slot = terminal.remote.transfer.lock().map_err(|_| "ssh_state")?;
-    if slot.as_ref().is_some_and(|t| {
-        t.status
-            .lock()
-            .is_ok_and(|p| matches!(p.state.as_str(), "running" | "paused"))
-    }) {
-        return Err("sftp_busy".into());
-    }
-    let gate = terminal.remote.gate.clone().try_lock_owned().map_err(|_| "sftp_busy")?;
-    let id = uuid::Uuid::new_v4().to_string();
-    let task = Arc::new(Transfer {
-        cancel: AtomicBool::new(false),
-        conflict_policy: policy,
-        status: Mutex::new(Progress {
-            id: id.clone(),
-            name: name.into(),
-            direction: "upload".into(),
-            bytes: 0,
-            total: 0,
-            state: "running".into(),
-            error: None,
-            skipped_links: 0,
-            conflict: None,
-            conflict_decision: None,
-        }),
-    });
-    let published = Arc::clone(&task);
-    let worker_terminal = Arc::clone(&terminal);
-    std::thread::Builder::new().spawn(move || {
-        let _gate = gate;
-        let result = folder_transfer(
-            &worker_terminal, &task, &remote, &local, overwrite, strict_path,
-        );
-        if let Ok(mut status) = task.status.lock() {
-            status.state = if result.is_ok() {
-                "done"
-            } else if result.as_ref().is_err_and(|e| e == "sftp_cancelled") {
-                "cancelled"
-            } else {
-                "failed"
-            }
-            .into();
-            status.conflict = None;
-            status.conflict_decision = None;
-            status.error = result.err();
-        }
-    }).map_err(|_| "sftp_failed")?;
-    *slot = Some(published);
-    Ok(id)
+    start_operation(terminal, name.into(), "upload", policy, move |terminal, task| {
+        folder_transfer(terminal, task, &remote, &local, overwrite, strict_path)
+    })
 }
 #[cfg(test)]
 mod folder_tests {

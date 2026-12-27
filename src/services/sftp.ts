@@ -8,6 +8,7 @@ type Upload<C extends keyof Commands> = Omit<Args<C>, "conflictPolicy"> & {confl
 export const sftpApi = {
   list: (args: Args<"sftp_list">) => invoke("sftp_list", args),
   progress: (args: Args<"sftp_progress">) => invoke("sftp_progress", args),
+  queue: (args: Args<"sftp_queue">) => invoke("sftp_queue", args),
   localOpen: (args: Args<"sftp_local_open">) => invoke("sftp_local_open", args),
   localList: (args: Args<"sftp_local_list">) => invoke("sftp_local_list", args),
   cancel: (args: Args<"sftp_cancel">) => invoke("sftp_cancel", args),

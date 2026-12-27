@@ -170,6 +170,15 @@ pub fn sftp_progress(
 }
 
 #[tauri::command]
+pub fn sftp_queue(
+    state: State<'_, crate::ssh::SshManager>,
+    id: String,
+) -> Result<crate::sftp::QueueSnapshot, AppError> {
+    let terminal = state.get(&id)?;
+    crate::sftp::queue_snapshot(&terminal).map_err(AppError::from)
+}
+
+#[tauri::command]
 pub fn sftp_pause_transfer(
     state: State<'_, crate::ssh::SshManager>,
     id: String,

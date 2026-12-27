@@ -8,7 +8,7 @@ Last reviewed: 2026-12-27
 
 ## v0.15.0 release scope
 
-First implementation on `main`: adopt GPL-3.0-only for TermiX, enable release notifications for new or unset preferences, align the Help toolbar button, and show filenames on editor tabs while keeping full paths accessible. The release notice is remembered after dismissal or opening its release page. Signed in-app installation and the SFTP transfer queue are pending.
+First implementation on `main`: adopt GPL-3.0-only for TermiX, enable release notifications for new or unset preferences, align the Help toolbar button, and show filenames on editor tabs while keeping full paths accessible. The release notice is remembered after dismissal or opening its release page. The Windows NSIS updater and per-connection SFTP transfer queue are implemented on main. Before publication, provision the production update signing key, run the signed installed-upgrade and restart checks, and validate the queue on the Pi and Docker connections.
 
 - Make GitHub release notifications enabled by default for new or unset preferences. Keep explicitly disabled preferences off and retain the toggle.
 - Match the Help button's resting background to the other secondary toolbar buttons.
@@ -19,6 +19,8 @@ First implementation on `main`: adopt GPL-3.0-only for TermiX, enable release no
 
 - Add a per-session queue for explicitly selected uploads and downloads. Keep one active transfer per connection, allow queued items and active transfers to be cancelled, and show each result without taking over the file browser. Reuse existing conflict and resume handling. Keep queued work within the live session.
 - Exercise folder following, file replacement, navigation during transfers and disconnect recovery in the installed app on Pi and Docker. Use the existing SSH timing diagnostics to measure startup before working on performance.
+
+The queue admits up to eight waiting jobs per live connection. It takes the target from the user's selection, uses the existing conflict prompts and verified download resume, and records the last eight results. Queued work is discarded on disconnect.
 
 ### Frontend, backend and release tooling
 
@@ -31,6 +33,8 @@ First implementation on `main`: adopt GPL-3.0-only for TermiX, enable release no
 - Extend the existing GitHub release check with an Updates section in Settings. Include a manual check, available version, release notes, download progress and an explicit install-and-restart action with TermiX's existing styles.
 - Start with the installed Windows EXE workflow. Use signed Tauri updater artifacts and publish update metadata after the exact installer has passed CI. Keep GitHub downloads available for portable and MSI installations during initial rollout.
 - Download and verify before closing the current app. Use the existing close checks for unsaved work, running transfers and tunnels. Validate interrupted downloads, bad signatures, installer cancellation, profile preservation and restart on the new version. Define and test recovery before enabling automatic installation of any kind.
+
+The release job signs the exact tested NSIS EXE, binds the signature to the version and includes the update manifest in the source/hash receipt. See [Windows update signing](UPDATES.md) for credentials and validation.
 
 ## External review of v0.14.8
 

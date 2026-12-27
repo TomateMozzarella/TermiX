@@ -1,4 +1,5 @@
 use anyhow::{bail, ensure, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -16,6 +17,43 @@ use std::{
 const BUNDLE: &str = "src-tauri/target/release/bundle";
 const RECEIPT: &str = "release-manifest.json";
 const SHA_SUMS: &str = "SHA256SUMS";
+const UPDATE_MANIFEST: &str = "latest.json";
+const UPDATE_TARGET: &str = "windows-x86_64-nsis";
+const PROJECT: &str = "TomateMozzarella/TermiX";
+
+fn verify_update_signature(installer: &Path, signature: &str, version: &str, public_key: &str) -> Result<()> {
+    let key = minisign_verify::PublicKey::decode(&String::from_utf8(STANDARD.decode(public_key.trim())?)?)?;
+    let signature = minisign_verify::Signature::decode(&String::from_utf8(STANDARD.decode(signature.trim())?)?)?;
+    key.verify(&fs::read(installer)?, &signature, true)?;
+    ensure!(
+        signature.trusted_comment().split('\t').any(|field| field.strip_prefix("version:") == Some(version)),
+        "update signature is not bound to the release version"
+    );
+    Ok(())
+}
+
+fn update_url(version: &str, filename: &str) -> String {
+    format!("https://github.com/{PROJECT}/releases/download/v{version}/{filename}")
+}
+
+fn signed_update(root: &Path, installer: &Path, version: &str) -> Result<PathBuf> {
+    let key = env::var("TERMIX_UPDATER_PUBLIC_KEY").context("configure the updater public key")?;
+    ensure!(env::var("TAURI_SIGNING_PRIVATE_KEY").is_ok_and(|value| !value.trim().is_empty()), "configure the updater signing secret");
+    let result = Command::new("node").args([
+        "node_modules/@tauri-apps/cli/tauri.js", "signer", "sign", "--app-version", version,
+    ]).arg(installer).output()?;
+    ensure!(result.status.success(), "Tauri could not sign the checked Windows EXE");
+    let signature_path = installer.with_extension("exe.sig");
+    let signature = fs::read_to_string(&signature_path)?;
+    verify_update_signature(installer, &signature, version, &key)?;
+    let filename = installer.file_name().and_then(|name| name.to_str()).context("installer filename")?;
+    let path = root.join(UPDATE_MANIFEST);
+    fs::write(&path, serde_json::to_vec_pretty(&serde_json::json!({
+        "version": version,
+        "platforms": { UPDATE_TARGET: { "signature": signature.trim(), "url": update_url(version, filename) } },
+    }))?)?;
+    Ok(path)
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -143,6 +181,7 @@ fn verify(root: &Path, version: &str, commit: &str, run_id: u64) -> Result<Vec<P
     let expected = match manifest.schema_version {
         1 => BTreeSet::from(["exe", "msi"]),
         2 => BTreeSet::from(["exe", "msi", "zip"]),
+        3 => BTreeSet::from(["exe", "msi", "zip", "json"]),
         _ => bail!("unsupported installer receipt"),
     };
     ensure!(
@@ -154,7 +193,7 @@ fn verify(root: &Path, version: &str, commit: &str, run_id: u64) -> Result<Vec<P
     let mut kinds = BTreeSet::new();
     for row in &manifest.files {
         ensure!(
-            row.name.contains(&format!("_{version}_"))
+            (row.name == UPDATE_MANIFEST || row.name.contains(&format!("_{version}_")))
                 && !row.name.contains(['/', '\\', ':'])
                 && !row.name.chars().any(char::is_control),
             "invalid installer name"
@@ -164,7 +203,7 @@ fn verify(root: &Path, version: &str, commit: &str, run_id: u64) -> Result<Vec<P
             .and_then(|ext| ext.to_str())
             .context("missing asset extension")?;
         ensure!(
-            expected.contains(ext) && kinds.insert(ext),
+            expected.contains(ext) && kinds.insert(ext) && (ext != "json" || row.name == UPDATE_MANIFEST),
             "unexpected installer type"
         );
         let mut matches = all_files.iter().filter(|entry| {
@@ -183,6 +222,21 @@ fn verify(root: &Path, version: &str, commit: &str, run_id: u64) -> Result<Vec<P
             verify_portable(path, &row.name, version)?;
         }
         assets.push(path.to_owned());
+    }
+    if manifest.schema_version == 3 {
+        let installer = assets.iter().find(|path| path.extension().is_some_and(|ext| ext == "exe"))
+            .context("missing updater installer")?;
+        let filename = installer.file_name().and_then(|name| name.to_str()).context("installer filename")?;
+        let metadata = assets.iter().find(|path| path.file_name().is_some_and(|name| name == UPDATE_MANIFEST))
+            .context("missing signed update manifest")?;
+        let data: Value = serde_json::from_slice(&fs::read(metadata)?)?;
+        ensure!(data["version"] == version
+            && data["platforms"].as_object().is_some_and(|platforms| platforms.len() == 1)
+            && data["platforms"][UPDATE_TARGET]["url"] == update_url(version, filename),
+            "update metadata does not point to this release EXE");
+        let signature = data["platforms"][UPDATE_TARGET]["signature"].as_str().context("missing update signature")?;
+        let key = env::var("TERMIX_UPDATER_PUBLIC_KEY").context("missing updater verification key")?;
+        verify_update_signature(installer, signature, version, &key)?;
     }
     let checksums = root.join(SHA_SUMS);
     ensure!(
@@ -212,6 +266,13 @@ pub fn record() -> Result<()> {
     }
     files.sort();
     ensure!(files.len() == 3, "expected EXE, MSI and portable ZIP");
+    let updater_required = env::var("GH_REPO").is_ok_and(|repo| repo.eq_ignore_ascii_case(PROJECT));
+    let signed = updater_required || env::var("TERMIX_UPDATER_PUBLIC_KEY").is_ok_and(|key| !key.trim().is_empty());
+    if signed {
+        let installer = files.iter().find(|path| path.extension().is_some_and(|ext| ext == "exe"))
+            .context("missing installer for signing")?;
+        files.push(signed_update(root, installer, &version)?);
+    }
     let commit = output("git", &["rev-parse", "HEAD"])?;
     let run_id = env::var("GITHUB_RUN_ID")?.parse()?;
     let files = files
@@ -219,7 +280,7 @@ pub fn record() -> Result<()> {
         .map(|path| asset(path))
         .collect::<Result<Vec<_>>>()?;
     let receipt = Manifest {
-        schema_version: 2,
+        schema_version: if signed { 3 } else { 2 },
         version,
         commit,
         run_id,
@@ -347,6 +408,10 @@ pub fn publish() -> Result<()> {
         ],
     )?;
     let assets = verify(root, &version, &commit, id)?;
+    ensure!(
+        !repo.eq_ignore_ascii_case(PROJECT) || assets.iter().any(|path| path.file_name().is_some_and(|name| name == UPDATE_MANIFEST)),
+        "the TermiX release requires a verified signed updater manifest"
+    );
     let url = format!("https://github.com/{repo}");
     let downloads = format!("{url}/releases/download/{tag}");
     let notes = fs::read_to_string(format!("docs/releases/{tag}.md"))?;
@@ -551,6 +616,21 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn signed_update_rejects_tampered_bytes_and_a_different_version() {
+        // Generated with the Tauri CLI for the bytes "test installer" and version 0.15.1.
+        const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhEQUE0MkQ0MDcyODVCNjIKUldSaVd5Z0gxRUtxamJoU3JlcG9oaHd6TDd6Znc4emtkS054VGZsTTRmbVNsQkxUT3Jud0NXU3UK";
+        const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaVd5Z0gxRUtxalFCSWJhWnA2dXpneFJEMTdQSjI1YmZkVUJ5cHlhdFZpMExyZGJjN1lkZHNmck83ZzNKODVXMUZ2V3dnZEVJenYrL0JrQkxBOVo1NzJWckttdVlZQ1FRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzgyMDY2CWZpbGU6c2FtcGxlLmV4ZQl2ZXJzaW9uOjAuMTUuMQpFUTBuV202cktmcldFbTNhTnJZek51eVk5MkljWDdROUVlL2hZY29yK3RiU3ZmZ3cxdkY5MjJhcWhWNlFGWjdnME9jeXh4V1dRV29KVWt0WkVPUTVBQT09Cg==";
+        let fixture = Fixture::new();
+        fixture.installers();
+        let installer = crate::files_under(&fixture.0).unwrap().into_iter()
+            .find(|path| path.extension().is_some_and(|ext| ext == "exe")).unwrap();
+        verify_update_signature(&installer, SIGNATURE, "0.15.1", KEY).unwrap();
+        assert!(verify_update_signature(&installer, SIGNATURE, "0.15.2", KEY).is_err());
+        fs::write(&installer, "changed installer").unwrap();
+        assert!(verify_update_signature(&installer, SIGNATURE, "0.15.1", KEY).is_err());
     }
 
     #[test]

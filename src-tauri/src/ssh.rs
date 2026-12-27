@@ -479,6 +479,11 @@ impl SshManager {
             }
         }
     }
+    pub fn has_file_operations(&self) -> bool {
+        self.sessions.lock().map_or(true, |sessions|
+            sessions.values().any(|session| crate::sftp::has_work(session)))
+    }
+
     pub fn close_all(&self) {
         if let Ok(mut p) = self.pending.lock() {
             for (_, v) in p.drain() {

@@ -274,7 +274,14 @@ test("SFTP browsing and progress height stay usable during an upload", async ({p
   await page.evaluate(name => { (window as any).sftpProgress.name = name; }, longName);
   await expect(progress.getByText(longName, {exact:true})).toHaveAttribute("title", longName);
   expect(await progress.evaluate(element => element.getBoundingClientRect().height)).toBe(height);
-  await expect(files.getByRole("button", {name:"Upload file…", exact:true})).toBeDisabled();
+  await files.getByRole("button", {name:"Upload file…", exact:true}).click();
+  const cancelQueued = files.getByRole("button", {name: "Cancel queued hello.txt"});
+  await expect(cancelQueued).toBeVisible();
+  await cancelQueued.click();
+  await expect(cancelQueued).toBeHidden();
+  await files.locator(".sftp-queue summary").click();
+  await expect(files.getByRole("list", {name: "Transfers"})).toContainText("Cancelled");
+  await expect(progress).toContainText("Transferring");
   await files.getByRole("button", {name:"Expand folder: docs"}).click();
   await expect(files.getByRole("button", {name:"Expand folder: docs"}).first()).toHaveAttribute("aria-expanded", "true");
   await files.getByRole("button", {name:"docs", exact:true}).first().dblclick();

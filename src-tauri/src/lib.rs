@@ -19,6 +19,7 @@ mod ssh;
 mod storage;
 mod terminal;
 mod tunnels;
+mod updates;
 mod vault;
 mod workspace;
 
@@ -52,9 +53,13 @@ pub fn run() {
             window.create = false;
         }
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .manage(terminal::TerminalManager::default())
         .manage(tunnels::Tunnels::default())
+        .manage(updates::Updates::default())
         .manage(document::OutputCopies::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
@@ -198,6 +203,12 @@ pub fn run() {
             commands::sftp::sftp_upload_folder,
             commands::sftp::sftp_download,
             commands::sftp::sftp_progress,
+            commands::sftp::sftp_queue,
+            commands::updates::update_check,
+            commands::updates::update_progress,
+            commands::updates::update_download,
+            commands::updates::update_cancel,
+            commands::updates::update_install,
             commands::sftp::sftp_cancel,
             commands::sftp::sftp_pause_transfer,
             commands::sftp::sftp_resolve_upload_conflict,

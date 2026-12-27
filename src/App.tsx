@@ -701,7 +701,7 @@ export default function App() {
           setCloseWarnings([]);
         })}>{ui("Close TermiX", "TermiX schließen")}</button>
       </>}>{closeWarnings.map((warning, index) => <p key={index}>{warning}</p>)}</Modal>}
-    {preferencesMode && preferences && <PreferencesDialog mode={preferencesMode} profiles={profiles} initial={preferences} shortcuts={shortcuts}
+    {preferencesMode && preferences && <PreferencesDialog mode={preferencesMode} profiles={profiles} initial={preferences} shortcuts={shortcuts} version={version}
       sftpSession={activeTransport ? {
         id: activeTransport, name: sftpTargetName, folder: terminalFolders[activeTransport]?.path, follow: sftpView(activeTransport).follow,
         startOverride: activeTerminal?.connection?.sftpStart,

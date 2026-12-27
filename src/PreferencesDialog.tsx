@@ -6,6 +6,7 @@ import { errorText, t, type Message } from "./i18n";
 import { useConfirmation } from "./Modal";
 import type { ConflictPolicy } from "./SftpPane";
 import { chooseEditor, detectEditor } from "./services/editors";
+import { UpdatesSettings } from "./UpdatesSettings";
 
 import { defaultShortcuts, shortcutActions, shortcutConflict, workspaceShortcut, type ShortcutAction, type Shortcuts } from "./shortcuts";
 
@@ -14,7 +15,8 @@ function sliderFill(value: number, min: number, max: number): CSSProperties {
 }
 
 const stages: Message[] = ["language", "shell", "appearance", "editor"];
-export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, onPreview, shortcuts, sftpSession }: {
+export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, onPreview, shortcuts, sftpSession, version }: {
+  version: string;
   shortcuts: Shortcuts;
   sftpSession?: {
     id: string; name: string; folder?: string; follow?: boolean; uploadPolicy: ConflictPolicy;
@@ -123,7 +125,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
   }}>
     <div ref={panel} className={`preferences-panel ${setup?"":"settings-fixed"}`} role="dialog" aria-modal="true" aria-labelledby="preferences-title">
       <div className="preferences-brand"><img src="/termix.svg" alt=""/><span>TermiX</span><span className="preferences-eyebrow">{tr(setup ? "firstSteps" : "settings")}</span>{!setup && <button className="icon-button" aria-label={tr("closeSettings")} disabled={busy} onClick={onClose}><X size={18}/></button>}</div>
-      {!setup && <div ref={tabs} className="settings-tabs settings-tablist" role="tablist" aria-label={tr("settings")} onKeyDown={e => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return; const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")]; const index = buttons.indexOf(e.target as HTMLButtonElement); if (index < 0) return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (index + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length; buttons[next].focus(); setStep(next); }}>{(["appearance", "shell", "editor", "files", "shortcuts"] as const).map((key, i) => <button role="tab" tabIndex={i === step ? 0 : -1} key={key} aria-selected={i === step} onClick={() => setStep(i)}>{key === "files" ? (lang === "de" ? "Dateien" : "Files") : key === "shortcuts" ? (lang === "de" ? "Tastenkürzel" : "Shortcuts") : tr(key)}</button>)}</div>}
+      {!setup && <div ref={tabs} className="settings-tabs settings-tablist" role="tablist" aria-label={tr("settings")} onKeyDown={e => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return; const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")]; const index = buttons.indexOf(e.target as HTMLButtonElement); if (index < 0) return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (index + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length; buttons[next].focus(); setStep(next); }}>{(["appearance", "shell", "editor", "files", "shortcuts", "updates"] as const).map((key, i) => <button role="tab" tabIndex={i === step ? 0 : -1} key={key} aria-selected={i === step} onClick={() => setStep(i)}>{key === "files" ? (lang === "de" ? "Dateien" : "Files") : key === "shortcuts" ? (lang === "de" ? "Tastenkürzel" : "Shortcuts") : key === "updates" ? "Updates" : tr(key)}</button>)}</div>}
       {setup && <div className="setup-progress four-steps">{stages.map((key, i) => <span key={key} className={i === step ? "current" : i < step ? "complete" : ""}>{String(i + 1).padStart(2, "0")} · {tr(key)}</span>)}</div>}
       <div className="preferences-content">
         <h1 ref={title} tabIndex={-1} id="preferences-title">{tr(!setup ? "workspaceSettings" : (["languageTitle", "terminalTitle", "appearanceTitle", "editorTitle"] as Message[])[step])}</h1>
@@ -223,6 +225,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
         {needsReload && <button className="btn secondary" onClick={() => {setDraft(initial); setKeys(shortcuts); setNeedsReload(false); setError("");}}>
           {lang === "de" ? "Aktuelle Einstellungen laden" : "Reload latest settings"}
         </button>}
+        {!setup && step === 5 && <UpdatesSettings language={lang} version={version}/>}
       </div>
       <footer className="preferences-footer"><span>{tr(setup ? "later" : "localSaved")}</span><div className="preferences-actions">
         {setup && step > 0 && <button className="btn secondary" disabled={busy} onClick={() => setStep(v => v - 1)}><ArrowLeft size={15}/>{tr("back")}</button>}

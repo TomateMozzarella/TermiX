@@ -17,10 +17,16 @@
   ${EndIf}
 !macroend
 !macro NSIS_HOOK_POSTINSTALL
+  FileOpen $0 "$INSTDIR\termix-nsis.install" w
+  FileClose $0
   !insertmacro TermiXRefreshShortcut "$DESKTOP\TermiX.lnk"
   !insertmacro TermiXRefreshShortcut "$SMPROGRAMS\TermiX\TermiX.lnk"
   !insertmacro TermiXRefreshShortcut "$SMPROGRAMS\TermiX.lnk"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  Delete "$INSTDIR\termix-nsis.install"
 !macroend
 ; Keep credentials by default, and never remove them during a silent uninstall.
 LangString TermiXCredentialsQuestion 1033 "Also delete saved TermiX passwords from Windows Credential Manager? Other applications and portable copies are not affected."

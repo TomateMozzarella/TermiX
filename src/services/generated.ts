@@ -153,6 +153,12 @@ export type SftpProgress = {
   conflict: SftpUploadConflict | null;
 };
 
+export type SftpQueueSnapshot = {
+  active: SftpProgress | null;
+  queued: Array<SftpProgress>;
+  recent: Array<SftpProgress>;
+};
+
 export type SftpUploadConflict = {
   id: string;
   path: string;
@@ -210,6 +216,19 @@ export type TunnelsInfo = {
   state: string;
   connections: number;
   error: string | null;
+};
+
+export type UpdatesDownloadStatus = {
+  state: string;
+  version: string;
+  bytes: number;
+  total: number | null;
+};
+
+export type UpdatesReleaseInfo = {
+  version: string;
+  notes: string;
+  installable: boolean;
 };
 
 export type WorkspaceSplitLayout = {
@@ -292,6 +311,7 @@ export interface Commands {
   sftp_mkdir: { args: { id: string; directory: string; name: string }; result: void };
   sftp_pause_transfer: { args: { id: string; transfer: string; paused: boolean }; result: void };
   sftp_progress: { args: { id: string }; result: SftpProgress | null };
+  sftp_queue: { args: { id: string }; result: SftpQueueSnapshot };
   sftp_resolve_upload_conflict: { args: { id: string; transfer: string; conflict: string; replace: boolean }; result: void };
   sftp_start_delete: { args: { id: string; path: string }; result: string };
   sftp_upload: { args: { id: string; directory: string; overwrite: boolean; conflictPolicy?: string | null }; result: string | null };
@@ -308,6 +328,11 @@ export interface Commands {
   tunnel_start: { args: { id: string; config: TunnelsConfig }; result: TunnelsInfo };
   tunnel_stop: { args: { id: string }; result: void };
   ui_ready: { args: undefined; result: void };
+  update_cancel: { args: undefined; result: void };
+  update_check: { args: undefined; result: UpdatesReleaseInfo | null };
+  update_download: { args: { version: string }; result: void };
+  update_install: { args: { version: string }; result: void };
+  update_progress: { args: undefined; result: UpdatesDownloadStatus | null };
   write_terminal: { args: { id: string; data: Array<number> }; result: void };
   write_terminal_clipboard: { args: { text: string }; result: void };
 }
