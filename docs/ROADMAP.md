@@ -48,6 +48,29 @@ Last reviewed: 2026-12-27
 - Organize large React modules by workflow, align Rust state ownership and preserve structured IPC errors across the frontend boundary. Extract Win32 integration behind platform modules where it improves testing or supports a concrete port.
 - Keep the existing JSON store for present requirements. Revisit SQLite if full-text search, connection history or multi-window transactions justify the migration. Scope a Linux desktop milestone after platform boundaries are proven, with macOS and protocol expansion evaluated separately.
 
+## Proposed v0.18.0 — Linux desktop beta and shell profiles
+
+- Start with a Linux build and a packaged smoke test on one Ubuntu LTS x64 baseline. Reuse the frontend and SSH/SFTP core. Implement native file dialogs and clipboard handling, exercise local PTYs and SSH key/passphrase workflows, and verify settings, install and upgrade behavior in CI. Validate the Linux credential-store path before enabling saved passwords on that platform.
+- Detect installed local shells on Linux and Windows, preserve existing shell-profile IDs and allow a deliberate default selection. Test missing executables, GUI launch environments and custom shell paths.
+- Publish the initial Linux scope as a beta. Expand distro coverage, packaging formats and architectures after that baseline works in an installed desktop session.
+
+## Proposed v0.19.0 — Session organization and teams
+
+- Add nested session folders with migration from flat folders, drag and drop, search across levels and import/export coverage.
+- Start shared session management with read-only catalogs and explicit refresh. Share connection metadata and folder structure. Keep passwords, private keys and individual host-key trust decisions on each device. Evaluate writable collaboration separately with access control, change history and conflict resolution.
+- Evaluate SQLite for local indexed search and connected session data using upgrade benchmarks and a tested recovery path. Keep local storage and cross-device sharing as separate design decisions.
+
+## Proposed v0.20.0 — SFTP synchronization
+
+- Build on the transfer queue with one-way folder synchronization. Preview the changes, make deletions an explicit opt-in, retain conflict confirmation, and verify interrupted runs and changed files before retrying.
+- Evaluate bidirectional sync after one-way workflows are reliable and conflict recovery is tested.
+
+## Proposed v0.21.0 — Additional connection types
+
+- Add serial terminal support after testing enumeration, connection settings and unplug/reconnect behavior on real hardware.
+- Evaluate X11 forwarding as an explicit SSH-session option. Verify compatibility with a local X server, authorization and session teardown before enabling it.
+- Prototype embedded RDP while keeping the existing Windows Remote Desktop launcher available. Treat certificate validation, authentication and display/input behavior as acceptance criteria. Confirm scope and platform support before committing to delivery.
+
 ## Previous published baseline: v0.14.7
 
 [v0.14.7](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.7) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51926887014) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51928239417) for commit `9102502a3905d8bd18d8dff624116b6e67098c5d`. The EXE, MSI and portable ZIP are published with SHA-256 digests and a build receipt.
@@ -132,7 +155,7 @@ Last reviewed: 2026-12-27
 - Visually verify the native Windows title bar in the installed app. The published Windows build passed its native upload-conflict fixture.
 - Verify the SFTP starting path and tab switches on the reported Pi and Docker hosts, shell reporting with a configured interactive Bash prompt, and clipboard writes in the installed Windows app including detached terminals.
 - Manually validate representative installed Windows workflows and real remote hosts/editors beyond CI coverage. Keep the independent security review separate from a successful build.
-- Embedded RDP, serial and X11 are future feasibility work, not shipped features or committed milestones. Non-Windows desktop delivery remains future work; monitoring a non-Windows host does not make the desktop app cross-platform.
+- The proposed milestones above cover a Linux desktop beta, embedded RDP, serial and X11. These features remain open.
 - Before picking the next milestone, read the latest user request and check the current release and source. Do not treat historical plans as unshipped work or CI success as proof of manual interoperability or an independent security audit.
 
 ## Follow-up from the 2026-12-13 recording
