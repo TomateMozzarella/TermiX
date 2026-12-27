@@ -1,8 +1,18 @@
 # TermiX – Product Roadmap and Project Handoff
 
-Last reviewed: 2026-12-26
+Last reviewed: 2026-12-27
 
-## Current published baseline: v0.14.7
+## Current published baseline: v0.14.8
+
+[v0.14.8](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.8) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51962964255) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51964900029) for commit `81b7c19e25c4f3afc0e397a0e879abea68fb2daf`. The EXE, MSI and portable ZIP are published with SHA-256 digests and a build receipt. This release shows the terminal scrollbar and its native arrows when output overflows, insets clipboard notices and simplifies Help.
+
+## Proposed in-app Windows updates
+
+- Extend the existing opt-in GitHub release check with an Updates section in Settings. Include a manual check, available version, release notes, download progress and an explicit install-and-restart action with TermiX's existing styles.
+- Start with the installed Windows EXE workflow. Use signed Tauri updater artifacts and publish update metadata after the exact installer has passed CI. Keep GitHub downloads available for portable and MSI installations during initial rollout.
+- Download and verify before closing the current app. Use the existing close checks for unsaved work, running transfers and tunnels. Validate interrupted downloads, bad signatures, installer cancellation, profile preservation and restart on the new version. Define and test recovery before enabling automatic installation of any kind.
+
+## Previous published baseline: v0.14.7
 
 [v0.14.7](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.7) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51926887014) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51928239417) for commit `9102502a3905d8bd18d8dff624116b6e67098c5d`. The EXE, MSI and portable ZIP are published with SHA-256 digests and a build receipt.
 

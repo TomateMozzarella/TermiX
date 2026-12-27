@@ -19,13 +19,13 @@ Choose the newest published version on [GitHub Releases](https://github.com/Toma
 
 WebView2 Runtime is required. Release pages include checksums and a build receipt. Windows may warn about unsigned downloads. To see new stable releases in TermiX, turn on notifications under **Settings → Appearance**.
 
-[Release notes](docs/releases)
+[What's new in v0.14.8](docs/releases/v0.14.8.md) · [Release history](docs/releases)
 
 ## Workspace tour
 
 ![TermiX demo showing terminal search, SFTP browsing and finding text in the integrated editor](docs/media/walkthrough.gif)
 
-*Captured from TermiX v0.14.7 with a simulated SSH session.*
+*Captured from TermiX v0.14.8 with a simulated SSH session.*
 
 | Tool | What you can do |
 | --- | --- |
