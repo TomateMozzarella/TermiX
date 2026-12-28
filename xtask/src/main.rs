@@ -35,8 +35,10 @@ fn main() -> Result<()> {
         [task] if task == "build-windows" => release::build_windows(),
         [task] if task == "release-receipt" => release::record(),
         [task] if task == "publish-release" => release::publish(),
+        [task, installer, version, public_key] if task == "verify-upgrade" =>
+            release::verify_upgrade(Path::new(installer), version, Path::new(public_key)),
         _ => bail!(
-            "expected generate-ipc, check-ipc, build-windows, release-receipt or publish-release"
+            "expected generate-ipc, check-ipc, build-windows, release-receipt, publish-release or verify-upgrade"
         ),
     }
 }

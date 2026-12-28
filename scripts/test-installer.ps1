@@ -73,11 +73,11 @@ $installedExe = Join-Path $installDir 'termix.exe'
 try {
  Start-Sleep -Seconds 4
  if ($appProcess.HasExited) { throw 'Installed app failed to remain running before upgrade' }
- $env:TERMIX_UPGRADE_INSTALLER = $installer
- $env:TERMIX_UPGRADE_VERSION = $version
- $env:TERMIX_UPGRADE_BASELINE = $bootstrapVersion
- cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- updates::tests::signed_upgrade_launches_installer --exact --ignored
- if ($LASTEXITCODE -ne 0) { throw 'Signed installer launch failed' }
+ $publicKey = Join-Path $env:RUNNER_TEMP 'termix-signed-upgrade/public.key'
+ cargo run --locked --manifest-path xtask/Cargo.toml -- verify-upgrade $installer $version $publicKey
+ if ($LASTEXITCODE -ne 0) { throw 'Signed upgrade verification failed' }
+ # Tauri uses these NSIS flags for a passive upgrade with automatic restart.
+ $upgrade = Start-Process -FilePath $installer -ArgumentList @('/P', '/UPDATE', '/R') -WindowStyle Hidden -PassThru
  $deadline = (Get-Date).AddSeconds(90)
  while (!$restart -and (Get-Date) -lt $deadline) {
    Start-Sleep -Milliseconds 500
@@ -85,7 +85,12 @@ try {
      $_.Path -eq $installedExe -and $_.Id -ne $appProcess.Id
    } | Select-Object -First 1
  }
- if (!$restart) { throw 'The verified installer did not restart TermiX' }
+ if (!$restart) {
+   $upgrade.Refresh()
+   if ($upgrade.HasExited) { Write-Output "Installer exit code: $($upgrade.ExitCode)" }
+   python scripts/check-windows-imports.py $installedExe
+   throw 'The verified installer did not restart TermiX'
+ }
  Start-Sleep -Seconds 4
  $restart.Refresh()
  if ($restart.HasExited) { throw 'Updated TermiX exited during its first startup' }

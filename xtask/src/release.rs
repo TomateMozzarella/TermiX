@@ -36,6 +36,13 @@ fn update_url(version: &str, filename: &str) -> String {
     format!("https://github.com/{PROJECT}/releases/download/v{version}/{filename}")
 }
 
+pub fn verify_upgrade(installer: &Path, version: &str, key: &Path) -> Result<()> {
+    let signature = fs::read_to_string(installer.with_extension("exe.sig"))?;
+    verify_update_signature(installer, &signature, version, &fs::read_to_string(key)?)?;
+    println!("Verified the signed Windows installer for {version}.");
+    Ok(())
+}
+
 fn signed_update(root: &Path, installer: &Path, version: &str) -> Result<PathBuf> {
     let key = env::var("TERMIX_UPDATER_PUBLIC_KEY").context("configure the updater public key")?;
     let signature_path = installer.with_extension("exe.sig");
