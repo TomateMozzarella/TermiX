@@ -76,11 +76,13 @@ try {
  $publicKey = Join-Path $env:RUNNER_TEMP 'termix-signed-upgrade/public.key'
  cargo run --locked --manifest-path xtask/Cargo.toml -- verify-upgrade $installer $version $publicKey
  if ($LASTEXITCODE -ne 0) { throw 'Signed upgrade verification failed' }
- # Tauri uses these NSIS flags for a passive upgrade with automatic restart.
- $upgrade = Start-Process -FilePath $installer -ArgumentList @('/P', '/UPDATE', '/R') -WindowStyle Hidden -PassThru
+ # Match the app's per-user quiet install mode and automatic restart flags.
+ $upgrade = Start-Process -FilePath $installer -ArgumentList @('/S', '/UPDATE', '/R') -WindowStyle Hidden -PassThru
  $deadline = (Get-Date).AddSeconds(90)
  while (!$restart -and (Get-Date) -lt $deadline) {
    Start-Sleep -Milliseconds 500
+   $upgrade.Refresh()
+   if ($upgrade.HasExited -and $upgrade.ExitCode -ne 0) { throw "Signed installer failed with exit code $($upgrade.ExitCode)" }
    $restart = Get-Process -Name 'termix' -ErrorAction SilentlyContinue | Where-Object {
      $_.Path -eq $installedExe -and $_.Id -ne $appProcess.Id
    } | Select-Object -First 1

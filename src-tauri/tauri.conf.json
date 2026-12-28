@@ -33,7 +33,7 @@
       "pubkey": "",
       "requireSignedVersion": true,
       "endpoints": ["https://github.com/TomateMozzarella/TermiX/releases/latest/download/latest.json"],
-      "windows": { "installMode": "passive" }
+      "windows": { "installMode": "quiet" }
     }
   },
   "bundle": {
@@ -44,6 +44,7 @@
     "resources": { "../LICENSE": "LICENSE.txt", "windows/generated/termix-v3.ico": "termix-v3.ico", "windows/generated/THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt" },
     "windows": {
       "nsis": {
+        "installMode": "currentUser",
         "languages": ["English", "German"],
         "displayLanguageSelector": true,
         "installerIcon": "icons/icon.ico",

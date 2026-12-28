@@ -160,7 +160,7 @@ jobs:
           TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
         run: cargo run --locked --manifest-path xtask/Cargo.toml -- release-receipt
       - uses: actions/cache/save@v4
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' && steps.native-tests.outcome == 'success' }}
+        if: ${{ success() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' }}
         with:
           path: src-tauri/target
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
