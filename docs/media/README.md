@@ -1,6 +1,6 @@
 # Project media
 
-The README screenshots and walkthrough show the built TermiX v0.14.8 interface with mock IPC. Hosts, accounts, files and metrics are illustrative.
+The README screenshots and walkthrough show the built TermiX v0.15.0 interface with mock IPC. Hosts, accounts, files and metrics are illustrative.
 
 From the repository root, capture the terminal search, SFTP and editor walkthrough and stills with `npx playwright test --config scripts/project-demo.config.ts`. Encode the GIF with `python scripts/make-project-gif.py` (requires Pillow).
 

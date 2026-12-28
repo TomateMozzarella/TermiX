@@ -2,7 +2,11 @@
 
 Last reviewed: 2026-12-27
 
-## Current published baseline: v0.14.8
+## Current published baseline: v0.15.0
+
+[v0.15.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.15.0) passed the [Windows build and upgrade](https://github.com/TomateMozzarella/TermiX/actions/runs/52308129637) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/52309741767). The EXE, MSI and portable ZIP are published with SHA-256 checksums and a build receipt. Settings → Updates checks for new versions and opens GitHub for manual installation.
+
+## Previous published baseline: v0.14.8
 
 [v0.14.8](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.14.8) passed the [Windows build](https://github.com/TomateMozzarella/TermiX/actions/runs/51962964255) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/51964900029) for commit `81b7c19e25c4f3afc0e397a0e879abea68fb2daf`. The EXE, MSI and portable ZIP are published with SHA-256 digests and a build receipt. This release shows the terminal scrollbar and its native arrows when output overflows, insets clipboard notices and simplifies Help.
 

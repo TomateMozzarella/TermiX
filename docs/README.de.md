@@ -13,14 +13,14 @@ TermiX verbindet lokale Terminals, SSH, SFTP und einen integrierten Editor in ei
 - Sitzungen und Ordner per Rechtsklick verwalten und gezielt als JSON importieren oder exportieren. Bei SSH kannst du dich mit einem anderen Benutzernamen verbinden oder SFTP öffnen.
 - Terminal-Tabs sortieren, umbenennen, mit einer eigenen Farbe markieren und anheften. Bis zu sechs Terminals gleichzeitig anzeigen und Befehle per Multi-Execute an die bestätigten Ziele senden.
 - Mit Strg+F im Terminal suchen. Rechtsklick öffnet das Menü mit Kopieren, Einfügen und Suchen.
-- Dateien und Ordner per SFTP übertragen. Unterbrochene Downloads lassen sich fortsetzen und rekursive Löschvorgänge abbrechen. Die optionale Detailansicht zeigt Besitzer, Gruppe, Rechte und Änderungszeit.
+- Dateien und Ordner per SFTP übertragen und pro Verbindung in die Warteschlange aufnehmen. Unterbrochene Downloads lassen sich fortsetzen und rekursive Löschvorgänge abbrechen. Die optionale Detailansicht zeigt Besitzer, Gruppe, Rechte und Änderungszeit.
 - Im integrierten Editor mit regulären Ausdrücken suchen, Treffer in geöffneten Serverdateien gemeinsam ersetzen und Dateien vergleichen. Die Ersetzung zeigt vorab die betroffenen Tabs. Gespeichert wird pro Datei. Terminalausgaben öffnen sich im eingestellten Editor. Nach einem Neustart zeigt TermiX wiederherstellbare externe Arbeitskopien an.
 - Benannte Befehle in der Seitenleiste speichern, ausführen und als JSON importieren oder exportieren.
 - Lokale und entfernte TCP-Weiterleitungen über eine geprüfte SSH-Verbindung einrichten.
 - CPU, RAM, Speicherplatz und weitere Werte für Linux, FreeBSD, macOS und Windows beobachten. Die verfügbaren Werte hängen vom Zielsystem ab.
-- Unter **Einstellungen → Darstellung** Benachrichtigungen für neue stabile Versionen einschalten.
+- Unter **Einstellungen → Updates** nach neuen Versionen suchen und Windows-Benachrichtigungen separat einschalten.
 
-[Neues in v0.14.8](releases/v0.14.8.md) · [Alle Versionen](https://github.com/TomateMozzarella/TermiX/releases)
+[Neues in v0.15.0](releases/v0.15.0.md) · [Alle Versionen](https://github.com/TomateMozzarella/TermiX/releases)
 
 ![Deutschsprachige Hilfe mit Projektlinks und Bedienhinweisen](media/help-de-dark.png)
 
