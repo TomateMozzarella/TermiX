@@ -122,6 +122,7 @@ jobs:
         timeout-minutes: 30
         run: cargo test --no-run --locked --manifest-path src-tauri/Cargo.toml
       - name: Rust PTY, SSH and credential integration tests
+        id: native-tests
         timeout-minutes: 3
         run: ./scripts/test-native.ps1
       - name: Clear cached installer output before packaging
@@ -158,7 +159,7 @@ jobs:
           TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
         run: cargo run --locked --manifest-path xtask/Cargo.toml -- release-receipt
       - uses: actions/cache/save@v4
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' && steps.compile-tests.outcome == 'success' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' && steps.native-tests.outcome == 'success' }}
         with:
           path: src-tauri/target
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}

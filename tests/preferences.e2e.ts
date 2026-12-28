@@ -115,6 +115,11 @@ test("manual update verifies before enabling install and allows retry after a ba
     mock.completeUpdate();
   });
   await expect(page.getByText("Signature verified", {exact: false})).toBeVisible();
+  await page.getByRole("button", {name: "Discard download"}).click();
+  await expect(install).toHaveCount(0);
+  await download.click();
+  await page.evaluate(() => (window as any).completeUpdate());
+  await expect(install).toBeVisible();
   await install.click();
   await expect(page.getByRole("alert")).toContainText("Finish SFTP transfers");
   await page.evaluate(() => { (window as any).installFailure = null; });

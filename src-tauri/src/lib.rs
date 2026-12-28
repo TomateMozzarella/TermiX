@@ -55,8 +55,7 @@ pub fn run() {
     }
     let builder = tauri::Builder::default();
     #[cfg(windows)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_notification::init());
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .manage(terminal::TerminalManager::default())
         .manage(tunnels::Tunnels::default())

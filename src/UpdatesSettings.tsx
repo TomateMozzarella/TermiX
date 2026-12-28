@@ -11,7 +11,7 @@ export function UpdatesSettings({language, version, desktopNotifications, setDes
 }) {
   const [release, setRelease] = useState<Commands["update_check"]["result"]>();
   const [progress, setProgress] = useState<Commands["update_progress"]["result"]>(null);
-  const [action, setAction] = useState<"check" | "download" | "install">();
+  const [action, setAction] = useState<"check" | "download" | "install" | "discard">();
   const [error, setError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
   const ui = (en: string, de: string) => language === "de" ? de : en;
@@ -33,7 +33,7 @@ export function UpdatesSettings({language, version, desktopNotifications, setDes
     return () => { active = false; clearTimeout(timer); };
   }, [action]);
 
-  async function run(kind: "check" | "download" | "install", work: () => Promise<void>) {
+  async function run(kind: "check" | "download" | "install" | "discard", work: () => Promise<void>) {
     setError("");
     setWarnings([]);
     setAction(kind);
@@ -56,6 +56,7 @@ export function UpdatesSettings({language, version, desktopNotifications, setDes
     update_network: ui("GitHub could not be reached or the download was interrupted.", "GitHub war nicht erreichbar oder der Download wurde unterbrochen."),
     update_metadata: ui("The release does not provide valid update metadata.", "Das Release enthält keine gültigen Update-Metadaten."),
     update_signature: ui("The installer signature could not be verified.", "Die Signatur des Installers konnte nicht geprüft werden."),
+    update_storage: ui("The temporary installer could not be stored or read.", "Der temporäre Installer konnte nicht gespeichert oder gelesen werden."),
     update_workspace_busy: ui("Finish SFTP transfers and stop SSH tunnels before installing.", "Beende SFTP-Übertragungen und stoppe SSH-Tunnel vor der Installation."),
     update_install_failed: ui("The Windows installer could not start. You can try again or open GitHub.", "Der Windows-Installer konnte nicht starten. Versuche es erneut oder öffne GitHub."),
     update_cancelled: ui("Download cancelled.", "Download abgebrochen."),
@@ -93,7 +94,13 @@ export function UpdatesSettings({language, version, desktopNotifications, setDes
     </div>}
     {ready && <div>
       <p role="status">{ui("Signature verified", "Signatur geprüft")} · {progress.version}</p>
-      <button className="btn primary" disabled={!!action} onClick={install}>{ui("Install and restart", "Installieren und neu starten")}</button>
+      <div className="update-actions">
+        <button className="btn primary" disabled={!!action} onClick={install}>{ui("Install and restart", "Installieren und neu starten")}</button>
+        <button className="btn secondary" disabled={!!action} onClick={() => void run("discard", async () => {
+          await updateApi.cancel();
+          setProgress(null);
+        })}>{ui("Discard download", "Download verwerfen")}</button>
+      </div>
     </div>}
     {warnings.length > 0 && <div role="alert">
       <p>{ui("Save or close your editor work before installing.", "Speichere oder schließe deine Editor-Änderungen vor der Installation.")}</p>

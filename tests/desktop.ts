@@ -151,6 +151,10 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
         return;
       }
       if (command === "update_cancel") {
+        if (mock.updateProgress?.state === "ready") {
+          mock.updateProgress = null;
+          return;
+        }
         mock.updateFailure = "update_cancelled";
         mock.completeUpdate?.();
         return;

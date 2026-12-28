@@ -15,3 +15,5 @@ The installed Windows x64 EXE supports checking, downloading and applying an upd
 Use an isolated Windows profile and two signed versions with the production workflow or a test key and repository. Check the manual update, cancellation and retry during download, a changed installer, a signed older installer advertised as newer, blocked installation with editor changes or active SFTP/tunnels, and a successful upgrade and restart with the original profile data. Also exercise the MSI and portable download links. Ordinary CI verifies the code and signature fixture without publishing or using the production signing secret.
 
 If a download or signature check fails, keep using the open application and retry from Settings. If the Windows installer fails or is cancelled after TermiX closes, start the installed application from the Start menu. If it cannot start, run a verified EXE installer from GitHub over the existing installation and keep the TermiX profile data.
+
+After verification, the candidate is kept in an automatically deleted temporary file. Choose **Discard download** to remove it without installing.

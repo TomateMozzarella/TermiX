@@ -49,7 +49,7 @@ pub struct Updates(Mutex<Download>);
 struct Download {
     status: Option<DownloadStatus>,
     #[cfg(windows)]
-    ready: Option<(tauri_plugin_updater::Update, Vec<u8>)>,
+    ready: Option<(tauri_plugin_updater::Update, std::fs::File)>,
     #[cfg(windows)]
     cancel: Option<std::sync::Arc<tokio::sync::Notify>>,
 }
@@ -144,7 +144,7 @@ pub fn update_progress(state: State<'_, Updates>) -> Result<Option<DownloadStatu
 #[cfg(windows)]
 async fn download(
     app: &AppHandle, state: &Updates, version: &str,
-) -> Result<(tauri_plugin_updater::Update, Vec<u8>), &'static str> {
+) -> Result<(tauri_plugin_updater::Update, std::fs::File), &'static str> {
     use tauri_plugin_updater::UpdaterExt;
     let release = latest(app).await?.filter(|release| release.installable && release.version == version)
         .ok_or("update_unavailable")?;
@@ -170,8 +170,17 @@ async fn download(
             }
         }
     }).await?;
-    update.verify(&bytes).map_err(|_| "update_signature")?;
-    Ok((update, bytes))
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::{Seek, Write};
+        update.verify(&bytes).map_err(|_| "update_signature")?;
+        // Keep only an automatically deleted file handle between download and install.
+        let mut file = tempfile::tempfile().map_err(|_| "update_storage")?;
+        file.write_all(&bytes).map_err(|_| "update_storage")?;
+        file.rewind().map_err(|_| "update_storage")?;
+        Ok((update, file))
+    })
+    .await
+    .map_err(|_| "update_storage")?
 }
 
 #[cfg(any(windows, test))]
@@ -191,7 +200,7 @@ pub async fn update_download(app: AppHandle, state: State<'_, Updates>, version:
         let cancel = std::sync::Arc::new(tokio::sync::Notify::new());
         {
             let mut work = state.0.lock().map_err(|_| "update_unavailable")?;
-            if work.cancel.is_some() {
+            if work.cancel.is_some() || work.status.as_ref().is_some_and(|status| status.state == "installing") {
                 return Err("update_busy".into());
             }
             work.ready = None;
@@ -227,12 +236,37 @@ pub async fn update_download(app: AppHandle, state: State<'_, Updates>, version:
 
 pub fn update_cancel(state: State<'_, Updates>) -> Result<(), AppError> {
     #[cfg(windows)]
-    if let Some(cancel) = &state.0.lock().map_err(|_| "update_unavailable")?.cancel {
-        cancel.notify_one();
+    {
+        let mut work = state.0.lock().map_err(|_| "update_unavailable")?;
+        if let Some(cancel) = &work.cancel {
+            cancel.notify_one();
+        } else if work.ready.take().is_some() {
+            work.status = None;
+        }
     }
     #[cfg(not(windows))]
     let _ = state;
     Ok(())
+}
+
+#[cfg(windows)]
+pub fn show_update_notification(app_id: &str, title: &str, body: &str) -> windows::core::Result<bool> {
+    use windows::{
+        core::HSTRING,
+        Data::Xml::Dom::XmlDocument,
+        UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager},
+    };
+    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?;
+    if notifier.Setting()? != NotificationSetting::Enabled {
+        return Ok(false);
+    }
+    let xml = XmlDocument::new()?;
+    // Both strings are built from fixed translations and a validated stable version.
+    xml.LoadXml(&HSTRING::from(format!(
+        "<toast><visual><binding template=\"ToastGeneric\"><text>{title}</text><text>{body}</text></binding></visual></toast>"
+    )))?;
+    notifier.Show(&ToastNotification::CreateToastNotification(&xml)?)?;
+    Ok(true)
 }
 
 pub async fn update_install(
@@ -245,15 +279,27 @@ pub async fn update_install(
         if ssh.has_file_operations() || tunnels.has_running() {
             return Err("update_workspace_busy".into());
         }
-        let (update, bytes) = {
+        let (update, file) = {
             let mut work = state.0.lock().map_err(|_| "update_unavailable")?;
             if work.ready.as_ref().is_none_or(|(update, _)| update.version != version) {
                 return Err("update_unavailable".into());
             }
-            work.status = None;
+            if let Some(status) = &mut work.status {
+                status.state = "installing".into();
+            }
             work.ready.take().ok_or("update_unavailable")?
         };
-        update.install(&bytes).map_err(|_| "update_install_failed".into())
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            file.take(MAX_INSTALLER as u64 + 1).read_to_end(&mut bytes).map_err(|_| "update_storage")?;
+            if bytes.len() > MAX_INSTALLER {
+                return Err("update_too_large");
+            }
+            update.install(&bytes).map_err(|_| "update_install_failed")
+        }).await;
+        state.0.lock().map_err(|_| "update_unavailable")?.status = None;
+        result.map_err(|_| "update_install_failed")?.map_err(AppError::from)
     }
     #[cfg(not(windows))]
     {
@@ -270,7 +316,6 @@ mod tests {
     #[test]
     #[ignore = "runs only against the isolated CI installation and signed installer"]
     fn signed_upgrade_launches_installer() {
-        use tauri::test::{mock_builder, mock_context, noop_assets};
         use tauri_plugin_updater::UpdaterExt;
 
         assert_eq!(std::env::var("CI").as_deref(), Ok("true"));
@@ -282,8 +327,8 @@ mod tests {
         let signature = std::fs::read_to_string(installer.with_extension("exe.sig")).unwrap();
         let version = value("TERMIX_UPGRADE_VERSION");
         let filename = installer.file_name().unwrap().to_str().unwrap();
-        let mut context = mock_context(noop_assets());
-        context.package_info_mut().name = "TermiX".into();
+        let mut context = tauri::generate_context!();
+        context.config_mut().app.windows.clear();
         context.package_info_mut().version = value("TERMIX_UPGRADE_BASELINE").parse().unwrap();
         context.config_mut().plugins.0.insert("updater".into(), serde_json::json!({
             "pubkey": key,
@@ -291,7 +336,7 @@ mod tests {
             "endpoints": ["https://github.com/TomateMozzarella/TermiX/releases/latest/download/latest.json"],
             "windows": { "installMode": "passive" }
         }));
-        let app = mock_builder().plugin(tauri_plugin_updater::Builder::new().build())
+        let app = tauri::Builder::default().any_thread().plugin(tauri_plugin_updater::Builder::new().build())
             .build(context).unwrap();
         let update = app.handle().updater_builder()
             .executable_path(&installed).target("windows-x86_64-nsis").restart_after_install(true)

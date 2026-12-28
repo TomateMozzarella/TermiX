@@ -35,7 +35,6 @@ pub fn update_notify(
 ) -> Result<bool, AppError> {
     #[cfg(windows)]
     {
-        use tauri_plugin_notification::NotificationExt;
         if version.len() > 32 {
             return Ok(false);
         }
@@ -57,7 +56,7 @@ pub fn update_notify(
         } else {
             "Open Settings → Updates for details."
         };
-        Ok(app.notification().builder().title(title).body(body).show().is_ok())
+        Ok(updates::show_update_notification(&app.config().identifier, &title, body).unwrap_or(false))
     }
     #[cfg(not(windows))]
     {
