@@ -1,13 +1,13 @@
 # Windows in-app updates
 
-The installed Windows x64 EXE supports checking, downloading and applying an update from **Settings → Updates**. On the first transition from an older release, install the normal NSIS EXE once to enroll that installation. MSI and portable builds use the GitHub download link.
+In v0.15.0, **Settings → Updates** checks for releases and opens the GitHub downloads. GitHub provides the EXE, MSI, portable ZIP and `SHA256SUMS`. Apply updates manually in this version.
 
-## Signing a release
+## Enabling signed in-app updates in a later release
 
 - Generate a dedicated Tauri updater signing key in a secure environment. Back up the private key separately. Add the public key's complete encoded value as the GitHub Actions repository variable `TERMIX_UPDATER_PUBLIC_KEY`.
 - Add the private key as the Actions secret `TAURI_SIGNING_PRIVATE_KEY`. Set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as a secret when the key is password protected. Keep private material out of Git and build artifacts.
 - On the requested release build, Windows CI embeds the public key and signs the exact EXE. The installed-upgrade test verifies the signature and its version binding, launches the installer with Tauri's upgrade and restart flags, and checks restart and profile preservation. The release receipt covers `latest.json` and the installer together. Publication verifies both again before exposing the draft as a release.
-- If CI has no production key pair, the upgrade test uses a disposable key. This verifies the upgrade mechanics while keeping publication gated on a production signature.
+- CI can use a disposable key to exercise the upgrade without access to the production key. A subsequent release that enables in-app installation requires production signing.
 - Keep using the same public key for upgrades to already installed copies. Plan and verify a key migration before rotating it. This updater signature is separate from Windows Authenticode.
 
 ## Before the first signed publication

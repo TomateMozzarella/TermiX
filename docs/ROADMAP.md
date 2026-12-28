@@ -8,12 +8,12 @@ Last reviewed: 2026-12-27
 
 ## v0.15.0 release scope
 
-First implementation on `main`: adopt GPL-3.0-only for TermiX, enable release notifications for new or unset preferences, align the Help toolbar button, and show filenames on editor tabs while keeping full paths accessible. The release notice is remembered after dismissal or opening its release page. The Windows NSIS updater and per-connection SFTP transfer queue are implemented on main. Before publication, provision the production update signing key, run the signed installed-upgrade and restart checks, and validate the queue on the Pi and Docker connections.
+First implementation on `main`: adopt GPL-3.0-only for TermiX, enable release notifications for new or unset preferences, align the Help toolbar button, and show filenames on editor tabs while keeping full paths accessible. The release notice is remembered after dismissal or opening its release page. The Windows NSIS updater and per-connection SFTP transfer queue are implemented on main. v0.15.0 uses manual Windows downloads from GitHub Releases with SHA-256 checksums. The upgrade and restart passed on Windows CI with a disposable signing key. Production signing and in-app installation are deferred. Validate the queue on the Pi and Docker connections.
 
 - Make GitHub release notifications enabled by default for new or unset preferences. Keep explicitly disabled preferences off and retain the toggle.
 - Match the Help button's resting background to the other secondary toolbar buttons.
 - Show only filenames and the unsaved-changes indicator on editor tabs, including duplicate filenames. Keep each file identified by its full path internally. Keep the full path in the tooltip and in the path display when the file is active.
-- Make a signed in-app Windows update the main feature. Include installed EXE upgrade and restart coverage, and regression checks for profiles, clipboard, active transfers and unsaved editor work. Track Pi and Docker interoperability and SSH startup measurements as practical validation.
+- Ship Settings → Updates with a manual check, release notes, optional Windows notifications and GitHub downloads. Keep profile preservation and installer-upgrade checks in Windows CI.
 
 ### SFTP transfer queue and installed workflows
 
@@ -28,7 +28,7 @@ The queue admits up to eight waiting jobs per live connection. It takes the targ
 - Start with Rust enums for a small set of stable preference choices such as theme and SFTP layout, and derive the TypeScript choices from that schema. Preserve existing serialized values and upgrade fixtures. Keep cosmetic UI state local and bring persisted settings into the Rust preference store when they need cross-window consistency.
 - Consolidate portable archive staging and creation into the existing Rust xtask if it can preserve the current package and receipt checks. Keep the Windows installation smoke test and Paramiko test fixture where they exercise platform behavior directly.
 
-### In-app Windows updates
+### Later milestone — signed in-app Windows updates
 
 - Extend the existing GitHub release check with an Updates section in Settings. Include a manual check, available version, release notes, download progress and an explicit install-and-restart action with TermiX's existing styles.
 - Start with the installed Windows EXE workflow. Use signed Tauri updater artifacts and publish update metadata after the exact installer has passed CI. Keep GitHub downloads available for portable and MSI installations during initial rollout.
@@ -46,6 +46,8 @@ The release job signs the exact tested NSIS EXE, binds the signature to the vers
 - Measure SSH startup, terminal output, SFTP browsing and tunnel contention using installed Windows builds and representative Pi and Docker sessions. Use those baselines to compare the existing libssh2 transport with a `russh` and Tokio prototype. Treat adoption as conditional on interoperability, cancellation and reproducible improvements.
 - Keep the terminal and SFTP usable when a tunnel channel or listener times out. Test forwarding in both directions, timeout isolation, concurrent traffic, cancellation and reconnect. Address tunnel polling and shared-session contention within that work.
 - Replace string-prefix terminal routing with typed transport identifiers. Evaluate bounded binary push channels with backpressure and detached-window lifecycle coverage alongside the existing pull implementation.
+
+- Evaluate Inno Setup as a possible alternative to NSIS. Test the upgrade from an existing NSIS installation, profile preservation and compatibility with signed in-app updates and restart.
 
 ## Proposed v0.17.0 — Session data and workspace maintenance
 
