@@ -93,6 +93,7 @@ jobs:
           "version=$(rustc --version)" >> $env:GITHUB_OUTPUT
       - uses: actions/cache/restore@v4
         id: rust-cache
+        if: ${{ !contains(github.event.head_commit.message, '[clean-native]') }}
         with:
           path: src-tauri/target
           key: windows-msvc-v2-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ steps.rust-version.outputs.version }}-${{ env.PACKAGE_WINDOWS == 'true' && 'package' || 'checks' }}
@@ -115,8 +116,8 @@ jobs:
       - run: npm run build
       - run: npm run icons
       - run: ./scripts/installer-assets.ps1
-      - name: Install loopback SSH test dependency
-        run: python -m pip install paramiko
+      - name: Install SSH fixture and loader diagnostics dependencies
+        run: python -m pip install paramiko pefile
       - name: Compile native integration tests
         id: compile-tests
         timeout-minutes: 30

@@ -40,7 +40,14 @@ class EditorFixture {
   # Keep the fixture's parent alive throughout the tests. Windows may terminate
   # a hidden child when the earlier runner step's console closes.
   cargo test --locked --manifest-path src-tauri/Cargo.toml -- --test-threads=1 --nocapture
-  if ($LASTEXITCODE -ne 0) { throw 'Native integration tests failed' }
+  if ($LASTEXITCODE -ne 0) {
+    $nativeTest = cargo test --no-run --locked --lib --manifest-path src-tauri/Cargo.toml --message-format=json |
+      ForEach-Object { $_ | ConvertFrom-Json } |
+      Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable } |
+      Select-Object -Last 1 -ExpandProperty executable
+    if ($nativeTest) { python scripts/check-windows-imports.py $nativeTest }
+    throw 'Native integration tests failed'
+  }
 } finally {
   if (!$server.HasExited) { $server.Kill(); $server.WaitForExit() }
   if (Test-Path (Join-Path $fixtureDir 'server.err')) { Get-Content (Join-Path $fixtureDir 'server.err') }
