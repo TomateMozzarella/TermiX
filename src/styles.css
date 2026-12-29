@@ -471,21 +471,21 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
   content: "";
   pointer-events: none;
   position: absolute;
-  z-index: -1;
+  z-index: 0;
   inset: 0 auto auto 0;
   width: var(--tab-width, 0px);
   height: var(--tab-height, 0px);
   transform: translate(var(--tab-x, 0px), var(--tab-y, 0px));
   border-radius: 8px;
   box-sizing: border-box;
-  border: 1px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 21%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-alt));
+  box-shadow: inset 0 -2px var(--accent);
 }
 .settings-tablist[data-glide]::before {
   transition: transform 180ms ease, width 180ms ease, height 180ms ease;
 }
-.settings-tablist button { background: transparent; }
-.settings-tablist button[aria-selected="true"] { background: transparent; color: inherit; }
+.settings-tablist button { position: relative; z-index: 1; background: transparent; border-color: transparent; color: var(--muted); }
+.settings-tablist button:hover, .settings-tablist button[aria-selected="true"] { background: transparent; color: var(--fg); }
 .anchored-context-menu { animation: context-menu-enter 120ms ease-out; }
 @keyframes context-menu-enter {
   from { opacity: 0; transform: scale(0.97); }
@@ -824,6 +824,17 @@ select option { background-color: var(--surface); color: var(--fg); }
 .recovery-list { max-height: 45vh; overflow-y: auto; }
 
 .update-settings{display:grid;gap:14px}
+.update-card{background:var(--surface-alt);border:1px solid var(--line);border-radius:var(--radius-control);padding:16px}
+.update-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 20px}
+.update-row h2{color:var(--muted);margin:0 0 4px}
+.update-version{font-size:calc(21px * var(--ui-scale,1));font-weight:650;font-variant-numeric:tabular-nums}
+.update-downloads{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+.update-downloads p,.update-status{margin:0;color:var(--muted)}
+.update-status{margin-top:10px}
+.update-link{display:inline-flex;align-items:center;gap:7px;padding:5px 0;background:none;border:0;color:var(--accent-ink);font:inherit;cursor:pointer}
+.update-link:hover{text-decoration:underline}
+.update-notifications{display:grid;gap:8px;padding:10px 0}
+.update-notifications h2,.update-notifications .preferences-note{margin:0}
 .update-actions{display:flex;flex-wrap:wrap;gap:8px}
 .update-notes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--muted)}
 .update-settings .sftp-progress{padding:10px 0}

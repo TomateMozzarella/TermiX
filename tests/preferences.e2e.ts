@@ -75,12 +75,17 @@ test("release notifications default to on and remember acknowledged releases", a
   await page.reload();
   await expect.poll(requests).toBe(1);
   await settings.click();
+  await expect(toggle).toHaveCount(0);
+  await page.getByRole("tab", {name: "Updates"}).click();
   await expect(toggle).toBeChecked();
+  await expect(page.getByRole("checkbox", {name: "Windows notifications for new versions"})).toBeVisible();
+  await preview(page, "TermiX-Updates-settings");
   await expect(notice).toBeHidden();
   await toggle.uncheck();
   await save.click();
   await page.reload();
   await settings.click();
+  await page.getByRole("tab", {name: "Updates"}).click();
   await expect(toggle).not.toBeChecked();
   expect(await requests()).toBe(0);
 });
@@ -140,8 +145,8 @@ test("Windows update notifications are opt-in and deduplicated separately from t
   expect(await toastCount()).toBe(0);
   await settings.click();
   const save = page.getByRole("button", {name: "Save changes", exact: true});
-  await page.getByRole("checkbox", {name: "Notify me about new releases"}).uncheck();
   await page.getByRole("tab", {name: "Updates"}).click();
+  await page.getByRole("checkbox", {name: "Notify me about new releases"}).uncheck();
   const desktop = page.getByRole("checkbox", {name: "Windows notifications for new versions"});
   await expect(desktop).not.toBeChecked();
   await desktop.check();

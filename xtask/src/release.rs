@@ -20,7 +20,7 @@ const SHA_SUMS: &str = "SHA256SUMS";
 const UPDATE_MANIFEST: &str = "latest.json";
 const UPDATE_TARGET: &str = "windows-x86_64-nsis";
 const PROJECT: &str = "TomateMozzarella/TermiX";
-const MANUAL_DOWNLOAD_RELEASE: &str = "0.15.0";
+const MANUAL_DOWNLOAD_RELEASES: &[&str] = &["0.15.0", "0.15.1"];
 
 fn verify_update_signature(installer: &Path, signature: &str, version: &str, public_key: &str) -> Result<()> {
     let key = minisign_verify::PublicKey::decode(&String::from_utf8(STANDARD.decode(public_key.trim())?)?)?;
@@ -270,7 +270,7 @@ pub fn record() -> Result<()> {
     files.sort();
     ensure!(files.len() == 3, "expected EXE, MSI and portable ZIP");
     let updater_required = env::var("GH_REPO").is_ok_and(|repo| repo.eq_ignore_ascii_case(PROJECT));
-    let signed = version != MANUAL_DOWNLOAD_RELEASE
+    let signed = !MANUAL_DOWNLOAD_RELEASES.contains(&version.as_str())
         && (updater_required || env::var("TERMIX_UPDATER_PUBLIC_KEY").is_ok_and(|key| !key.trim().is_empty()));
     if signed {
         let installer = files.iter().find(|path| path.extension().is_some_and(|ext| ext == "exe"))
@@ -413,7 +413,7 @@ pub fn publish() -> Result<()> {
     )?;
     let assets = verify(root, &version, &commit, id)?;
     ensure!(
-        version == MANUAL_DOWNLOAD_RELEASE || !repo.eq_ignore_ascii_case(PROJECT)
+        MANUAL_DOWNLOAD_RELEASES.contains(&version.as_str()) || !repo.eq_ignore_ascii_case(PROJECT)
             || assets.iter().any(|path| path.file_name().is_some_and(|name| name == UPDATE_MANIFEST)),
         "the TermiX release requires a verified signed updater manifest"
     );

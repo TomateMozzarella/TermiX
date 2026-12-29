@@ -128,8 +128,10 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
       {!setup && <div ref={tabs} className="settings-tabs settings-tablist" role="tablist" aria-label={tr("settings")} onKeyDown={e => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return; const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")]; const index = buttons.indexOf(e.target as HTMLButtonElement); if (index < 0) return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (index + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length; buttons[next].focus(); setStep(next); }}>{(["appearance", "shell", "editor", "files", "shortcuts", "updates"] as const).map((key, i) => <button role="tab" tabIndex={i === step ? 0 : -1} key={key} aria-selected={i === step} onClick={() => setStep(i)}>{key === "files" ? (lang === "de" ? "Dateien" : "Files") : key === "shortcuts" ? (lang === "de" ? "Tastenkürzel" : "Shortcuts") : key === "updates" ? "Updates" : tr(key)}</button>)}</div>}
       {setup && <div className="setup-progress four-steps">{stages.map((key, i) => <span key={key} className={i === step ? "current" : i < step ? "complete" : ""}>{String(i + 1).padStart(2, "0")} · {tr(key)}</span>)}</div>}
       <div className="preferences-content">
-        <h1 ref={title} tabIndex={-1} id="preferences-title">{tr(!setup ? "workspaceSettings" : (["languageTitle", "terminalTitle", "appearanceTitle", "editorTitle"] as Message[])[step])}</h1>
-        <p className="preferences-intro">{tr(!setup ? "settingsIntro" : (["languageIntro", "terminalIntro", "appearanceIntro", "editorIntro"] as Message[])[step])}</p>
+        <h1 ref={title} tabIndex={-1} id="preferences-title">{!setup && step === 5 ? "Updates" : tr(!setup ? "workspaceSettings" : (["languageTitle", "terminalTitle", "appearanceTitle", "editorTitle"] as Message[])[step])}</h1>
+        <p className="preferences-intro">{!setup && step === 5
+          ? lang === "de" ? "Nach neuen Versionen suchen und Update-Hinweise einstellen." : "Check for new versions and choose how TermiX notifies you."
+          : tr(!setup ? "settingsIntro" : (["languageIntro", "terminalIntro", "appearanceIntro", "editorIntro"] as Message[])[step])}</p>
         {visible(0) && <section className="preference-section"><h2 id="language-label">{tr("language")}</h2><div className="segmented" role="group" aria-labelledby="language-label">{(["en", "de"] as const).map(value => <button key={value} disabled={busy} type="button" aria-pressed={lang === value} onClick={() => edit({ language: value })}>{value === "en" ? "English" : "Deutsch"}</button>)}</div></section>}
         {visible(1) && <section className="preference-section" aria-labelledby="shell-label"><h2 id="shell-label">{tr("shell")}</h2><div className="profile-options">{profiles.map(p => <label key={p.id} className={`profile-card ${draft.defaultShell === p.id ? "selected" : ""}`}>
           <input type="radio" disabled={busy} name="default-shell" value={p.id} checked={draft.defaultShell === p.id} onChange={() => edit({ defaultShell: p.id })}/>
@@ -146,15 +148,6 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
           <div className="preference-heading spaced"><h2 id="font-label">{tr("font")}</h2><output>{draft.fontSize} px</output></div><input className="font-slider" disabled={busy} aria-labelledby="font-label" type="range" min="11" max="22" value={draft.fontSize} style={sliderFill(draft.fontSize, 11, 22)} onChange={e => edit({ fontSize: Number(e.target.value) })}/><div className="font-scale"><span>{tr("compact")}</span><span>{tr("spacious")}</span></div>
           <div className="terminal-preview" style={{ fontSize: draft.fontSize }} aria-label={tr("preview")}><div><span className="preview-prompt">{draft.defaultShell === "cmd" ? "C:\\Workspace>" : draft.defaultShell === "sh" ? "$" : "PS C:\\Workspace>"}</span> echo {tr("hello")}</div><div className="preview-output">{tr("hello")}</div><div><span className="preview-cursor"/></div></div>
         </section>}
-        {!setup && visible(2) && <>
-          <label className="check-field"><input type="checkbox" disabled={busy} checked={draft.releaseNotifications ?? true}
-            aria-describedby="release-notifications-note" onChange={e => edit({releaseNotifications: e.target.checked})}/>
-            <span>{lang === "de" ? "Über neue Versionen benachrichtigen" : "Notify me about new releases"}</span>
-          </label>
-          <p className="preferences-note" id="release-notifications-note">{lang === "de"
-            ? "TermiX fragt GitHub nach neuen stabilen Versionen. Du entscheidest, wann du eine Version herunterlädst."
-            : "TermiX checks GitHub for new stable releases. You decide when to download an update."}</p>
-        </>}
         {visible(3) && <label className="check-field"><input type="checkbox" disabled={busy} checked={draft.externalFileReminders ?? true} onChange={e=>edit({externalFileReminders:e.target.checked})}/><span>{lang==="de"?"Hinweis auf offene externe Dateien anzeigen":"Show open external file reminders"}</span></label>}
         {visible(3) && <section className="preference-section"><label className="field"><span>{tr("editor")}</span><select aria-label={tr("editor")} disabled={busy || finding} value={draft.editor} onChange={e => selectEditor(e.target.value as Preferences["editor"])}><option value="integrated">{tr("integrated")}</option><option value="notepad++">Notepad++</option><option value="vscode">Visual Studio Code</option><option value="custom">{tr("customEditor")}</option></select></label>
           {draft.editor !== "integrated" && <><label className="field"><span>{tr("editorPath")}</span><input disabled={busy} value={draft.editorPath} placeholder="C:\Tools\Editor.exe" onChange={e => { editorRequest.current++; setFinding(false); setEditorNote(null); edit({ editorPath: e.target.value }); }}/></label><div className="editor-actions"><button className="btn secondary" disabled={busy || finding} onClick={() => void browseEditor()}>{tr("browse")}</button>{draft.editor !== "custom" && <button className="btn secondary" disabled={busy || finding} onClick={() => void findEditor(draft.editor)}>{tr("detectEditor")}</button>}</div><p className="preferences-note" role="status">{finding ? tr("detectingEditor") : editorNote ? tr(editorNote) : tr("editorPathNote")}</p></>}
@@ -226,6 +219,8 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
           {lang === "de" ? "Aktuelle Einstellungen laden" : "Reload latest settings"}
         </button>}
         {!setup && step === 5 && <UpdatesSettings language={lang} version={version} saving={busy}
+          releaseNotifications={draft.releaseNotifications ?? true}
+          setReleaseNotifications={releaseNotifications => edit({releaseNotifications})}
           desktopNotifications={draft.desktopUpdateNotifications}
           setDesktopNotifications={desktopUpdateNotifications => edit({desktopUpdateNotifications})}/>}
       </div>

@@ -6,8 +6,9 @@ import { desktopApi } from "./services/desktop";
 import { updateApi } from "./services/updates";
 import { closeWarnings } from "./windowClosing";
 
-export function UpdatesSettings({language, version, desktopNotifications, setDesktopNotifications, saving}: {
-  language: Language; version: string; desktopNotifications: boolean; setDesktopNotifications: (enabled: boolean) => void; saving: boolean;
+export function UpdatesSettings({language, version, releaseNotifications, setReleaseNotifications, desktopNotifications, setDesktopNotifications, saving}: {
+  language: Language; version: string; releaseNotifications: boolean; setReleaseNotifications: (enabled: boolean) => void;
+  desktopNotifications: boolean; setDesktopNotifications: (enabled: boolean) => void; saving: boolean;
 }) {
   const [release, setRelease] = useState<Commands["update_check"]["result"]>();
   const [progress, setProgress] = useState<Commands["update_progress"]["result"]>(null);
@@ -64,20 +65,36 @@ export function UpdatesSettings({language, version, desktopNotifications, setDes
   } as Record<string, string>)[error] ?? ui("The update is unavailable. Check again or open GitHub.", "Das Update ist nicht verfügbar. Prüfe erneut oder öffne GitHub.");
 
   return <section className="preference-section update-settings">
-    <div className="preference-heading"><h2>{ui("Installed version", "Installierte Version")}</h2><output>{version}</output></div>
-    <label className="check-field"><input type="checkbox" checked={desktopNotifications} disabled={saving}
-      onChange={event => setDesktopNotifications(event.target.checked)}/>
-      {ui("Windows notifications for new versions", "Windows-Benachrichtigungen für neue Versionen")}
-    </label>
-    <div className="update-actions">
-      <button className="btn secondary" disabled={!!action || downloading} onClick={() => void run("check", async () => setRelease(await updateApi.check()))}>
-        <RefreshCw size={16}/>{action === "check" ? ui("Checking…", "Wird geprüft…") : ui("Check for updates", "Nach Updates suchen")}
-      </button>
-      <button className="btn secondary" onClick={() => void desktopApi.openProjectLink("updates").catch(() => setError("update_unavailable"))}>
-        <ExternalLink size={16}/>{ui("GitHub releases", "GitHub-Releases")}
-      </button>
+    <div className="update-card">
+      <div className="update-row">
+        <div>
+          <h2>{ui("Installed version", "Installierte Version")}</h2>
+          <span className="update-version">v{version}</span>
+        </div>
+        <button className="btn primary" disabled={!!action || downloading} onClick={() => void run("check", async () => setRelease(await updateApi.check()))}>
+          <RefreshCw size={16}/>{action === "check" ? ui("Checking…", "Wird geprüft…") : ui("Check for updates", "Nach Updates suchen")}
+        </button>
+      </div>
+      {release === null && <p className="update-status" role="status">{ui("TermiX is up to date.", "TermiX ist auf dem neuesten Stand.")}</p>}
+      <div className="update-row update-downloads">
+        <p>{ui("Installers, release notes and checksums", "Installer, Versionshinweise und Prüfsummen")}</p>
+        <button className="update-link" onClick={() => void desktopApi.openProjectLink("updates").catch(() => setError("update_unavailable"))}>
+          {ui("GitHub releases", "GitHub-Releases")}<ExternalLink size={15}/>
+        </button>
+      </div>
     </div>
-    {release === null && <p role="status">{ui("TermiX is up to date.", "TermiX ist auf dem neuesten Stand.")}</p>}
+    <div className="update-notifications">
+      <h2>{ui("Notifications", "Benachrichtigungen")}</h2>
+      <label className="check-field"><input type="checkbox" checked={releaseNotifications} disabled={saving}
+        onChange={event => setReleaseNotifications(event.target.checked)}/>
+        <span>{ui("Notify me about new releases", "Über neue Versionen benachrichtigen")}</span>
+      </label>
+      <p className="preferences-note">{ui("Show a notice in TermiX when a stable release is available.", "Bei einer neuen stabilen Version einen Hinweis in TermiX anzeigen.")}</p>
+      <label className="check-field"><input type="checkbox" checked={desktopNotifications} disabled={saving}
+        onChange={event => setDesktopNotifications(event.target.checked)}/>
+        <span>{ui("Windows notifications for new versions", "Windows-Benachrichtigungen für neue Versionen")}</span>
+      </label>
+    </div>
     {release && <div>
       <h2>{ui("Version available", "Verfügbare Version")} · {release.version}</h2>
       {release.notes && <pre className="update-notes">{release.notes}</pre>}
