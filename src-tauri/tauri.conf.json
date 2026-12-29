@@ -39,6 +39,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "TermiX",
     "category": "DeveloperTool",
     "shortDescription": "Cross-platform SSH and remote management client",
     "resources": { "../LICENSE": "LICENSE.txt", "windows/generated/termix-v3.ico": "termix-v3.ico", "windows/generated/THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt" },
