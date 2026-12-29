@@ -17,15 +17,15 @@ Choose the newest published version on [GitHub Releases](https://github.com/Toma
 | **Portable ZIP** | Extract and run TermiX without setup. Keep the adjacent data folder when updating. |
 | **MSI** | Install through Windows Installer. |
 
-WebView2 Runtime is required. Release pages include checksums and a build receipt. Windows may warn about unsigned downloads. **Settings → Updates** checks for releases and opens the GitHub downloads. You can enable native Windows notifications separately.
+WebView2 Runtime is required. Release pages include checksums and a build receipt. Windows may warn about unsigned downloads. **Settings → Updates** checks for releases and opens the GitHub downloads. Manage the in-app release notice and native Windows notifications in the same tab. [Preview the Updates settings](docs/media/updates-settings.png).
 
-[What's new in v0.15.0](docs/releases/v0.15.0.md) · [Release history](docs/releases)
+[What's new in v0.15.1](docs/releases/v0.15.1.md) · [Release history](docs/releases)
 
 ## Workspace tour
 
 ![TermiX demo showing terminal search, SFTP browsing and finding text in the integrated editor](docs/media/walkthrough.gif)
 
-*Captured from TermiX v0.15.0 with a simulated SSH session.*
+*Captured from TermiX v0.15.1 with a simulated SSH session.*
 
 | Tool | What you can do |
 | --- | --- |

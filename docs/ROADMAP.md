@@ -2,7 +2,11 @@
 
 Last reviewed: 2026-12-27
 
-## Current published baseline: v0.15.0
+## Current published baseline: v0.15.1
+
+[v0.15.1](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.15.1) passed the [Windows build and upgrade](https://github.com/TomateMozzarella/TermiX/actions/runs/52489437287) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/52494267422). Settings → Updates groups both notification options, shows the installed version beside the manual check and links to the Windows downloads. The upgrade smoke test verified an automatic restart and exact preservation of profiles. Public installation remains manual.
+
+## Previous published baseline: v0.15.0
 
 [v0.15.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.15.0) passed the [Windows build and upgrade](https://github.com/TomateMozzarella/TermiX/actions/runs/52308129637) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/52309741767). The EXE, MSI and portable ZIP are published with SHA-256 checksums and a build receipt. Settings → Updates checks for new versions and opens GitHub for manual installation.
 
@@ -162,6 +166,7 @@ The release job signs the exact tested NSIS EXE, binds the signature to the vers
 - Visually verify the native Windows title bar in the installed app. The published Windows build passed its native upload-conflict fixture.
 - Verify the SFTP starting path and tab switches on the reported Pi and Docker hosts, shell reporting with a configured interactive Bash prompt, and clipboard writes in the installed Windows app including detached terminals.
 - Manually validate representative installed Windows workflows and real remote hosts/editors beyond CI coverage. Keep the independent security review separate from a successful build.
+- Add optional native Windows notifications for completed or failed transfers and unexpected SSH disconnections.
 - Embedded RDP, serial and X11 remain open in the proposed milestones above. Linux desktop delivery is deferred.
 - Before picking the next milestone, read the latest user request and check the current release and source. Do not treat historical plans as unshipped work or CI success as proof of manual interoperability or an independent security audit.
 
