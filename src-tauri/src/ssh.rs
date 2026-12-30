@@ -15,7 +15,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 const LIMIT: usize = 8;
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -68,7 +68,6 @@ pub struct Auth {
 }
 impl Drop for Auth {
     fn drop(&mut self) {
-        use zeroize::Zeroize;
         self.password.zeroize();
         self.passphrase.zeroize();
     }
@@ -368,7 +367,7 @@ impl SshManager {
         ticket: &str,
         decision: &str,
         confirmation: &str,
-        auth: Auth,
+        mut auth: Auth,
         cols: u16,
         rows: u16,
     ) -> Result<String, String> {
@@ -442,6 +441,13 @@ impl SshManager {
                 return Err("vault_failed".into());
             }
             crate::vault::save(&pending.host, pending.port, &auth.username, &password)?;
+            auth.method = "stored".into();
+        }
+        if auth.method != "password" {
+            auth.password.zeroize();
+        }
+        if auth.method != "key" {
+            auth.passphrase.zeroize();
         }
         // libssh2 does not consume keepalive replies separately from other
         // global requests. Avoid stale SUCCESS/FAILURE packets being mistaken

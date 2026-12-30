@@ -10,4 +10,5 @@ tests.rs -linguist-detectable
 # Development, packaging and generated IPC files stay available in the repository.
 /scripts/** -linguist-detectable
 /xtask/** -linguist-detectable
+/experiments/** -linguist-detectable
 /src/services/generated.ts -linguist-detectable

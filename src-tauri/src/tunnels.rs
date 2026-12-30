@@ -304,7 +304,19 @@ fn listen(t: Arc<Tunnel>, mut listener: Bound, config: Config) {
     // The dedicated connection shutdown also releases any remote listener.
 }
 fn close_channel(transport: &ForwardingTransport, channel: &mut ssh2::Channel) {
-    let _ = open_ssh_resource(transport, || channel.close().and_then(|_| channel.wait_close()));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !transport.is_closed() {
+        match channel.close().and_then(|_| channel.wait_close()) {
+            Err(error) if error.code() == ssh2::ErrorCode::Session(-37) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                thread::sleep(remaining.min(Duration::from_millis(10)));
+            }
+            _ => break,
+        }
+    }
 }
 fn bridge(t: &Tunnel, mut tcp: TcpStream, mut channel: ssh2::Channel) {
     #[cfg(test)]

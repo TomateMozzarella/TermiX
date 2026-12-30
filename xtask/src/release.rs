@@ -20,7 +20,7 @@ const SHA_SUMS: &str = "SHA256SUMS";
 const UPDATE_MANIFEST: &str = "latest.json";
 const UPDATE_TARGET: &str = "windows-x86_64-nsis";
 const PROJECT: &str = "TomateMozzarella/TermiX";
-const MANUAL_DOWNLOAD_RELEASES: &[&str] = &["0.15.0", "0.15.1"];
+const MANUAL_DOWNLOAD_RELEASES: &[&str] = &["0.15.0", "0.15.1", "0.16.0"];
 
 fn verify_update_signature(installer: &Path, signature: &str, version: &str, public_key: &str) -> Result<()> {
     let key = minisign_verify::PublicKey::decode(&String::from_utf8(STANDARD.decode(public_key.trim())?)?)?;

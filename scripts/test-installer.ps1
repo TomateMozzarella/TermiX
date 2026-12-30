@@ -11,6 +11,7 @@ if (!$installer) { throw 'Installer missing' }
 $bootstrapInstaller = $installer
 $bootstrapVersion = $version
 $upgradeBaselines = @{
+ '0.16.0' = @{ Version = '0.15.1'; Hash = 'F17A38921F9FACDFF34A33F4FBE9ADF9287F79B3AABAFC7FE6C232D5DEDEAC8F' }
  '0.15.1' = @{ Version = '0.15.0'; Hash = '0E198C5C5BCA08E198226842B9DC120EEC789D8FFDBD3A770AA7F245672B3D9D' }
  '0.15.0' = @{ Version = '0.14.8'; Hash = '6553F2B2FAA9D13B508097D8742A8400952E3592A1A6B85242482D95BD5DA191' }
  '0.10.0' = @{ Version = '0.9.0'; Hash = '38D79115A06F675EF9B2D3FC24F895DEBAB99F2103A5D98A5FBDD347447616BE' }
@@ -110,6 +111,9 @@ $expectedVersion = [version]$version
 if ($finalVersion.ProductMajorPart -ne $expectedVersion.Major -or $finalVersion.ProductMinorPart -ne $expectedVersion.Minor -or $finalVersion.ProductBuildPart -ne $expectedVersion.Build) { throw 'Upgrade installed the wrong executable version' }
 if ((Get-FileHash (Join-Path $installDir 'LICENSE.txt')).Hash -ne (Get-FileHash 'LICENSE').Hash) { throw 'Installed project license differs from source' }
 if (!(Test-Path -LiteralPath (Join-Path $installDir 'termix-nsis.install') -PathType Leaf)) { throw 'In-app updater installation marker missing' }
+$appEntry = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+  Where-Object { $_.DisplayName -eq 'TermiX' -and $_.UninstallString -like "*$installDir*" })
+if ($appEntry.Count -ne 1 -or $appEntry[0].Publisher -cne 'TermiX') { throw 'Windows uninstall entry does not show TermiX as publisher' }
 Write-Output "Verified signed upgrade and automatic restart from $bootstrapVersion to $version."
 Write-Output 'Upgrade closes the running installed app and preserves catalog, preferences and known hosts byte-for-byte.'
 Write-Output "Silent installation of $version, executable version, bundled licenses and existing desktop shortcut icon verified."
