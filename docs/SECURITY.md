@@ -26,6 +26,7 @@ This is a test-build security design, not a claim of production readiness or a c
 ## Credentials
 - Agent authentication never enables agent forwarding. It tries at most 16 local identities within a deadline; a server may enforce a smaller authentication-attempt limit. Existing encrypted private keys are referenced by absolute path, not copied into app storage; passphrases are not saved.
 - Saving a password is opt-in, Windows-only, and happens after successful host verification, authentication and terminal allocation. Windows stores it under a per-endpoint/username TermiX generic-credential target. Stored mode reads the password entirely in Rust. A forget action deletes that specific target.
+- An explicitly started tunnel uses a separate SSH connection to the terminal's connected address. Rust compares its host key with the key already approved for the active terminal before authenticating. Unsaved passwords and key passphrases are kept in zeroizing Rust memory for the active terminal so it can authenticate requested tunnels. Closing the terminal clears those credentials. Stored-password tunnels read the password from Credential Manager when requested.
 - The OS credential vault does not protect against malware or another program running as the same user. Remote shells may independently save command history; TermiX's in-memory scrollback policy does not govern that history.
 
 ## Lifetime and resource limits

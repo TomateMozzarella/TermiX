@@ -919,7 +919,7 @@ fn tcp_tunnels_forward_both_directions_and_stop_without_restarting_ssh() {
         .unwrap();
     let terminal = manager.get(&id).unwrap();
     receive(&terminal, "fixture ready");
-    // Exercise forwarding after an idle keepalive on the same transport.
+    // Keep an active terminal while exercising the independent forwarder.
     terminal.ssh_session().keepalive_send().unwrap();
     let tunnels = crate::tunnels::Tunnels::default();
     for direction in ["local", "remote"] {
@@ -942,12 +942,10 @@ fn tcp_tunnels_forward_both_directions_and_stop_without_restarting_ssh() {
             let mut waiting = TcpStream::connect(&address).unwrap();
             waiting.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             waiting.write_all(b"queued").unwrap();
-            std::thread::sleep(Duration::from_millis(100));
-            assert_eq!(tunnels.list(&id)[0].connections, 0);
-            drop(gate);
             let mut reply = [0; 6];
             waiting.read_exact(&mut reply).unwrap();
             assert_eq!(&reply, b"queued");
+            drop(gate);
         }
         let mut stream = TcpStream::connect(&address).unwrap();
         stream
@@ -1031,6 +1029,46 @@ fn tcp_tunnels_forward_both_directions_and_stop_without_restarting_ssh() {
     }
     stop.store(true, Ordering::Release);
     worker.join().unwrap();
+}
+
+#[test]
+fn tunnel_timeouts_leave_shell_and_sftp_usable() {
+    let Some((port, _)) = fixture() else { return };
+    let dir = directory();
+    let manager = SshManager::new(dir.join("known-hosts.json"));
+    let probe = manager.probe("127.0.0.1", port).unwrap();
+    let id = manager.open(&probe.ticket, "trust", "", auth("password", "tunnel-timeout"), 80, 24).unwrap();
+    let terminal = manager.get(&id).unwrap();
+    receive(&terminal, "fixture ready");
+    let tunnels = crate::tunnels::Tunnels::default();
+    let mut config = crate::tunnels::Config {
+        direction: "local".into(),
+        bind_ip: "127.0.0.1".into(),
+        bind_port: 0,
+        target_host: "127.0.0.1".into(),
+        target_port: 1,
+    };
+    let local = tunnels.start(id.clone(), terminal.clone(), config.clone()).unwrap();
+    let _peer = TcpStream::connect(("127.0.0.1", local.config.bind_port)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while tunnels.list(&id)[0].error.as_deref() != Some("tunnel_timeout") {
+        assert!(Instant::now() < deadline, "Expected channel-open timeout");
+        terminal.write(b"timeout-isolation\r").unwrap();
+        receive(&terminal, "remote:timeout-isolation");
+        assert_eq!(crate::sftp::list(&terminal, "/").unwrap().path, "/");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    config.direction = "remote".into();
+    config.bind_port = 1;
+    assert_eq!(
+        tunnels.start(id.clone(), terminal.clone(), config).err().as_deref(),
+        Some("tunnel_timeout"),
+    );
+    terminal.write(b"listener-isolation\r").unwrap();
+    receive(&terminal, "remote:listener-isolation");
+    assert_eq!(crate::sftp::list(&terminal, "/").unwrap().path, "/");
+    manager.close(&id);
 }
 
 #[test]

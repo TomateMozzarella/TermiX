@@ -1,5 +1,5 @@
-//! Explicit loopback-only TCP forwarding on an already verified SSH transport.
-use crate::ssh::SshTerminal;
+//! Explicit loopback-only TCP forwarding on a dedicated, host-verified SSH transport.
+use crate::ssh::{ForwardingTransport, SshTerminal};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -34,6 +34,7 @@ pub struct Info {
 struct Tunnel {
     info: Mutex<Info>,
     terminal: Arc<SshTerminal>,
+    transport: ForwardingTransport,
     stop: AtomicBool,
     peers: AtomicUsize,
     global_peers: Arc<AtomicUsize>,
@@ -59,12 +60,12 @@ fn validate(c: &mut Config) -> Result<IpAddr, String> {
     Ok(ip)
 }
 fn open_ssh_resource<T>(
-    terminal: &SshTerminal,
+    transport: &ForwardingTransport,
     mut operation: impl FnMut() -> Result<T, ssh2::Error>,
 ) -> Result<T, String> {
     let end = Instant::now() + Duration::from_secs(5);
     loop {
-        if terminal.is_closed() {
+        if transport.is_closed() {
             return Err("tunnel_closed".into());
         }
         match operation() {
@@ -76,7 +77,7 @@ fn open_ssh_resource<T>(
                 // libssh2 is still negotiating a channel/listener. There is
                 // no owned handle to close, and abandoning the pending
                 // request could attach a later attempt to the wrong peer.
-                terminal.close();
+                transport.close();
                 return Err("tunnel_timeout".into());
             }
             Err(e) => {
@@ -123,6 +124,7 @@ impl Tunnels {
             return Err("tunnel_limit".into());
         }
         drop(entries);
+        let transport = terminal.open_forwarding()?;
         let bound = if config.direction == "local" {
             let listener = TcpListener::bind(SocketAddr::new(ip, config.bind_port))
                 .map_err(|_| "tunnel_bind")?;
@@ -130,9 +132,8 @@ impl Tunnels {
             config.bind_port = listener.local_addr().map_err(|_| "tunnel_bind")?.port();
             Bound::Local(listener)
         } else {
-            let _gate = terminal.remote.gate.try_lock().map_err(|_| "tunnel_busy")?;
-            let (listener, port) = open_ssh_resource(&terminal, || {
-                terminal.ssh_session().channel_forward_listen(
+            let (listener, port) = open_ssh_resource(&transport, || {
+                transport.session.channel_forward_listen(
                     config.bind_port,
                     Some(&config.bind_ip),
                     Some(8),
@@ -141,6 +142,9 @@ impl Tunnels {
             config.bind_port = port;
             Bound::Remote(listener)
         };
+        if terminal.is_closed() {
+            return Err("tunnel_closed".into());
+        }
         let info = Info {
             id: uuid::Uuid::new_v4().to_string(),
             ssh_id,
@@ -152,6 +156,7 @@ impl Tunnels {
         let tunnel = Arc::new(Tunnel {
             info: Mutex::new(info.clone()),
             terminal,
+            transport,
             stop: AtomicBool::new(false),
             peers: AtomicUsize::new(0),
             global_peers: self.peers.clone(),
@@ -192,6 +197,7 @@ impl Tunnels {
         if let Ok(mut entries) = self.entries.lock() {
             if let Some(t) = entries.remove(id) {
                 t.stop.store(true, Ordering::Release);
+                t.transport.close();
             }
         }
     }
@@ -204,6 +210,7 @@ impl Tunnels {
         if let Ok(mut entries) = self.entries.lock() {
             for (_, t) in entries.drain() {
                 t.stop.store(true, Ordering::Release);
+                t.transport.close();
             }
         }
     }
@@ -217,23 +224,16 @@ fn listen(t: Arc<Tunnel>, mut listener: Bound, config: Config) {
     // A remote tunnel already validated its local destination as a numeric IP.
     let target = config.target_host.parse::<IpAddr>().ok()
         .map(|ip| SocketAddr::new(ip, config.target_port));
-    while !t.stop.load(Ordering::Acquire) && !t.terminal.is_closed() {
+    while !t.stop.load(Ordering::Acquire) && !t.terminal.is_closed() && !t.transport.is_closed() {
         if t.peers.load(Ordering::Acquire) >= 8 || t.global_peers.load(Ordering::Acquire) >= 64 {
             thread::sleep(Duration::from_millis(25));
             continue;
         }
         let pair = match &mut listener {
             Bound::Local(l) => {
-                // libssh2 shares the pending channel-open state with SFTP
-                // and monitoring. Leave a peer in the TCP backlog until
-                // this request can own that state through EAGAIN retries.
-                let Ok(_gate) = t.terminal.remote.gate.try_lock() else {
-                    thread::sleep(Duration::from_millis(20));
-                    continue;
-                };
                 match l.accept() {
-                    Ok((tcp, source)) => match open_ssh_resource(&t.terminal, || {
-                        t.terminal.ssh_session().channel_direct_tcpip(
+                    Ok((tcp, source)) => match open_ssh_resource(&t.transport, || {
+                        t.transport.session.channel_direct_tcpip(
                             &config.target_host,
                             config.target_port,
                             Some((&source.ip().to_string(), source.port())),
@@ -254,7 +254,7 @@ fn listen(t: Arc<Tunnel>, mut listener: Bound, config: Config) {
             Bound::Remote(l) => match l.accept() {
                 Ok(mut channel) => {
                     let Some(address) = target else {
-                        close_channel(&t.terminal, &mut channel);
+                        close_channel(&t.transport, &mut channel);
                         break;
                     };
                     match TcpStream::connect_timeout(&address, Duration::from_secs(2)) {
@@ -263,7 +263,7 @@ fn listen(t: Arc<Tunnel>, mut listener: Bound, config: Config) {
                             if let Ok(mut i) = t.info.lock() {
                                 i.error = Some("tunnel_target".into())
                             }
-                            close_channel(&t.terminal, &mut channel);
+                            close_channel(&t.transport, &mut channel);
                             None
                         }
                     }
@@ -282,7 +282,7 @@ fn listen(t: Arc<Tunnel>, mut listener: Bound, config: Config) {
                 Err(_) => {
                     t.peers.fetch_sub(1, Ordering::AcqRel);
                     let _ = tcp.shutdown(Shutdown::Both);
-                    close_channel(&t.terminal, &mut channel);
+                    close_channel(&t.transport, &mut channel);
                     continue;
                 }
             };
@@ -297,14 +297,14 @@ fn listen(t: Arc<Tunnel>, mut listener: Bound, config: Config) {
         }
     }
     t.stop.store(true, Ordering::Release);
+    t.transport.close();
     if let Ok(mut i) = t.info.lock() {
         i.state = "stopped".into();
     }
-    // ssh2 cancels a remote listener on Drop. On transport failure the SSH
-    // disconnect also releases it; cancellation acknowledgement is server-owned.
+    // The dedicated connection shutdown also releases any remote listener.
 }
-fn close_channel(terminal: &SshTerminal, channel: &mut ssh2::Channel) {
-    let _ = terminal.finish_channel(channel, Instant::now() + Duration::from_secs(5));
+fn close_channel(transport: &ForwardingTransport, channel: &mut ssh2::Channel) {
+    let _ = open_ssh_resource(transport, || channel.close().and_then(|_| channel.wait_close()));
 }
 fn bridge(t: &Tunnel, mut tcp: TcpStream, mut channel: ssh2::Channel) {
     #[cfg(test)]
@@ -312,7 +312,7 @@ fn bridge(t: &Tunnel, mut tcp: TcpStream, mut channel: ssh2::Channel) {
     if tcp.set_nonblocking(true).is_err() {
         #[cfg(test)]
         eprintln!("Tunnel bridge nonblocking setup failed");
-        close_channel(&t.terminal, &mut channel);
+        close_channel(&t.transport, &mut channel);
         return;
     }
     let (mut to_remote, mut to_local) = (Vec::new(), Vec::new());
@@ -321,7 +321,7 @@ fn bridge(t: &Tunnel, mut tcp: TcpStream, mut channel: ssh2::Channel) {
     let mut write_pending = false;
     #[cfg(test)]
     let (mut incoming, mut returned) = (0usize, 0usize);
-    while !t.stop.load(Ordering::Acquire) && !t.terminal.is_closed() {
+    while !t.stop.load(Ordering::Acquire) && !t.terminal.is_closed() && !t.transport.is_closed() {
         let mut progressed = false;
         if !tcp_eof && !write_pending && to_remote.len() < 65536 {
             let available = (65536 - to_remote.len()).min(buf.len());
@@ -432,7 +432,7 @@ fn bridge(t: &Tunnel, mut tcp: TcpStream, mut channel: ssh2::Channel) {
     #[cfg(test)]
     eprintln!("Tunnel bridge end: incoming={incoming} returned={returned} tcp_eof={tcp_eof} ssh_eof={ssh_eof} sent_eof={sent_eof} stopped={} closed={}", t.stop.load(Ordering::Acquire), t.terminal.is_closed());
     let _ = tcp.shutdown(Shutdown::Both);
-    close_channel(&t.terminal, &mut channel);
+    close_channel(&t.transport, &mut channel);
 }
 #[cfg(test)]
 mod tests {

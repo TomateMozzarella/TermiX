@@ -166,7 +166,7 @@ class Files(paramiko.SFTPServerInterface):
 
 class Server(paramiko.ServerInterface):
     delay_channel_open = None
-    def __init__(self): self.ready = threading.Event(); self.channel = None; self.direct={}; self.listeners={}
+    def __init__(self): self.direct={}; self.listeners={}
     def get_allowed_auths(self, username): return 'password,publickey'
     def check_auth_password(self, username, password):
         event('password', username)
@@ -182,10 +182,12 @@ class Server(paramiko.ServerInterface):
         threading.Thread(target=metrics, daemon=True).start()
         return True
     def check_channel_direct_tcpip_request(self, chanid, origin, destination):
+        if destination == ("127.0.0.1", 1): time.sleep(6)
         if destination[0] not in ("127.0.0.1", "::1"): return paramiko.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
         self.direct[chanid]=destination
         return paramiko.OPEN_SUCCEEDED
     def check_port_forward_request(self, address, port):
+        if address == "127.0.0.1" and port == 1: time.sleep(6); return False
         print("fixture forward request", repr(address), port, flush=True, file=sys.stderr)
         if address not in ("127.0.0.1", "::1"): return False
         listener=socket.socket(socket.AF_INET6 if address=="::1" else socket.AF_INET,socket.SOCK_STREAM)
@@ -212,7 +214,9 @@ class Server(paramiko.ServerInterface):
             time.sleep(0.5)
         return paramiko.OPEN_SUCCEEDED if kind == 'session' else paramiko.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
     def check_channel_pty_request(self, channel, term, width, height, pw, ph, modes): return True
-    def check_channel_shell_request(self, channel): self.channel = channel; self.ready.set(); return True
+    def check_channel_shell_request(self, channel):
+        threading.Thread(target=run_shell, args=(self.transport, channel), daemon=True).start()
+        return True
     def check_channel_window_change_request(self, channel, width, height, pw, ph):
         channel.send(('\r\nsize:%d:%d\r\n' % (width, height)).encode()); return True
 
@@ -239,18 +243,25 @@ def connection(sock):
     server = Server(); server.transport=transport
     try:
         transport.start_server(server=server)
-        channel = transport.accept(20)
-        if channel is None or not server.ready.wait(10): return
-        def accept_extra():
-            while transport.is_active():
-                extra=transport.accept(.1)
-                if extra is None: continue
-                target=server.direct.pop(extra.get_id(),None)
-                if target:
-                    try: tcp=socket.create_connection(target,timeout=2);tcp.settimeout(None)
-                    except OSError: extra.close();continue
-                    threading.Thread(target=forward_pair,args=(tcp,extra),daemon=True).start()
-        threading.Thread(target=accept_extra,daemon=True).start()
+        sessions = []
+        while transport.is_active():
+            extra = transport.accept(.1)
+            sessions = [channel for channel in sessions if not channel.closed]
+            if extra is None: continue
+            target = server.direct.pop(extra.get_id(), None)
+            if target:
+                try: tcp = socket.create_connection(target, timeout=2); tcp.settimeout(None)
+                except OSError: extra.close(); continue
+                threading.Thread(target=forward_pair, args=(tcp, extra), daemon=True).start()
+            else:
+                sessions.append(extra)
+    except (EOFError, OSError, paramiko.SSHException): pass
+    finally:
+        transport.close()
+        for listener in list(server.listeners.values()): listener.close()
+
+def run_shell(transport, channel):
+    try:
         channel.send('SSH fixture ready · ö\r\n> '.encode())
         pending = b''
         while transport.is_active():
@@ -272,7 +283,7 @@ def connection(sock):
                     return
                 channel.send(b'remote:' + line + b'\r\n> ')
     except (EOFError, OSError, paramiko.SSHException): pass
-    finally: transport.close()
+
 
 listener = socket.socket()
 listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

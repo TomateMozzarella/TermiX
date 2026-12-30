@@ -52,7 +52,7 @@ struct Pending {
 }
 
 // Deliberately no Debug/Serialize: auth material must not appear in errors/logs.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Auth {
     pub username: String,
@@ -139,6 +139,91 @@ fn size(cols: u16, rows: u16) -> Result<(), String> {
     } else {
         Err("invalid_size".into())
     }
+}
+
+fn handshake(socket: &TcpStream) -> Result<(ssh2::Session, Pin), String> {
+    socket
+        .set_read_timeout(Some(TIMEOUT))
+        .map_err(|_| "ssh_connect_failed")?;
+    socket
+        .set_write_timeout(Some(TIMEOUT))
+        .map_err(|_| "ssh_connect_failed")?;
+    let mut session = ssh2::Session::new().map_err(|_| "ssh_failed")?;
+    use ssh2::MethodType;
+    for (method, algorithms) in [
+        (MethodType::Kex, "curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,diffie-hellman-group-exchange-sha256,diffie-hellman-group14-sha256"),
+        (MethodType::HostKey, "ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256"),
+        (MethodType::SignAlgo, "ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256"),
+        (MethodType::CryptCs, "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes128-ctr"),
+        (MethodType::CryptSc, "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes128-ctr"),
+        (MethodType::MacCs, "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256"),
+        (MethodType::MacSc, "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256"),
+    ] { session.method_pref(method, algorithms).map_err(|_| "ssh_handshake_failed")?; }
+    session.set_timeout(10000);
+    session.set_tcp_stream(socket.try_clone().map_err(|_| "ssh_failed")?);
+    let handshake_started = Instant::now();
+    session.handshake().map_err(|_| "ssh_handshake_failed")?;
+    log_connection_time("handshake", handshake_started);
+    let (key, algorithm) = session.host_key().ok_or("ssh_host_key_missing")?;
+    let pin = Pin {
+        key: STANDARD_NO_PAD.encode(key),
+        algorithm: format!("{algorithm:?}"),
+        fingerprint: format!("SHA256:{}", STANDARD_NO_PAD.encode(Sha256::digest(key))),
+    };
+    Ok((session, pin))
+}
+
+fn authenticate(session: &ssh2::Session, host: &str, port: u16, auth: &Auth) -> Result<Zeroizing<String>, String> {
+    let authentication_started = Instant::now();
+    let password = if auth.method == "stored" {
+        crate::vault::read(host, port, &auth.username)?
+    } else {
+        Zeroizing::new(auth.password.clone())
+    };
+    match auth.method.as_str() {
+        "password" | "stored" => session
+            .userauth_password(&auth.username, &password)
+            .map_err(|_| "ssh_auth_failed")?,
+        "key" => {
+            let path = PathBuf::from(&auth.key_path);
+            if !path.is_absolute() || !path.is_file() {
+                return Err("ssh_key_invalid".into());
+            }
+            let pass = if auth.passphrase.is_empty() {
+                None
+            } else {
+                Some(auth.passphrase.as_str())
+            };
+            session
+                .userauth_pubkey_file(&auth.username, None, &path, pass)
+                .map_err(|_| "ssh_auth_failed")?;
+        }
+        "agent" => {
+            let mut agent = session.agent().map_err(|_| "ssh_agent_failed")?;
+            agent.connect().map_err(|_| "ssh_agent_failed")?;
+            agent.list_identities().map_err(|_| "ssh_agent_failed")?;
+            let identities = agent.identities().map_err(|_| "ssh_agent_failed")?;
+            let deadline = Instant::now() + TIMEOUT;
+            for identity in identities.iter().take(16) {
+                if Instant::now() >= deadline {
+                    break;
+                }
+                if agent.userauth(&auth.username, identity).is_ok() {
+                    break;
+                }
+            }
+            let _ = agent.disconnect();
+            if !session.authenticated() {
+                return Err("ssh_agent_failed".into());
+            }
+        }
+        _ => return Err("ssh_auth_failed".into()),
+    }
+    if !session.authenticated() {
+        return Err("ssh_auth_failed".into());
+    }
+    log_connection_time("authentication", authentication_started);
+    Ok(password)
 }
 
 impl SshManager {
@@ -236,34 +321,7 @@ impl SshManager {
         }
         let socket = connected.ok_or("ssh_connect_failed")?;
         log_connection_time("tcp", connect_started);
-        socket
-            .set_read_timeout(Some(TIMEOUT))
-            .map_err(|_| "ssh_connect_failed")?;
-        socket
-            .set_write_timeout(Some(TIMEOUT))
-            .map_err(|_| "ssh_connect_failed")?;
-        let mut session = ssh2::Session::new().map_err(|_| "ssh_failed")?;
-        use ssh2::MethodType;
-        for (method, algorithms) in [
-            (MethodType::Kex, "curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,diffie-hellman-group-exchange-sha256,diffie-hellman-group14-sha256"),
-            (MethodType::HostKey, "ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256"),
-            (MethodType::SignAlgo, "ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256"),
-            (MethodType::CryptCs, "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes128-ctr"),
-            (MethodType::CryptSc, "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes128-ctr"),
-            (MethodType::MacCs, "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256"),
-            (MethodType::MacSc, "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256"),
-        ] { session.method_pref(method, algorithms).map_err(|_| "ssh_handshake_failed")?; }
-        session.set_timeout(10000);
-        session.set_tcp_stream(socket.try_clone().map_err(|_| "ssh_failed")?);
-        let handshake_started = Instant::now();
-        session.handshake().map_err(|_| "ssh_handshake_failed")?;
-        log_connection_time("handshake", handshake_started);
-        let (key, algorithm) = session.host_key().ok_or("ssh_host_key_missing")?;
-        let pin = Pin {
-            key: STANDARD_NO_PAD.encode(key),
-            algorithm: format!("{algorithm:?}"),
-            fingerprint: format!("SHA256:{}", STANDARD_NO_PAD.encode(Sha256::digest(key))),
-        };
+        let (session, pin) = handshake(&socket)?;
         let previous = self.pins()?.get(&endpoint(&host, port)).cloned();
         let status = match &previous {
             None => "unknown",
@@ -361,56 +419,8 @@ impl SshManager {
                 crate::atomic::write(&self.pins_path, &bytes).map_err(|_| "known_hosts_failed")?;
             }
         }
-        let authentication_started = Instant::now();
         let session = pending.session;
-        let password = if auth.method == "stored" {
-            crate::vault::read(&pending.host, pending.port, &auth.username)?
-        } else {
-            Zeroizing::new(auth.password.clone())
-        };
-        match auth.method.as_str() {
-            "password" | "stored" => session
-                .userauth_password(&auth.username, &password)
-                .map_err(|_| "ssh_auth_failed")?,
-            "key" => {
-                let path = PathBuf::from(&auth.key_path);
-                if !path.is_absolute() || !path.is_file() {
-                    return Err("ssh_key_invalid".into());
-                }
-                let pass = if auth.passphrase.is_empty() {
-                    None
-                } else {
-                    Some(auth.passphrase.as_str())
-                };
-                session
-                    .userauth_pubkey_file(&auth.username, None, &path, pass)
-                    .map_err(|_| "ssh_auth_failed")?;
-            }
-            "agent" => {
-                let mut agent = session.agent().map_err(|_| "ssh_agent_failed")?;
-                agent.connect().map_err(|_| "ssh_agent_failed")?;
-                agent.list_identities().map_err(|_| "ssh_agent_failed")?;
-                let identities = agent.identities().map_err(|_| "ssh_agent_failed")?;
-                let deadline = Instant::now() + TIMEOUT;
-                for identity in identities.iter().take(16) {
-                    if Instant::now() >= deadline {
-                        break;
-                    }
-                    if agent.userauth(&auth.username, identity).is_ok() {
-                        break;
-                    }
-                }
-                let _ = agent.disconnect();
-                if !session.authenticated() {
-                    return Err("ssh_agent_failed".into());
-                }
-            }
-            _ => return Err("ssh_auth_failed".into()),
-        }
-        if !session.authenticated() {
-            return Err("ssh_auth_failed".into());
-        }
-        log_connection_time("authentication", authentication_started);
+        let password = authenticate(&session, &pending.host, pending.port, &auth)?;
         let shell_started = Instant::now();
         let mut channel = session
             .channel_session()
@@ -443,6 +453,12 @@ impl SshManager {
                 "{}:{}\0{}\0{}",
                 pending.host, pending.port, auth.username, pending.pin.fingerprint
             ),
+            forwarding: Mutex::new(Some(ForwardingAuth {
+                host: pending.host,
+                port: pending.port,
+                pin: pending.pin,
+                auth,
+            })),
             socket: pending.socket,
             session,
             io: Mutex::new(SshIo {
@@ -509,7 +525,39 @@ struct SshIo {
     resize: Option<(u16, u16)>,
     exited: Option<Option<u32>>,
 }
+#[derive(Clone)]
+struct ForwardingAuth {
+    host: String,
+    port: u16,
+    pin: Pin,
+    auth: Auth,
+}
+
+pub(crate) struct ForwardingTransport {
+    pub(crate) session: ssh2::Session,
+    socket: TcpStream,
+    closed: AtomicBool,
+}
+
+impl ForwardingTransport {
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn close(&self) {
+        self.closed.store(true, Ordering::Release);
+        let _ = self.socket.shutdown(Shutdown::Both);
+    }
+}
+
+impl Drop for ForwardingTransport {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
 pub struct SshTerminal {
+    forwarding: Mutex<Option<ForwardingAuth>>,
     pub(crate) download_scope: String,
     pub remote: crate::sftp::Remote,
     pub documents: crate::document::Documents,
@@ -522,6 +570,25 @@ pub struct SshTerminal {
     sftp_timed_out: AtomicBool,
 }
 impl SshTerminal {
+    pub(crate) fn open_forwarding(&self) -> Result<ForwardingTransport, String> {
+        let peer = self.socket.peer_addr().map_err(|_| "ssh_connect_failed")?;
+        let socket = TcpStream::connect_timeout(&peer, TIMEOUT).map_err(|_| "ssh_connect_failed")?;
+        let (session, pin) = handshake(&socket)?;
+        // Recheck the new socket against the exact key already approved for this terminal.
+        let forwarding = self.forwarding.lock().map_err(|_| "ssh_state")?
+            .as_ref().filter(|_| !self.is_closed()).cloned().ok_or("tunnel_closed")?;
+        if pin != forwarding.pin {
+            return Err("ssh_recheck_host".into());
+        }
+        authenticate(&session, &forwarding.host, forwarding.port, &forwarding.auth)?;
+        if self.is_closed() {
+            return Err("tunnel_closed".into());
+        }
+        session.set_keepalive(false, 15);
+        session.set_blocking(false);
+        Ok(ForwardingTransport { session, socket, closed: AtomicBool::new(false) })
+    }
+
     pub fn ssh_session(&self) -> &ssh2::Session {
         &self.session
     }
@@ -638,6 +705,7 @@ impl SshTerminal {
     }
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
+        self.forwarding.lock().unwrap_or_else(|e| e.into_inner()).take();
         let _ = self.socket.shutdown(Shutdown::Both);
     }
 
