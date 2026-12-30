@@ -42,9 +42,9 @@ The queue admits up to eight waiting jobs per live connection. It takes the targ
 
 ### Later milestone — signed in-app Windows updates
 
-- Extend the existing GitHub release check with an Updates section in Settings. Include a manual check, available version, release notes, download progress and an explicit install-and-restart action with TermiX's existing styles.
+- The Updates tab on `main` offers an explicit one-click download, verification, installation and restart for compatible signed releases, with separate in-app and Windows notification settings. The public EXE needs the production key and a subsequent signed release before this flow is available to users.
 - Start with the installed Windows EXE workflow. Use signed Tauri updater artifacts and publish update metadata after the exact installer has passed CI. Keep GitHub downloads available for portable and MSI installations during initial rollout.
-- Download and verify before closing the current app. Use the existing close checks for unsaved work, running transfers and tunnels. Validate interrupted downloads, bad signatures, installer cancellation, profile preservation and restart on the new version. Define and test recovery before enabling automatic installation of any kind.
+- Download and verify before closing the current app. Use the existing close checks for unsaved work, running transfers and tunnels. Validate interrupted downloads, bad signatures, installer cancellation, profile preservation and restart on the new version. Validate recovery before publishing production-signed updates.
 
 The release job signs the exact tested NSIS EXE, binds the signature to the version and includes the update manifest in the source/hash receipt. See [Windows update signing](UPDATES.md) for credentials and validation.
 

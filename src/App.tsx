@@ -10,6 +10,7 @@ import { useWindowClosing } from "./windowClosing";
 import {version} from "../package.json";
 import { desktopApi } from "./services/desktop";
 import { ReleaseNotice } from "./ReleaseNotice";
+import type { UpdatesReleaseInfo } from "./services/generated";
 import { getWorkspace, saveWorkspace, type Workspace } from "./services/preferences";
 import { openRdpSession, takeLaunchSession, createSessionShortcut, pingSession } from "./services/sessions";
 import { editorApi } from "./services/editors";
@@ -44,7 +45,8 @@ export default function App() {
   const [closeWarnings, setCloseWarnings] = useState<string[]>([]);
   useWindowClosing(setCloseWarnings);
   const [profiles, setProfiles] = useState<ShellProfile[]>([]), [preferences, setPreferences] = useState<Preferences | null>(null), [preview, setPreview] = useState<Preferences | null>(null);
-  const [preferencesMode, setPreferencesMode] = useState<"setup" | "settings" | null>(null), [startupError, setStartupError] = useState(""), [retry, setRetry] = useState(0);
+  const [preferencesMode, setPreferencesMode] = useState<"setup" | "settings" | "updates" | null>(null), [startupError, setStartupError] = useState(""), [retry, setRetry] = useState(0);
+  const [offeredUpdate, setOfferedUpdate] = useState<UpdatesReleaseInfo>();
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [catalog, setCatalog] = useState(emptyCatalog), [view, setView] = useState<SessionView>("all"), [query, setQuery] = useState("");
   const [catalogReady, setCatalogReady] = useState(false);
@@ -503,7 +505,10 @@ export default function App() {
     <header className="topbar"><div className="brand"><img className="brand-logo" src="/termix.svg" alt=""/><span>Termi<span className="brand-x">X</span></span><span className="version">{version}</span></div><div className="topbar-actions">
       {configured && (preferences?.releaseNotifications || preferences?.desktopUpdateNotifications) &&
         <ReleaseNotice version={version} language={lang} inApp={preferences.releaseNotifications}
-          desktop={preferences.desktopUpdateNotifications}/>}
+          desktop={preferences.desktopUpdateNotifications} openUpdateSettings={release => {
+            setOfferedUpdate(release);
+            setPreferencesMode("updates");
+          }}/>}
       {previousWorkspace?.tabs.length ? <button className="settings-button" disabled={!catalogReady || !preferences} onClick={restoreWorkspace}>{ui("Restore workspace", "Arbeitsbereich wiederherstellen")}</button> : null}
     </div></header>
     <nav className="workspace-tools" aria-label={ui("Workspace tools", "Werkzeugleiste")}>
@@ -703,7 +708,8 @@ export default function App() {
           setCloseWarnings([]);
         })}>{ui("Close TermiX", "TermiX schließen")}</button>
       </>}>{closeWarnings.map((warning, index) => <p key={index}>{warning}</p>)}</Modal>}
-    {preferencesMode && preferences && <PreferencesDialog mode={preferencesMode} profiles={profiles} initial={preferences} shortcuts={shortcuts} version={version}
+    {preferencesMode && preferences && <PreferencesDialog mode={preferencesMode === "setup" ? "setup" : "settings"} profiles={profiles} initial={preferences} shortcuts={shortcuts} version={version}
+      offeredUpdate={preferencesMode === "updates" ? offeredUpdate : undefined}
       sftpSession={activeTransport ? {
         id: activeTransport, name: sftpTargetName, folder: terminalFolders[activeTransport]?.path, follow: sftpView(activeTransport).follow,
         startOverride: activeTerminal?.connection?.sftpStart,

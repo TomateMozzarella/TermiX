@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
 import type { Language } from "./i18n";
 import type { Commands } from "./services/generated";
@@ -6,18 +6,22 @@ import { desktopApi } from "./services/desktop";
 import { updateApi } from "./services/updates";
 import { closeWarnings } from "./windowClosing";
 
-export function UpdatesSettings({language, version, releaseNotifications, setReleaseNotifications, desktopNotifications, setDesktopNotifications, saving}: {
+export function UpdatesSettings({language, version, initialRelease, releaseNotifications, setReleaseNotifications, desktopNotifications, setDesktopNotifications, saving}: {
   language: Language; version: string; releaseNotifications: boolean; setReleaseNotifications: (enabled: boolean) => void;
+  initialRelease?: NonNullable<Commands["update_check"]["result"]>;
   desktopNotifications: boolean; setDesktopNotifications: (enabled: boolean) => void; saving: boolean;
 }) {
-  const [release, setRelease] = useState<Commands["update_check"]["result"]>();
+  const [release, setRelease] = useState<Commands["update_check"]["result"] | undefined>(initialRelease);
   const [progress, setProgress] = useState<Commands["update_progress"]["result"]>(null);
   const [action, setAction] = useState<"check" | "download" | "install" | "discard">();
   const [error, setError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
+  const installAfterDownload = useRef(false);
   const ui = (en: string, de: string) => language === "de" ? de : en;
   const downloading = action === "download" || progress?.state === "downloading";
   const ready = progress?.state === "ready";
+
+  useLayoutEffect(() => () => { installAfterDownload.current = false; }, []);
 
   useEffect(() => {
     let active = true;
@@ -43,14 +47,35 @@ export function UpdatesSettings({language, version, releaseNotifications, setRel
     finally { setAction(undefined); }
   }
 
-  function install() {
-    if (!progress?.version || !ready) return;
+  function canRestart() {
     const warnings = closeWarnings();
-    if (warnings.length) {
-      setWarnings(warnings);
-      return;
-    }
-    void run("install", () => updateApi.install(progress.version));
+    setWarnings(warnings);
+    return warnings.length === 0;
+  }
+
+  function applyUpdate(version: string) {
+    if (action || !canRestart()) return;
+    const alreadyVerified = ready && progress.version === version;
+    installAfterDownload.current = true;
+    void run(alreadyVerified ? "install" : "download", async () => {
+      try {
+        if (!alreadyVerified) {
+          await updateApi.download(version);
+          if (!installAfterDownload.current) return;
+          setProgress(await updateApi.progress());
+        }
+        if (!installAfterDownload.current || !canRestart()) return;
+        setAction("install");
+        await updateApi.install(version);
+      } finally {
+        installAfterDownload.current = false;
+      }
+    });
+  }
+
+  function cancelDownload() {
+    installAfterDownload.current = false;
+    void updateApi.cancel().catch(e => setError(String(e)));
   }
 
   const errorLabel = ({
@@ -87,12 +112,11 @@ export function UpdatesSettings({language, version, releaseNotifications, setRel
       <h2>{ui("Notifications", "Benachrichtigungen")}</h2>
       <label className="check-field"><input type="checkbox" checked={releaseNotifications} disabled={saving}
         onChange={event => setReleaseNotifications(event.target.checked)}/>
-        <span>{ui("Notify me about new releases", "Über neue Versionen benachrichtigen")}</span>
+        <span>{ui("In-app notifications", "Benachrichtigungen in TermiX")}</span>
       </label>
-      <p className="preferences-note">{ui("Show a notice in TermiX when a stable release is available.", "Bei einer neuen stabilen Version einen Hinweis in TermiX anzeigen.")}</p>
       <label className="check-field"><input type="checkbox" checked={desktopNotifications} disabled={saving}
         onChange={event => setDesktopNotifications(event.target.checked)}/>
-        <span>{ui("Windows notifications for new versions", "Windows-Benachrichtigungen für neue Versionen")}</span>
+        <span>{ui("Windows notifications", "Windows-Benachrichtigungen")}</span>
       </label>
     </div>
     {release && <div>
@@ -100,19 +124,20 @@ export function UpdatesSettings({language, version, releaseNotifications, setRel
       {release.notes && <pre className="update-notes">{release.notes}</pre>}
       {!release.installable && <p className="preferences-note">{ui("Download this version from GitHub.", "Lade diese Version über GitHub herunter.")}</p>}
       {release.installable && (!ready || progress.version !== release.version) && <button className="btn primary" disabled={!!action || downloading}
-        onClick={() => void run("download", () => updateApi.download(release.version))}>
-        <Download size={16}/>{ui("Download signed update", "Signiertes Update herunterladen")}
+        onClick={() => applyUpdate(release.version)}>
+        <Download size={16}/>{ui("Update and restart", "Aktualisieren und neu starten")}
       </button>}
     </div>}
     {downloading && <div className="sftp-progress">
       <p role="status">{ui("Downloading and verifying…", "Wird heruntergeladen und geprüft…")}</p>
       <progress aria-label={ui("Update download progress", "Update-Downloadfortschritt")} max={progress?.total ?? undefined} value={progress?.total ? progress.bytes : undefined}/>
-      <button className="btn secondary" onClick={() => void updateApi.cancel().catch(e => setError(String(e)))}>{ui("Cancel download", "Download abbrechen")}</button>
+      <button className="btn secondary" onClick={cancelDownload}>{ui("Cancel download", "Download abbrechen")}</button>
     </div>}
+    {action === "install" && <p role="status">{ui("Installing and restarting…", "Wird installiert und neu gestartet…")}</p>}
     {ready && <div>
       <p role="status">{ui("Signature verified", "Signatur geprüft")} · {progress.version}</p>
       <div className="update-actions">
-        <button className="btn primary" disabled={!!action} onClick={install}>{ui("Install and restart", "Installieren und neu starten")}</button>
+        <button className="btn primary" disabled={!!action} onClick={() => applyUpdate(progress.version)}>{ui("Install and restart", "Installieren und neu starten")}</button>
         <button className="btn secondary" disabled={!!action} onClick={() => void run("discard", async () => {
           await updateApi.cancel();
           setProgress(null);

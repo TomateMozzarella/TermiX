@@ -64,7 +64,7 @@ test("release notifications default to on and remember acknowledged releases", a
   await page.goto("/");
   const notice = page.getByRole("button", {name: "Version 9.10.0 available"});
   const settings = page.getByRole("button", {name: "Settings", exact: true});
-  const toggle = page.getByRole("checkbox", {name: "Notify me about new releases"});
+  const toggle = page.getByRole("checkbox", {name: "In-app notifications"});
   const save = page.getByRole("button", {name: "Save changes", exact: true});
   await expect(notice).toBeVisible();
   await page.reload();
@@ -78,7 +78,8 @@ test("release notifications default to on and remember acknowledged releases", a
   await expect(toggle).toHaveCount(0);
   await page.getByRole("tab", {name: "Updates"}).click();
   await expect(toggle).toBeChecked();
-  await expect(page.getByRole("checkbox", {name: "Windows notifications for new versions"})).toBeVisible();
+  await expect(page.getByRole("checkbox", {name: "Windows notifications"})).toBeVisible();
+  await expect(page.getByText("Show a notice in TermiX when a stable release is available.")).toHaveCount(0);
   await preview(page, "TermiX-Updates-settings");
   await expect(notice).toBeHidden();
   await toggle.uncheck();
@@ -90,7 +91,7 @@ test("release notifications default to on and remember acknowledged releases", a
   expect(await requests()).toBe(0);
 });
 
-test("manual update verifies before enabling install and allows retry after a bad signature", async ({page}) => {
+test("one-click update verifies before installing and allows retry after a bad signature or busy workspace", async ({page}) => {
   await mockDesktop(page, true);
   await page.addInitScript(() => {
     (window as any).updateRelease = {version: "9.10.0", notes: "Release notes", installable: true};
@@ -100,8 +101,9 @@ test("manual update verifies before enabling install and allows retry after a ba
   await page.getByRole("tab", {name: "Updates"}).click();
   await page.getByRole("button", {name: "Check for updates"}).click();
   await expect(page.getByText("Release notes", {exact: true})).toBeVisible();
-  const download = page.getByRole("button", {name: "Download signed update"});
-  const install = page.getByRole("button", {name: "Install and restart"});
+  const download = page.getByRole("button", {name: "Update and restart"});
+  const install = page.getByRole("button", {name: "Install and restart", exact: true});
+  const installCalls = () => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === "update_install").length);
   await download.click();
   await expect(page.getByRole("progressbar", {name: "Update download progress"})).toHaveAttribute("value", "640");
   await expect(install).toHaveCount(0);
@@ -112,6 +114,7 @@ test("manual update verifies before enabling install and allows retry after a ba
   });
   await expect(page.getByRole("alert")).toContainText("signature could not be verified");
   await expect(install).toHaveCount(0);
+  expect(await installCalls()).toBe(0);
   await download.click();
   await page.evaluate(() => {
     const mock = window as any;
@@ -120,15 +123,49 @@ test("manual update verifies before enabling install and allows retry after a ba
     mock.completeUpdate();
   });
   await expect(page.getByText("Signature verified", {exact: false})).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Finish SFTP transfers");
+  expect(await installCalls()).toBe(1);
   await page.getByRole("button", {name: "Discard download"}).click();
   await expect(install).toHaveCount(0);
   await download.click();
+  await page.evaluate(() => {
+    const mock = window as any;
+    mock.installFailure = null;
+    mock.completeUpdate();
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).updateInstalled)).toBe("9.10.0");
+  expect(await installCalls()).toBe(2);
+});
+
+test("installable release notice opens Updates and a cancelled download never launches setup", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.addInitScript(() => {
+    (window as any).updateRelease = {version: "9.10.0", notes: "", installable: true};
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Version 9.10.0 available"}).click();
+  await expect(page.getByRole("tab", {name: "Updates"})).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", {name: "Update and restart"}).click();
+  await page.getByRole("button", {name: "Cancel download"}).click();
+  await expect(page.getByRole("alert")).toContainText("Download cancelled.");
+  expect(await page.evaluate(() => (window as any).testCalls.some((call: any) => call.command === "update_install"))).toBe(false);
+});
+
+test("leaving Updates during download preserves the verified installer without restarting", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.addInitScript(() => {
+    (window as any).updateRelease = {version: "9.10.0", notes: "", installable: true};
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Version 9.10.0 available"}).click();
+  await page.getByRole("button", {name: "Update and restart"}).click();
+  await expect(page.getByRole("progressbar", {name: "Update download progress"})).toHaveAttribute("value", "640");
+  await page.getByRole("tab", {name: "Appearance"}).click();
   await page.evaluate(() => (window as any).completeUpdate());
-  await expect(install).toBeVisible();
-  await install.click();
-  await expect(page.getByRole("alert")).toContainText("Finish SFTP transfers");
-  await page.evaluate(() => { (window as any).installFailure = null; });
-  await install.click();
+  await page.getByRole("tab", {name: "Updates"}).click();
+  await expect(page.getByText("Signature verified", {exact: false})).toBeVisible();
+  expect(await page.evaluate(() => (window as any).testCalls.some((call: any) => call.command === "update_install"))).toBe(false);
+  await page.getByRole("button", {name: "Install and restart", exact: true}).click();
   await expect.poll(() => page.evaluate(() => (window as any).updateInstalled)).toBe("9.10.0");
 });
 
@@ -146,8 +183,8 @@ test("Windows update notifications are opt-in and deduplicated separately from t
   await settings.click();
   const save = page.getByRole("button", {name: "Save changes", exact: true});
   await page.getByRole("tab", {name: "Updates"}).click();
-  await page.getByRole("checkbox", {name: "Notify me about new releases"}).uncheck();
-  const desktop = page.getByRole("checkbox", {name: "Windows notifications for new versions"});
+  await page.getByRole("checkbox", {name: "In-app notifications"}).uncheck();
+  const desktop = page.getByRole("checkbox", {name: "Windows notifications"});
   await expect(desktop).not.toBeChecked();
   await desktop.check();
   await save.click();

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, X } from "lucide-react";
 import { desktopApi } from "./services/desktop";
 import { updateApi } from "./services/updates";
+import type { UpdatesReleaseInfo } from "./services/generated";
 import type { Language } from "./i18n";
 
 const checkInterval = 6 * 60 * 60 * 1000;
@@ -20,10 +21,11 @@ function isNewer(candidate: string, current: string): boolean {
   return false;
 }
 
-export function ReleaseNotice({ version, language, inApp, desktop }: {
+export function ReleaseNotice({ version, language, inApp, desktop, openUpdateSettings }: {
   version: string; language: Language; inApp: boolean; desktop: boolean;
+  openUpdateSettings: (release: UpdatesReleaseInfo) => void;
 }) {
-  const [available, setAvailable] = useState("");
+  const [available, setAvailable] = useState<UpdatesReleaseInfo>();
   const [openFailed, setOpenFailed] = useState(false);
   const seen = useRef("");
   const desktopSeen = useRef("");
@@ -50,7 +52,7 @@ export function ReleaseNotice({ version, language, inApp, desktop }: {
           }
         }
         if (!active || (seen.current && !isNewer(tag, seen.current))) return;
-        setAvailable(current => !current || isNewer(tag, current) ? tag : current);
+        setAvailable(current => !current || isNewer(tag, current.version) ? release : current);
       } catch { /* retry on the next scheduled check */ }
     }
 
@@ -64,19 +66,24 @@ export function ReleaseNotice({ version, language, inApp, desktop }: {
       seen.current = tag;
       try { localStorage.setItem(seenKey, tag); } catch { /* storage unavailable */ }
     }
-    setAvailable(current => current === tag ? "" : current);
+    setAvailable(current => current?.version === tag ? undefined : current);
   }
 
   if (!available || !inApp) return null;
   const de = language === "de";
-  const label = de ? `Version ${available} verfügbar` : `Version ${available} available`;
+  const label = de ? `Version ${available.version} verfügbar` : `Version ${available.version} available`;
   return <div className="release-notice" role="status">
     <button className="btn secondary" onClick={() => {
       setOpenFailed(false);
-      void desktopApi.openProjectLink("updates").then(() => acknowledge(available)).catch(() => setOpenFailed(true));
+      if (available.installable) {
+        openUpdateSettings(available);
+        acknowledge(available.version);
+      } else {
+        void desktopApi.openProjectLink("updates").then(() => acknowledge(available.version)).catch(() => setOpenFailed(true));
+      }
     }}><Download size={15} aria-hidden="true"/>{label}</button>
     <button className="icon-button" aria-label={de ? "Update-Hinweis schließen" : "Dismiss release notice"}
-      onClick={() => acknowledge(available)}><X size={15} aria-hidden="true"/></button>
+      onClick={() => acknowledge(available.version)}><X size={15} aria-hidden="true"/></button>
     {openFailed && <span>{de ? "GitHub konnte nicht geöffnet werden." : "Could not open GitHub."}</span>}
   </div>;
 }

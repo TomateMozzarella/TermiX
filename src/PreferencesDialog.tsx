@@ -7,6 +7,7 @@ import { useConfirmation } from "./Modal";
 import type { ConflictPolicy } from "./SftpPane";
 import { chooseEditor, detectEditor } from "./services/editors";
 import { UpdatesSettings } from "./UpdatesSettings";
+import type { UpdatesReleaseInfo } from "./services/generated";
 
 import { defaultShortcuts, shortcutActions, shortcutConflict, workspaceShortcut, type ShortcutAction, type Shortcuts } from "./shortcuts";
 
@@ -15,8 +16,9 @@ function sliderFill(value: number, min: number, max: number): CSSProperties {
 }
 
 const stages: Message[] = ["language", "shell", "appearance", "editor"];
-export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, onPreview, shortcuts, sftpSession, version }: {
+export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, onPreview, shortcuts, sftpSession, version, offeredUpdate }: {
   version: string;
+  offeredUpdate?: UpdatesReleaseInfo;
   shortcuts: Shortcuts;
   sftpSession?: {
     id: string; name: string; folder?: string; follow?: boolean; uploadPolicy: ConflictPolicy;
@@ -32,7 +34,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
   const [followChoice, setFollowChoice] = useState<{id: string; value?: boolean}>();
   const [setupStatus, setSetupStatus] = useState<{id: string; status: "sending" | "sent" | "no-report" | "unavailable"}>();
   const sessionFollow = sftpSession && (followChoice?.id === sftpSession.id ? followChoice?.value : sftpSession.follow);
-  const [step, setStep] = useState(0), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [step, setStep] = useState(offeredUpdate ? 5 : 0), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [finding, setFinding] = useState(false), [editorNote, setEditorNote] = useState<Message | null>(null);
   const editorRequest = useRef(0);
   const panel = useRef<HTMLDivElement>(null), title = useRef<HTMLHeadingElement>(null);
@@ -218,7 +220,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
         {needsReload && <button className="btn secondary" onClick={() => {setDraft(initial); setKeys(shortcuts); setNeedsReload(false); setError("");}}>
           {lang === "de" ? "Aktuelle Einstellungen laden" : "Reload latest settings"}
         </button>}
-        {!setup && step === 5 && <UpdatesSettings language={lang} version={version} saving={busy}
+        {!setup && step === 5 && <UpdatesSettings language={lang} version={version} saving={busy} initialRelease={offeredUpdate}
           releaseNotifications={draft.releaseNotifications ?? true}
           setReleaseNotifications={releaseNotifications => edit({releaseNotifications})}
           desktopNotifications={draft.desktopUpdateNotifications}
