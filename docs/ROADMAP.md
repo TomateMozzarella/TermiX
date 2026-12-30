@@ -2,7 +2,11 @@
 
 Last reviewed: 2026-12-27
 
-## Current published baseline: v0.16.0
+## Current published baseline: v0.16.1
+
+[v0.16.1](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.16.1) passed the [Windows build and upgrade](https://github.com/TomateMozzarella/TermiX/actions/runs/52798458598) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/52802896204). The EXE supports one-click updates for later releases with verified GitHub build provenance. Install v0.16.1 manually to enable the flow. MSI and portable users continue to use GitHub downloads.
+
+## Previous published baseline: v0.16.0
 
 [v0.16.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.16.0) passed the [Windows build and upgrade](https://github.com/TomateMozzarella/TermiX/actions/runs/52788643423) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/52793105371). Windows Setup identifies the publisher as TermiX. The upgrade from v0.15.1 restarted the app and preserved the profile. See [Windows transport results](WINDOWS-TRANSPORT.md) for the forwarding tests, libssh2/russh comparison and installer decision.
 
@@ -40,13 +44,13 @@ The queue admits up to eight waiting jobs per live connection. It takes the targ
 - Start with Rust enums for a small set of stable preference choices such as theme and SFTP layout, and derive the TypeScript choices from that schema. Preserve existing serialized values and upgrade fixtures. Keep cosmetic UI state local and bring persisted settings into the Rust preference store when they need cross-window consistency.
 - Consolidate portable archive staging and creation into the existing Rust xtask if it can preserve the current package and receipt checks. Keep the Windows installation smoke test and Paramiko test fixture where they exercise platform behavior directly.
 
-### Later milestone — signed in-app Windows updates
+### Windows updates with GitHub build provenance
 
-- The Updates tab on `main` offers an explicit one-click download, verification, installation and restart for compatible signed releases, with separate in-app and Windows notification settings. The public EXE needs the production key and a subsequent signed release before this flow is available to users.
-- Start with the installed Windows EXE workflow. Use signed Tauri updater artifacts and publish update metadata after the exact installer has passed CI. Keep GitHub downloads available for portable and MSI installations during initial rollout.
-- Download and verify before closing the current app. Use the existing close checks for unsaved work, running transfers and tunnels. Validate interrupted downloads, bad signatures, installer cancellation, profile preservation and restart on the new version. Validate recovery before publishing production-signed updates.
+- The installed Windows EXE offers a one-click download, verification, installation and restart. The first provenance-capable installer is applied manually. MSI and portable installations use the GitHub downloads.
+- The release workflow attests the exact tested installer. TermiX verifies the artifact digest, stable repository ID, workflow, source commit and versioned installer name before setup starts. No TermiX signing secrets are needed.
+- Validate successive public updates as new attested releases become available. Download cancellation, rejected artifacts, running work, installer restart and profile preservation are covered separately in CI.
 
-The release job signs the exact tested NSIS EXE, binds the signature to the version and includes the update manifest in the source/hash receipt. See [Windows update signing](UPDATES.md) for credentials and validation.
+See [Windows in-app updates](UPDATES.md) for workflow and recovery details.
 
 ## External review of v0.14.8
 

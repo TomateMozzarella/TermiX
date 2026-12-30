@@ -1,25 +1,17 @@
 # Windows in-app updates
 
-In v0.15 and v0.16.0, **Settings → Updates** checks for releases and opens the GitHub downloads. GitHub provides the EXE, MSI, portable ZIP and `SHA256SUMS`. Apply updates manually in these versions.
+Install v0.16.1 from the GitHub EXE setup once. When a later eligible release appears, open **Settings → Updates**, check for the release and choose **Update and restart**. TermiX downloads the installer, checks its GitHub Actions build provenance and launches the Windows upgrade. The installer replaces the application files and restarts TermiX with the existing profile. MSI and portable users can download packages in the same tab and install them manually.
 
-## One-click updates in the next signed build
+## How TermiX verifies the installer
 
-**Update and restart** downloads and verifies the selected release, then starts the Windows installer and restarts TermiX. Unsaved editor work, running transfers and tunnels can pause installation. Leave the Updates page or cancel the download to prevent an automatic restart. A verified download can be installed from Updates after reopening the page.
+The Windows workflow uses GitHub Actions OIDC and Sigstore to attest the setup executable. Publication verifies that proof, the receipt and the exact source commit before making the download public. The release includes the portable ZIP, MSI, EXE, provenance bundle and SHA-256 checksums. There is no TermiX-owned signing key to generate or store.
 
-Install the first EXE that embeds the production update key from GitHub. That build can install subsequent signed releases in TermiX. MSI and portable installs continue to use GitHub downloads.
+The EXE installer includes a checksum-pinned copy of the official GitHub CLI verifier. TermiX downloads the proof and executable from the project's release, then uses the verifier and its Sigstore trust roots. It checks the signed artifact digest, repository name and stable numeric ID, hosted runner, Windows workflow identity, main-branch source commit and exact versioned installer filename. This uses Sigstore to verify GitHub's attestation and is separate from Windows Authenticode.
 
-## Enabling production signing
+## Recovering from a failed update
 
-- Generate a dedicated Tauri updater signing key in a secure environment. Back up the private key separately. Add the public key's complete encoded value as the GitHub Actions repository variable `TERMIX_UPDATER_PUBLIC_KEY`.
-- Add the private key as the Actions secret `TAURI_SIGNING_PRIVATE_KEY`. Set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as a secret when the key is password protected. Keep private material out of Git and build artifacts.
-- On the requested release build, Windows CI embeds the public key and signs the exact EXE. The installed-upgrade test verifies the signature and its version binding, launches the installer with Tauri's upgrade and restart flags, and checks restart and profile preservation. The release receipt covers `latest.json` and the installer together. Publication verifies both again before exposing the draft as a release.
-- CI can use a disposable key to exercise the upgrade without access to the production key. A subsequent release that enables in-app installation requires production signing.
-- Keep using the same public key for upgrades to already installed copies. Plan and verify a key migration before rotating it. This updater signature is separate from Windows Authenticode.
+A failed download or verification leaves the running installation available. Retry from Updates or open GitHub for a manual installation. TermiX pauses installation when work needs to be saved or transfers or tunnels are active. Leaving the Updates tab during the download stops the pending automatic restart. You can reopen Updates to install a verified download later.
 
-## Before the first signed publication
+If the installer fails after TermiX closes, reopen TermiX from Start. If it cannot start, run the verified GitHub EXE over your installation and retain the existing profile. The app creates an isolated installer staging file and removes stale generated installers during later update attempts.
 
-Use an isolated Windows profile and two signed versions with the production workflow or a test key and repository. Check the manual update, cancellation and retry during download, a changed installer, a signed older installer advertised as newer, blocked installation with editor changes or active SFTP/tunnels, and a successful upgrade and restart with the original profile data. Also exercise the MSI and portable download links. Ordinary CI verifies the code and signature fixture without publishing or using the production signing secret.
-
-If a download or signature check fails, keep using the open application and retry from Settings. If the Windows installer fails or is cancelled after TermiX closes, start the installed application from the Start menu. If it cannot start, run a verified EXE installer from GitHub over the existing installation and keep the TermiX profile data.
-
-After verification, the candidate is kept in an automatically deleted temporary file. Choose **Discard download** to remove it without installing.
+See [GitHub artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations) for the provenance format.
