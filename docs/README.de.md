@@ -20,7 +20,7 @@ TermiX verbindet lokale Terminals, SSH, SFTP und einen integrierten Editor in ei
 - CPU, RAM, Speicherplatz und weitere Werte für Linux, FreeBSD, macOS und Windows beobachten. Die verfügbaren Werte hängen vom Zielsystem ab.
 - Unter **Einstellungen → Updates** nach neuen Versionen suchen und Hinweise in TermiX sowie Windows-Benachrichtigungen separat einstellen. [Vorschau](media/updates-settings.png).
 
-[Neues in v0.15.1](releases/v0.15.1.md) · [Alle Versionen](https://github.com/TomateMozzarella/TermiX/releases)
+[Neues in v0.16.0](releases/v0.16.0.md) · [Alle Versionen](https://github.com/TomateMozzarella/TermiX/releases)
 
 ![Deutschsprachige Hilfe mit Projektlinks und Bedienhinweisen](media/help-de-dark.png)
 

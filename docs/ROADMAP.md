@@ -2,7 +2,11 @@
 
 Last reviewed: 2026-12-27
 
-## Current published baseline: v0.15.1
+## Current published baseline: v0.16.0
+
+[v0.16.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.16.0) passed the [Windows build and upgrade](https://github.com/TomateMozzarella/TermiX/actions/runs/52788643423) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/52793105371). Windows Setup identifies the publisher as TermiX. The upgrade from v0.15.1 restarted the app and preserved the profile. See [Windows transport results](WINDOWS-TRANSPORT.md) for the forwarding tests, libssh2/russh comparison and installer decision.
+
+## Previous published baseline: v0.15.1
 
 [v0.15.1](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.15.1) passed the [Windows build and upgrade](https://github.com/TomateMozzarella/TermiX/actions/runs/52489437287) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/52494267422). Settings → Updates groups both notification options, shows the installed version beside the manual check and links to the Windows downloads. The upgrade smoke test verified an automatic restart and exact preservation of profiles. Public installation remains manual.
 
@@ -49,13 +53,13 @@ The release job signs the exact tested NSIS EXE, binds the signature to the vers
 - The supplied review found no new critical issues in its scope. It confirmed the remaining update-notice, SSH lifecycle, persistence schema and portability work. The release plan below groups open findings by the behavior they affect.
 - In v0.15, move update checks into Rust and remove the GitHub exception from WebView `connect-src` once the UI uses IPC. Mark a release as seen only after the user dismisses it or opens its release details. Test reopening TermiX after exiting without interacting with the notice.
 
-## Proposed v0.16.0 — SSH transport and terminal responsiveness
+## v0.16.0 — SSH transport and terminal responsiveness
 
-- Compare the existing libssh2 transport with a `russh` and Tokio prototype using repeatable Windows tests for SSH startup, terminal output, SFTP browsing and tunnel contention. Treat adoption as conditional on interoperability, cancellation and reproducible improvements.
-- Keep the terminal and SFTP usable when a tunnel channel or listener times out. Test forwarding in both directions, timeout isolation, concurrent traffic, cancellation and reconnect. Address tunnel polling and shared-session contention within that work.
-- Terminal read, write, resize and close now use an explicit local or SSH transport in the generated IPC contract on `main`. Evaluate bounded binary push channels with backpressure and detached-window lifecycle coverage alongside the existing pull implementation.
+- Compared libssh2 with a `russh` and Tokio prototype against the Windows loopback fixture. Keep libssh2 until the candidate has broader authentication, forwarding, recovery and SFTP-write coverage. See [measurements and decisions](WINDOWS-TRANSPORT.md).
+- SSH forwarding uses a dedicated connection per tunnel. Windows integration tests cover both forwarding directions, stop and terminal/SFTP continuity after channel and listener startup timeouts. Event-driven forwarding remains a follow-up.
+- Terminal read, write, resize and close now use an explicit local or SSH transport in the generated IPC contract on `main`. A binary Tauri-channel prototype verifies bounded delivery and consumer detach in process. WebView delivery and live handoff evaluation remain open.
 
-- Evaluate Inno Setup as a possible alternative to NSIS. Test the upgrade from an existing NSIS installation, profile preservation and compatibility with signed in-app updates and restart.
+- Evaluated Inno Setup and kept NSIS for v0.16. A future installer migration requires its own existing-install, profile preservation and signed-update restart tests.
 
 ## Proposed v0.17.0 — Session data and workspace maintenance
 

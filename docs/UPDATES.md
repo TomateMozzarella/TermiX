@@ -1,6 +1,6 @@
 # Windows in-app updates
 
-In v0.15, **Settings → Updates** checks for releases and opens the GitHub downloads. GitHub provides the EXE, MSI, portable ZIP and `SHA256SUMS`. Apply updates manually in this version.
+In v0.15 and v0.16.0, **Settings → Updates** checks for releases and opens the GitHub downloads. GitHub provides the EXE, MSI, portable ZIP and `SHA256SUMS`. Apply updates manually in this version.
 
 ## Enabling signed in-app updates in a later release
 

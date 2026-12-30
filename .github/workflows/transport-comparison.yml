@@ -1,10 +1,5 @@
 name: Compare Windows SSH transports
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'experiments/ssh-transport/**'
-      - '.github/workflows/transport-comparison.yml'
   workflow_dispatch:
 permissions:
   contents: read

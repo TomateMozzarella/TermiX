@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 base64 = "0.22"
-russh = { version = "=0.67.1", default-features = false, features = ["ring", "rsa"] }
+russh = { version = "=0.67.1", default-features = false, features = ["ring", "cipher-aes-gcm"] }
 russh-sftp = "=4.0.0"
 ssh2 = { version = "=0.9.6", features = ["vendored-openssl", "openssl-on-win32"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
