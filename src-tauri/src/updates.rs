@@ -4,6 +4,10 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, State};
+#[cfg(any(windows, test))]
+use crate::update_provenance;
+#[cfg(windows)]
+mod verified_installer;
 
 const REPO: &str = "TomateMozzarella/TermiX";
 const LATEST: &str = "https://api.github.com/repos/TomateMozzarella/TermiX/releases/latest";
@@ -16,6 +20,8 @@ const MAX_INSTALLER: usize = 64 * 1024 * 1024;
 #[derive(Deserialize)]
 struct GitHubRelease {
     tag_name: String,
+    #[serde(default)]
+    target_commitish: String,
     draft: bool,
     prerelease: bool,
     body: Option<String>,
@@ -49,22 +55,79 @@ pub struct Updates(Mutex<Download>);
 struct Download {
     status: Option<DownloadStatus>,
     #[cfg(windows)]
-    ready: Option<(tauri_plugin_updater::Update, std::fs::File)>,
+    ready: Option<ReadyUpdate>,
     #[cfg(windows)]
     cancel: Option<std::sync::Arc<tokio::sync::Notify>>,
 }
 
-fn release_info(release: GitHubRelease, current: &Version, installed: bool) -> Option<ReleaseInfo> {
+#[cfg(windows)]
+enum ReadyUpdate {
+    Provenance(verified_installer::VerifiedInstaller),
+    Signed(tauri_plugin_updater::Update, std::fs::File),
+}
+
+#[cfg(windows)]
+impl ReadyUpdate {
+    fn version(&self) -> &str {
+        match self {
+            Self::Provenance(installer) => &installer.version,
+            Self::Signed(update, _) => &update.version,
+        }
+    }
+
+    fn install(self) -> Result<(), &'static str> {
+        match self {
+            Self::Provenance(installer) => installer.launch(),
+            Self::Signed(update, file) => {
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                file.take(MAX_INSTALLER as u64 + 1).read_to_end(&mut bytes).map_err(|_| "update_storage")?;
+                if bytes.len() > MAX_INSTALLER {
+                    return Err("update_too_large");
+                }
+                update.install(&bytes).map_err(|_| "update_install_failed")
+            }
+        }
+    }
+}
+
+impl GitHubRelease {
+    fn has_asset(&self, name: &str) -> bool {
+        self.assets.iter().any(|asset| asset.name == name)
+    }
+
+    #[cfg(any(windows, test))]
+    fn attested_commit(&self, version: &str) -> Option<&str> {
+        (update_provenance::valid_commit(&self.target_commitish)
+            && self.has_asset(update_provenance::PROOF)
+            && self.has_asset(&update_provenance::installer_name(version)))
+            .then_some(self.target_commitish.as_str())
+    }
+}
+
+fn release_info(release: &GitHubRelease, current: &Version, signed: bool, attested: bool) -> Option<ReleaseInfo> {
     let version = Version::parse(release.tag_name.strip_prefix('v')?).ok()?;
     if release.draft || release.prerelease || !version.pre.is_empty() || !version.build.is_empty()
         || version <= *current
     {
         return None;
     }
+    let version = version.to_string();
+    #[cfg(any(windows, test))]
+    let installable = if release.has_asset(update_provenance::PROOF) {
+        attested && release.attested_commit(&version).is_some()
+    } else {
+        signed && release.has_asset("latest.json")
+    };
+    #[cfg(not(any(windows, test)))]
+    let installable = {
+        let _ = (&release.target_commitish, attested);
+        signed && release.has_asset("latest.json")
+    };
     Some(ReleaseInfo {
-        version: version.to_string(),
-        notes: release.body.unwrap_or_default().chars().take(24_000).collect(),
-        installable: installed && release.assets.iter().any(|asset| asset.name == "latest.json"),
+        version,
+        notes: release.body.as_deref().unwrap_or_default().chars().take(24_000).collect(),
+        installable,
     })
 }
 
@@ -117,8 +180,7 @@ async fn get_bytes(
 fn installed_exe() -> bool {
     #[cfg(windows)]
     {
-        PUBLIC_KEY.is_some_and(|key| !key.trim().is_empty())
-            && std::env::current_exe().ok().is_some_and(|exe|
+        std::env::current_exe().ok().is_some_and(|exe|
                 crate::app_data::portable_root(&exe).is_none() &&
                 exe.parent().is_some_and(|dir|
                     dir.join("termix-nsis.install").is_file() && dir.join("uninstall.exe").is_file()))
@@ -127,14 +189,26 @@ fn installed_exe() -> bool {
     false
 }
 
-async fn latest(app: &AppHandle) -> Result<Option<ReleaseInfo>, &'static str> {
+async fn latest() -> Result<GitHubRelease, &'static str> {
     let bytes = get_bytes(&client(Duration::from_secs(12))?, LATEST, MAX_METADATA, |_, _| {}).await?;
-    let release = serde_json::from_slice(&bytes).map_err(|_| "update_metadata")?;
-    Ok(release_info(release, &app.package_info().version, installed_exe()))
+    serde_json::from_slice(&bytes).map_err(|_| "update_metadata")
+}
+
+fn update_paths() -> (bool, bool) {
+    #[cfg(windows)]
+    {
+        let installed = installed_exe();
+        (installed && PUBLIC_KEY.is_some_and(|key| !key.trim().is_empty()),
+            installed && verified_installer::verifier_path().is_some())
+    }
+    #[cfg(not(windows))]
+    (false, false)
 }
 
 pub async fn update_check(app: AppHandle) -> Result<Option<ReleaseInfo>, AppError> {
-    latest(&app).await.map_err(AppError::from)
+    let release = latest().await?;
+    let (signed, attested) = update_paths();
+    Ok(release_info(&release, &app.package_info().version, signed, attested))
 }
 
 pub fn update_progress(state: State<'_, Updates>) -> Result<Option<DownloadStatus>, AppError> {
@@ -144,12 +218,35 @@ pub fn update_progress(state: State<'_, Updates>) -> Result<Option<DownloadStatu
 #[cfg(windows)]
 async fn download(
     app: &AppHandle, state: &Updates, version: &str,
-) -> Result<(tauri_plugin_updater::Update, std::fs::File), &'static str> {
+) -> Result<ReadyUpdate, &'static str> {
     use tauri_plugin_updater::UpdaterExt;
-    let release = latest(app).await?.filter(|release| release.installable && release.version == version)
+    let latest = latest().await?;
+    let (signed, attested) = update_paths();
+    let release = release_info(&latest, &app.package_info().version, signed, attested)
+        .filter(|release| release.installable && release.version == version)
         .ok_or("update_unavailable")?;
     let prefix = format!("https://github.com/{REPO}/releases/download/v{}/", release.version);
     let client = client(Duration::from_secs(180))?;
+    let report = |bytes, total| {
+        if let Ok(mut download) = state.0.lock() {
+            if let Some(status) = &mut download.status {
+                status.bytes = bytes;
+                status.total = total;
+            }
+        }
+    };
+    if let Some(commit) = latest.attested_commit(version) {
+        let verifier = verified_installer::verifier_path().ok_or("update_unavailable")?;
+        let directory = crate::app_data::directory(app).map_err(|_| "update_storage")?.join("update-installers");
+        let proof = get_bytes(&client, &format!("{prefix}{}", update_provenance::PROOF), MAX_METADATA, |_, _| {}).await?;
+        let name = update_provenance::installer_name(version);
+        let bytes = get_bytes(&client, &format!("{prefix}{name}"), MAX_INSTALLER, report).await?;
+        let (version, commit) = (version.to_owned(), commit.to_owned());
+        return tauri::async_runtime::spawn_blocking(move || {
+            verified_installer::VerifiedInstaller::prepare(&directory, &verifier, version, &commit, &bytes, &proof)
+                .map(ReadyUpdate::Provenance)
+        }).await.map_err(|_| "update_provenance")?;
+    }
     let manifest = get_bytes(&client, &format!("{prefix}latest.json"), MAX_METADATA, |_, _| {}).await?;
     let manifest = serde_json::from_slice(&manifest).map_err(|_| "update_metadata")?;
     let update = app.updater_builder()
@@ -162,14 +259,7 @@ async fn download(
     if update.version != release.version || !installer_url(&update.download_url, version) {
         return Err("update_metadata");
     }
-    let bytes = get_bytes(&client, update.download_url.as_str(), MAX_INSTALLER, |bytes, total| {
-        if let Ok(mut download) = state.0.lock() {
-            if let Some(status) = &mut download.status {
-                status.bytes = bytes;
-                status.total = total;
-            }
-        }
-    }).await?;
+    let bytes = get_bytes(&client, update.download_url.as_str(), MAX_INSTALLER, report).await?;
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::{Seek, Write};
         update.verify(&bytes).map_err(|_| "update_signature")?;
@@ -177,7 +267,7 @@ async fn download(
         let mut file = tempfile::tempfile().map_err(|_| "update_storage")?;
         file.write_all(&bytes).map_err(|_| "update_storage")?;
         file.rewind().map_err(|_| "update_storage")?;
-        Ok((update, file))
+        Ok(ReadyUpdate::Signed(update, file))
     })
     .await
     .map_err(|_| "update_storage")?
@@ -279,9 +369,9 @@ pub async fn update_install(
         if ssh.has_file_operations() || tunnels.has_running() {
             return Err("update_workspace_busy".into());
         }
-        let (update, file) = {
+        let update = {
             let mut work = state.0.lock().map_err(|_| "update_unavailable")?;
-            if work.ready.as_ref().is_none_or(|(update, _)| update.version != version) {
+            if work.ready.as_ref().is_none_or(|update| update.version() != version) {
                 return Err("update_unavailable".into());
             }
             if let Some(status) = &mut work.status {
@@ -289,15 +379,7 @@ pub async fn update_install(
             }
             work.ready.take().ok_or("update_unavailable")?
         };
-        let result = tauri::async_runtime::spawn_blocking(move || {
-            use std::io::Read;
-            let mut bytes = Vec::new();
-            file.take(MAX_INSTALLER as u64 + 1).read_to_end(&mut bytes).map_err(|_| "update_storage")?;
-            if bytes.len() > MAX_INSTALLER {
-                return Err("update_too_large");
-            }
-            update.install(&bytes).map_err(|_| "update_install_failed")
-        }).await;
+        let result = tauri::async_runtime::spawn_blocking(move || update.install()).await;
         state.0.lock().map_err(|_| "update_unavailable")?.status = None;
         result.map_err(|_| "update_install_failed")?.map_err(AppError::from)
     }
@@ -315,16 +397,24 @@ mod tests {
     #[test]
     fn only_a_new_stable_release_with_an_update_manifest_offers_installation() {
         let current = Version::new(0, 15, 0);
-        let release = |tag: &str, draft, prerelease, manifest| GitHubRelease {
+        let release = |tag: &str, draft, prerelease, assets: &[&str]| GitHubRelease {
             tag_name: tag.into(), draft, prerelease, body: Some("Notes".into()),
-            assets: if manifest { vec![GitHubAsset { name: "latest.json".into() }] } else { vec![] },
+            target_commitish: "a".repeat(40),
+            assets: assets.iter().map(|name| GitHubAsset { name: (*name).into() }).collect(),
         };
-        assert!(release_info(release("v0.15.0", false, false, true), &current, true).is_none());
-        assert!(release_info(release("v0.15.1", true, false, true), &current, true).is_none());
-        assert!(release_info(release("v0.15.1-rc.1", false, true, true), &current, true).is_none());
-        assert!(!release_info(release("v0.15.1", false, false, false), &current, true).unwrap().installable);
-        assert!(!release_info(release("v0.15.1", false, false, true), &current, false).unwrap().installable);
-        assert!(release_info(release("v0.15.1", false, false, true), &current, true).unwrap().installable);
+        let signed = ["latest.json"];
+        assert!(release_info(&release("v0.15.0", false, false, &signed), &current, true, false).is_none());
+        assert!(release_info(&release("v0.15.1", true, false, &signed), &current, true, false).is_none());
+        assert!(release_info(&release("v0.15.1-rc.1", false, true, &signed), &current, true, false).is_none());
+        assert!(!release_info(&release("v0.15.1", false, false, &[]), &current, true, true).unwrap().installable);
+        assert!(!release_info(&release("v0.15.1", false, false, &signed), &current, false, true).unwrap().installable);
+        assert!(release_info(&release("v0.15.1", false, false, &signed), &current, true, false).unwrap().installable);
+        let assets = [update_provenance::PROOF, "TermiX_0.16.1_x64-setup.exe", "latest.json"];
+        let mut attested = release("v0.16.1", false, false, &assets);
+        assert!(release_info(&attested, &current, false, true).unwrap().installable);
+        assert!(!release_info(&attested, &current, true, false).unwrap().installable);
+        attested.target_commitish = "main".into();
+        assert!(!release_info(&attested, &current, true, true).unwrap().installable);
     }
 
     #[test]

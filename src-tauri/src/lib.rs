@@ -19,6 +19,8 @@ mod ssh;
 mod storage;
 mod terminal;
 mod tunnels;
+#[cfg(any(windows, test))]
+mod update_provenance;
 mod updates;
 mod vault;
 mod workspace;

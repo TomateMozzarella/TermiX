@@ -11,6 +11,7 @@ if (!$installer) { throw 'Installer missing' }
 $bootstrapInstaller = $installer
 $bootstrapVersion = $version
 $upgradeBaselines = @{
+ '0.16.1' = @{ Version = '0.16.0'; Hash = '3BB617AF16D644D1A088048092004EDCBB0E5DA6653C8370EA3B30D25F22DBCC' }
  '0.16.0' = @{ Version = '0.15.1'; Hash = 'F17A38921F9FACDFF34A33F4FBE9ADF9287F79B3AABAFC7FE6C232D5DEDEAC8F' }
  '0.15.1' = @{ Version = '0.15.0'; Hash = '0E198C5C5BCA08E198226842B9DC120EEC789D8FFDBD3A770AA7F245672B3D9D' }
  '0.15.0' = @{ Version = '0.14.8'; Hash = '6553F2B2FAA9D13B508097D8742A8400952E3592A1A6B85242482D95BD5DA191' }
@@ -75,23 +76,21 @@ $installedExe = Join-Path $installDir 'termix.exe'
 try {
  Start-Sleep -Seconds 4
  if ($appProcess.HasExited) { throw 'Installed app failed to remain running before upgrade' }
- $publicKey = Join-Path $env:RUNNER_TEMP 'termix-signed-upgrade/public.key'
- cargo run --locked --manifest-path xtask/Cargo.toml -- verify-upgrade $installer $version $publicKey
- if ($LASTEXITCODE -ne 0) { throw 'Signed upgrade verification failed' }
- # Match the app's per-user quiet install mode and automatic restart flags.
- $upgrade = Start-Process -FilePath $installer -ArgumentList @('/S', '/UPDATE', '/R') -WindowStyle Hidden -PassThru
+ $env:TERMIX_ATTESTED_TEST_EXE = $installer
+ $env:TERMIX_ATTESTED_TEST_CLI = (Resolve-Path 'src-tauri/windows/generated/termix-update-verifier.exe').Path
+ $env:TERMIX_ATTESTED_TEST_VERSION = $version
+ $env:TERMIX_ATTESTED_TEST_COMMIT = (git rev-parse HEAD).Trim()
+ $env:TERMIX_ATTESTED_TEST_PROOF = (Resolve-Path 'src-tauri/target/release/bundle/update-provenance.jsonl').Path
+ cargo test --locked --lib --manifest-path src-tauri/Cargo.toml attested_release_can_launch_only_after_verification -- --nocapture
+ if ($LASTEXITCODE -ne 0) { throw 'Attested upgrade verification or launch failed' }
  $deadline = (Get-Date).AddSeconds(90)
  while (!$restart -and (Get-Date) -lt $deadline) {
    Start-Sleep -Milliseconds 500
-   $upgrade.Refresh()
-   if ($upgrade.HasExited -and $upgrade.ExitCode -ne 0) { throw "Signed installer failed with exit code $($upgrade.ExitCode)" }
    $restart = Get-Process -Name 'termix' -ErrorAction SilentlyContinue | Where-Object {
      $_.Path -eq $installedExe -and $_.Id -ne $appProcess.Id
    } | Select-Object -First 1
  }
  if (!$restart) {
-   $upgrade.Refresh()
-   if ($upgrade.HasExited) { Write-Output "Installer exit code: $($upgrade.ExitCode)" }
    python scripts/check-windows-imports.py $installedExe
    throw 'The verified installer did not restart TermiX'
  }
@@ -111,9 +110,13 @@ $expectedVersion = [version]$version
 if ($finalVersion.ProductMajorPart -ne $expectedVersion.Major -or $finalVersion.ProductMinorPart -ne $expectedVersion.Minor -or $finalVersion.ProductBuildPart -ne $expectedVersion.Build) { throw 'Upgrade installed the wrong executable version' }
 if ((Get-FileHash (Join-Path $installDir 'LICENSE.txt')).Hash -ne (Get-FileHash 'LICENSE').Hash) { throw 'Installed project license differs from source' }
 if (!(Test-Path -LiteralPath (Join-Path $installDir 'termix-nsis.install') -PathType Leaf)) { throw 'In-app updater installation marker missing' }
+if ((Get-FileHash (Join-Path $installDir 'termix-update-verifier.exe')).Hash -cne '0F91A3524706CD8DD4842BA269D972952683E5380DBF73C86330195E7A6E8CAB') {
+  throw 'Installed GitHub verifier differs from the checked binary'
+}
+if (!(Test-Path -LiteralPath (Join-Path $installDir 'GITHUB_CLI_LICENSE.txt') -PathType Leaf)) { throw 'GitHub CLI license missing' }
 $appEntry = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
   Where-Object { $_.DisplayName -eq 'TermiX' -and $_.UninstallString -like "*$installDir*" })
 if ($appEntry.Count -ne 1 -or $appEntry[0].Publisher -cne 'TermiX') { throw 'Windows uninstall entry does not show TermiX as publisher' }
-Write-Output "Verified signed upgrade and automatic restart from $bootstrapVersion to $version."
+Write-Output "Verified GitHub-attested upgrade and automatic restart from $bootstrapVersion to $version."
 Write-Output 'Upgrade closes the running installed app and preserves catalog, preferences and known hosts byte-for-byte.'
 Write-Output "Silent installation of $version, executable version, bundled licenses and existing desktop shortcut icon verified."

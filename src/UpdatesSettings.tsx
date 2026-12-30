@@ -82,6 +82,7 @@ export function UpdatesSettings({language, version, initialRelease, releaseNotif
     update_network: ui("GitHub could not be reached or the download was interrupted.", "GitHub war nicht erreichbar oder der Download wurde unterbrochen."),
     update_metadata: ui("The release does not provide valid update metadata.", "Das Release enthält keine gültigen Update-Metadaten."),
     update_signature: ui("The installer signature could not be verified.", "Die Signatur des Installers konnte nicht geprüft werden."),
+    update_provenance: ui("The installer’s GitHub provenance could not be verified.", "Der GitHub-Herkunftsnachweis des Installers konnte nicht geprüft werden."),
     update_storage: ui("The temporary installer could not be stored or read.", "Der temporäre Installer konnte nicht gespeichert oder gelesen werden."),
     update_workspace_busy: ui("Finish SFTP transfers and stop SSH tunnels before installing.", "Beende SFTP-Übertragungen und stoppe SSH-Tunnel vor der Installation."),
     update_install_failed: ui("The Windows installer could not start. You can try again or open GitHub.", "Der Windows-Installer konnte nicht starten. Versuche es erneut oder öffne GitHub."),
@@ -135,7 +136,7 @@ export function UpdatesSettings({language, version, initialRelease, releaseNotif
     </div>}
     {action === "install" && <p role="status">{ui("Installing and restarting…", "Wird installiert und neu gestartet…")}</p>}
     {ready && <div>
-      <p role="status">{ui("Signature verified", "Signatur geprüft")} · {progress.version}</p>
+      <p role="status">{ui("Installer verified", "Installer geprüft")} · {progress.version}</p>
       <div className="update-actions">
         <button className="btn primary" disabled={!!action} onClick={() => applyUpdate(progress.version)}>{ui("Install and restart", "Installieren und neu starten")}</button>
         <button className="btn secondary" disabled={!!action} onClick={() => void run("discard", async () => {

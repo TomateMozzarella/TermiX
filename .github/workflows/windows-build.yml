@@ -73,6 +73,10 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -132,24 +136,40 @@ jobs:
       - name: Prepare checksum-verified Windows bundlers
         if: env.PACKAGE_WINDOWS == 'true'
         run: ./scripts/prepare-bundlers.ps1
+      - name: Prepare pinned GitHub provenance verifier
+        if: env.PACKAGE_WINDOWS == 'true'
+        run: ./scripts/prepare-update-verifier.ps1
       - name: Build Windows installer
         if: env.PACKAGE_WINDOWS == 'true'
         env:
           TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
         run: cargo run --locked --manifest-path xtask/Cargo.toml -- build-windows
-      - name: Sign the exact Windows installer for the upgrade test
+      - name: Identify the exact Windows installer
+        id: installer-subject
         if: env.PACKAGE_WINDOWS == 'true'
-        env:
-          TERMIX_UPDATER_PUBLIC_KEY: ${{ vars.TERMIX_UPDATER_PUBLIC_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: ./scripts/sign-upgrade.ps1
-      - name: Verify signed upgrade, restart, profiles and shortcut
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw 'package.json' | ConvertFrom-Json).version
+          $name = "TermiX_${version}_x64-setup.exe"
+          $installer = Get-Item -LiteralPath "src-tauri/target/release/bundle/nsis/$name" -ErrorAction Stop
+          "name=$name" >> $env:GITHUB_OUTPUT
+          "digest=sha256:$((Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - name: Attest the exact Windows installer
+        id: installer-proof
+        if: env.PACKAGE_WINDOWS == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: ${{ steps.installer-subject.outputs.name }}
+          subject-digest: ${{ steps.installer-subject.outputs.digest }}
+      - name: Verify attested upgrade, restart, profiles and shortcut
         if: env.PACKAGE_WINDOWS == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: ./scripts/test-installer.ps1
+          TERMIX_PROOF_FILE: ${{ steps.installer-proof.outputs.bundle-path }}
+        run: |
+          Copy-Item -LiteralPath $env:TERMIX_PROOF_FILE -Destination 'src-tauri/target/release/bundle/update-provenance.jsonl'
+          ./scripts/test-installer.ps1
       - name: Package and verify isolated portable application
         if: env.PACKAGE_WINDOWS == 'true'
         run: ./scripts/build-portable.ps1
@@ -174,6 +194,7 @@ jobs:
             src-tauri/target/release/bundle/portable/*.zip
             src-tauri/target/release/bundle/release-manifest.json
             src-tauri/target/release/bundle/latest.json
+            src-tauri/target/release/bundle/update-provenance.jsonl
             src-tauri/target/release/bundle/SHA256SUMS
           if-no-files-found: error
   desktop-download:

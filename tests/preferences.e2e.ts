@@ -122,7 +122,7 @@ test("one-click update verifies before installing and allows retry after a bad s
     mock.installFailure = "update_workspace_busy";
     mock.completeUpdate();
   });
-  await expect(page.getByText("Signature verified", {exact: false})).toBeVisible();
+  await expect(page.getByText("Installer verified", {exact: false})).toBeVisible();
   await expect(page.getByRole("alert")).toContainText("Finish SFTP transfers");
   expect(await installCalls()).toBe(1);
   await page.getByRole("button", {name: "Discard download"}).click();
@@ -163,7 +163,7 @@ test("leaving Updates during download preserves the verified installer without r
   await page.getByRole("tab", {name: "Appearance"}).click();
   await page.evaluate(() => (window as any).completeUpdate());
   await page.getByRole("tab", {name: "Updates"}).click();
-  await expect(page.getByText("Signature verified", {exact: false})).toBeVisible();
+  await expect(page.getByText("Installer verified", {exact: false})).toBeVisible();
   expect(await page.evaluate(() => (window as any).testCalls.some((call: any) => call.command === "update_install"))).toBe(false);
   await page.getByRole("button", {name: "Install and restart", exact: true}).click();
   await expect.poll(() => page.evaluate(() => (window as any).updateInstalled)).toBe("9.10.0");

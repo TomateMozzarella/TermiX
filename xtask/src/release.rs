@@ -21,6 +21,19 @@ const UPDATE_MANIFEST: &str = "latest.json";
 const UPDATE_TARGET: &str = "windows-x86_64-nsis";
 const PROJECT: &str = "TomateMozzarella/TermiX";
 const MANUAL_DOWNLOAD_RELEASES: &[&str] = &["0.15.0", "0.15.1", "0.16.0"];
+#[path = "../../src-tauri/src/update_provenance.rs"]
+mod provenance;
+
+fn verify_provenance(root: &Path, installer: &Path, version: &str, commit: &str) -> Result<()> {
+    let subject = asset(installer)?;
+    ensure!(subject.name == provenance::installer_name(version) && provenance::valid_commit(commit), "invalid provenance subject");
+    let result = provenance::verify_command(Path::new("gh"), installer, &root.join(provenance::PROOF), commit)
+        .output().context("verify GitHub build provenance")?;
+    ensure!(result.status.success(), "GitHub provenance verification failed: {}", String::from_utf8_lossy(&result.stderr));
+    ensure!(provenance::matches_verified_subject(&result.stdout, version, &subject.sha256),
+        "attestation repository ID, installer name or digest differs");
+    Ok(())
+}
 
 fn verify_update_signature(installer: &Path, signature: &str, version: &str, public_key: &str) -> Result<()> {
     let key = minisign_verify::PublicKey::decode(&String::from_utf8(STANDARD.decode(public_key.trim())?)?)?;
@@ -185,6 +198,7 @@ fn verify(root: &Path, version: &str, commit: &str, run_id: u64) -> Result<Vec<P
         1 => BTreeSet::from(["exe", "msi"]),
         2 => BTreeSet::from(["exe", "msi", "zip"]),
         3 => BTreeSet::from(["exe", "msi", "zip", "json"]),
+        4 => BTreeSet::from(["exe", "msi", "zip", "jsonl"]),
         _ => bail!("unsupported installer receipt"),
     };
     ensure!(
@@ -196,7 +210,7 @@ fn verify(root: &Path, version: &str, commit: &str, run_id: u64) -> Result<Vec<P
     let mut kinds = BTreeSet::new();
     for row in &manifest.files {
         ensure!(
-            (row.name == UPDATE_MANIFEST || row.name.contains(&format!("_{version}_")))
+            (row.name == UPDATE_MANIFEST || row.name == provenance::PROOF || row.name.contains(&format!("_{version}_")))
                 && !row.name.contains(['/', '\\', ':'])
                 && !row.name.chars().any(char::is_control),
             "invalid installer name"
@@ -206,7 +220,8 @@ fn verify(root: &Path, version: &str, commit: &str, run_id: u64) -> Result<Vec<P
             .and_then(|ext| ext.to_str())
             .context("missing asset extension")?;
         ensure!(
-            expected.contains(ext) && kinds.insert(ext) && (ext != "json" || row.name == UPDATE_MANIFEST),
+            expected.contains(ext) && kinds.insert(ext) && (ext != "json" || row.name == UPDATE_MANIFEST)
+                && (ext != "jsonl" || row.name == provenance::PROOF),
             "unexpected installer type"
         );
         let mut matches = all_files.iter().filter(|entry| {
@@ -241,6 +256,11 @@ fn verify(root: &Path, version: &str, commit: &str, run_id: u64) -> Result<Vec<P
         let key = env::var("TERMIX_UPDATER_PUBLIC_KEY").context("missing updater verification key")?;
         verify_update_signature(installer, signature, version, &key)?;
     }
+    if manifest.schema_version == 4 {
+        let installer = assets.iter().find(|path| path.extension().is_some_and(|ext| ext == "exe"))
+            .context("missing attested installer")?;
+        verify_provenance(root, installer, version, commit)?;
+    }
     let checksums = root.join(SHA_SUMS);
     ensure!(
         fs::read_to_string(&checksums)?.replace("\r\n", "\n") == checksum_list(&manifest),
@@ -270,9 +290,12 @@ pub fn record() -> Result<()> {
     files.sort();
     ensure!(files.len() == 3, "expected EXE, MSI and portable ZIP");
     let updater_required = env::var("GH_REPO").is_ok_and(|repo| repo.eq_ignore_ascii_case(PROJECT));
-    let signed = !MANUAL_DOWNLOAD_RELEASES.contains(&version.as_str())
+    let attested = root.join(provenance::PROOF).is_file();
+    let signed = !attested && !MANUAL_DOWNLOAD_RELEASES.contains(&version.as_str())
         && (updater_required || env::var("TERMIX_UPDATER_PUBLIC_KEY").is_ok_and(|key| !key.trim().is_empty()));
-    if signed {
+    if attested {
+        files.push(root.join(provenance::PROOF));
+    } else if signed {
         let installer = files.iter().find(|path| path.extension().is_some_and(|ext| ext == "exe"))
             .context("missing installer for signing")?;
         files.push(signed_update(root, installer, &version)?);
@@ -284,7 +307,7 @@ pub fn record() -> Result<()> {
         .map(|path| asset(path))
         .collect::<Result<Vec<_>>>()?;
     let receipt = Manifest {
-        schema_version: if signed { 3 } else { 2 },
+        schema_version: if attested { 4 } else if signed { 3 } else { 2 },
         version,
         commit,
         run_id,
@@ -414,8 +437,8 @@ pub fn publish() -> Result<()> {
     let assets = verify(root, &version, &commit, id)?;
     ensure!(
         MANUAL_DOWNLOAD_RELEASES.contains(&version.as_str()) || !repo.eq_ignore_ascii_case(PROJECT)
-            || assets.iter().any(|path| path.file_name().is_some_and(|name| name == UPDATE_MANIFEST)),
-        "the TermiX release requires a verified signed updater manifest"
+            || assets.iter().any(|path| path.file_name().is_some_and(|name| name == provenance::PROOF)),
+        "the TermiX release requires verified GitHub build provenance"
     );
     let url = format!("https://github.com/{repo}");
     let downloads = format!("{url}/releases/download/{tag}");
@@ -499,10 +522,17 @@ pub fn publish() -> Result<()> {
 
 pub fn build_windows() -> Result<()> {
     ensure!(cfg!(windows), "Windows packaging requires Windows");
+    let directory = Path::new("src-tauri/windows/generated");
+    let verifier = directory.join(provenance::VERIFIER);
+    ensure!(asset(&verifier)?.sha256 == provenance::VERIFIER_HASH, "installer verifier hash mismatch");
+    let overlay = serde_json::json!({"bundle": {"resources": {
+        "windows/generated/termix-update-verifier.exe": provenance::VERIFIER,
+        "windows/generated/GITHUB_CLI_LICENSE.txt": "GITHUB_CLI_LICENSE.txt"
+    }}}).to_string();
     let transient = Regex::new(r"(?i)http status: 5\d\d|connection reset|operation timed out")?;
     for attempt in 1..=3 {
         let mut child = Command::new("node")
-            .args(["node_modules/@tauri-apps/cli/tauri.js", "build"])
+            .args(["node_modules/@tauri-apps/cli/tauri.js", "build", "--config", &overlay])
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
