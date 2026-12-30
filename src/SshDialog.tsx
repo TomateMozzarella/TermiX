@@ -51,7 +51,7 @@ export function SshDialog({ session, language, onClose, onConnected, temporary =
     const request = sshApi.open(host.ticket, host.status === "known" ? "known" : host.status === "unknown" ? "trust" : "replace", hostConfirmation, auth);
     try {
       const id = await request; ticket.current = null;
-      if (!alive.current) { await terminalApi.close(id); return; }
+      if (!alive.current) { await terminalApi("ssh").close(id); return; }
       onConnected(id, { username: auth.username, authMethod: auth.savePassword ? "stored" : auth.method, keyPath: auth.method === "key" ? auth.keyPath : undefined }, host.fingerprint);
     } catch (e) { if (alive.current) { setError(String(e)); setProbe(null); ticket.current = null; if (auth.method === "stored") setMethod("password"); } }
     finally { submitting.current = false; auth.password = ""; auth.passphrase = ""; if (alive.current) setBusy(false); }

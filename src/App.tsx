@@ -199,7 +199,7 @@ export default function App() {
   }
   useEffect(() => {
     let cancelled = false; setStartupError("");
-    void Promise.all([terminalApi.profiles(), getPreferences()]).then(([available, saved]) => {
+    void Promise.all([terminalApi("local").profiles(), getPreferences()]).then(([available, saved]) => {
       if (cancelled) return; if (!available.length) throw new Error("invalid_profile");
       setProfiles(available);
       preferenceSnapshot.current = saved;
@@ -303,12 +303,12 @@ export default function App() {
   async function run(action: () => Promise<void>) { setBusy(true); setStatus(""); setNotice(null); try { await action(); } catch (e) { setStatus(String(e)); } finally { setBusy(false); } }
   function connected(id: string, details: Pick<Session, "username" | "authMethod" | "keyPath">, hostFingerprint: string) {
     setKeyboardTabs(false);
-    if (!sshTarget) { void terminalApi.close(id); return; }
+    if (!sshTarget) { void terminalApi("ssh").close(id); return; }
     const snapshot = { ...sshTarget.session, ...details };
     const tab: TerminalTab = { id: makeId(), title: snapshot.name, sessionId: snapshot.id, kind: "ssh", transportId: id, hostFingerprint, temporary: sshTarget.temporary, fontSize: snapshot.fontSize, connection: snapshot };
     const replaces = sshTarget.replaces;
     const replaced = tabs.find(item => item.id === replaces);
-    if (replaces && !replaced) { void terminalApi.close(id); setSshTarget(null); return; }
+    if (replaces && !replaced) { void terminalApi("ssh").close(id); setSshTarget(null); return; }
     if (replaced) Object.assign(tab, { id: replaced.id, title: replaced.title, pinned: replaced.pinned, color: replaced.color, fontSize: replaced.fontSize });
     const current = catalog.sessions.find(s => s.id === snapshot.id);
     if (sshTarget.temporary) rememberUse(snapshot.id);

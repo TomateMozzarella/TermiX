@@ -192,10 +192,10 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
         return;
       }
       if (command === "open_terminal") return `terminal-${mock.testCalls.length}`;
-      if (command === "read_terminal" && args.id.startsWith("ssh-") && mock.disconnectSsh) {
+      if (command === "read_terminal" && args.transport === "ssh" && mock.disconnectSsh) {
         return Uint8Array.of(2).buffer;
       }
-      if(command==="read_terminal"&&args.id.startsWith("ssh-")&&mock.sshTerminalOutput){const text=mock.sshTerminalOutput;mock.sshTerminalOutput="";return Uint8Array.of(1, ...new TextEncoder().encode(text)).buffer;}
+      if(command==="read_terminal"&&args.transport==="ssh"&&mock.sshTerminalOutput){const text=mock.sshTerminalOutput;mock.sshTerminalOutput="";return Uint8Array.of(1, ...new TextEncoder().encode(text)).buffer;}
       if (command === "read_terminal" && mock.terminalOutput) { const text = mock.terminalOutput; mock.terminalOutput = ""; return Uint8Array.of(1, ...new TextEncoder().encode(text)).buffer; }
       if (command === "read_terminal") return new Promise(resolve => setTimeout(() => resolve(Uint8Array.of(0).buffer), 50));
       if (command === "ssh_probe") return { ticket: "test-ticket", host: "example.test", port: 22, algorithm: "Ed25519", fingerprint: "SHA256:new-test-fingerprint", previousFingerprint: mock.hostStatus === "changed" ? "SHA256:old-test-fingerprint" : null, status: mock.hostStatus };

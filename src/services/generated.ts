@@ -202,6 +202,8 @@ export type TerminalShellProfile = {
   name: string;
 };
 
+export type TerminalTransport = "local" | "ssh";
+
 export type TunnelsConfig = {
   direction: string;
   bindIp: string;
@@ -258,7 +260,7 @@ export type WorkspaceWorkspace = {
 
 export interface Commands {
   choose_editor: { args: undefined; result: string | null };
-  close_terminal: { args: { id: string }; result: void };
+  close_terminal: { args: { id: string; transport: TerminalTransport }; result: void };
   create_session_shortcut: { args: { id: string }; result: void };
   delete_folder: { args: { id: string }; result: ModelsCatalog };
   delete_session: { args: { id: string }; result: void };
@@ -291,10 +293,10 @@ export interface Commands {
   pick_session_import: { args: undefined; result: ModelsCatalog | null };
   pick_snippet_import: { args: undefined; result: SnippetsLibrary | null };
   ping_session: { args: { id: string }; result: PingPingResult };
-  read_terminal: { args: { id: string }; result: ArrayBuffer };
+  read_terminal: { args: { id: string; transport: TerminalTransport }; result: ArrayBuffer };
   read_terminal_clipboard: { args: undefined; result: string };
   reload_catalog: { args: undefined; result: ModelsCatalog };
-  resize_terminal: { args: { id: string; cols: number; rows: number }; result: void };
+  resize_terminal: { args: { id: string; transport: TerminalTransport; cols: number; rows: number }; result: void };
   save_folder: { args: { folder: ModelsFolder }; result: ModelsCatalog };
   save_preferences: { args: { preferences: PreferencesPreferences; expected?: PreferencesPreferences | null }; result: PreferencesPreferences };
   save_session: { args: { session: ModelsSession }; result: ModelsSession };
@@ -335,6 +337,6 @@ export interface Commands {
   update_install: { args: { version: string }; result: void };
   update_notify: { args: { version: string }; result: boolean };
   update_progress: { args: undefined; result: UpdatesDownloadStatus | null };
-  write_terminal: { args: { id: string; data: Array<number> }; result: void };
+  write_terminal: { args: { id: string; transport: TerminalTransport; data: Array<number> }; result: void };
   write_terminal_clipboard: { args: { text: string }; result: void };
 }

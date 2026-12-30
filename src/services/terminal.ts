@@ -1,4 +1,5 @@
 import { invoke } from "./ipc";
+import type { TerminalTransport } from "./generated";
 
 export type { TerminalShellProfile as ShellProfile } from "./generated";
 export type TerminalOutput =
@@ -25,16 +26,16 @@ export function decodeTerminalOutput(buffer: ArrayBuffer): TerminalOutput {
   throw new Error("Invalid terminal response");
 }
 
-export const terminalApi = {
+export const terminalApi = (transport: TerminalTransport) => ({
   profiles: () => invoke("terminal_profiles"),
   open: (profile: string, cols: number, rows: number) => invoke("open_terminal", { profile, cols, rows }),
-  read: (id: string) => invoke("read_terminal", { id }).then(decodeTerminalOutput),
-  write: (id: string, data: number[]) => invoke("write_terminal", { id, data }),
-  resize: (id: string, cols: number, rows: number) => invoke("resize_terminal", { id, cols, rows }),
-  close: (id: string) => invoke("close_terminal", { id }),
-};
+  read: (id: string) => invoke("read_terminal", { id, transport }).then(decodeTerminalOutput),
+  write: (id: string, data: number[]) => invoke("write_terminal", { id, transport, data }),
+  resize: (id: string, cols: number, rows: number) => invoke("resize_terminal", { id, transport, cols, rows }),
+  close: (id: string) => invoke("close_terminal", { id, transport }),
+});
 
-export type TerminalApi = typeof terminalApi;
+export type TerminalApi = ReturnType<typeof terminalApi>;
 
 // Separate the asynchronous process lifecycle from React. A tab can unmount
 // while startup is pending (including React StrictMode); the late PTY is closed.

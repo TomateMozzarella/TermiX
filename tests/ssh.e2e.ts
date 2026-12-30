@@ -27,8 +27,8 @@ test("password fields clear during authentication, no credentials enter preferen
   await page.getByLabel("Password", { exact: true }).fill("test-only-sensitive-value"); await page.evaluate(() => { (window as any).sshDelay = true; }); await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
   expect(await page.evaluate(() => localStorage.getItem("test-preferences"))).toBeNull();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click(); await page.evaluate(() => (window as any).resolveSsh("ssh-late-result"));
-  await expect.poll(() => page.evaluate(() => (window as any).testCalls.some((c: any) => c.command === "close_terminal" && c.args.id === "ssh-late-result"))).toBe(true);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click(); await page.evaluate(() => (window as any).resolveSsh("late-result"));
+  await expect.poll(() => page.evaluate(() => (window as any).testCalls.some((c: any) => c.command === "close_terminal" && c.args.id === "late-result" && c.args.transport === "ssh"))).toBe(true);
 });
 
 for (const status of ['known', 'changed'] as const) {

@@ -55,7 +55,9 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
     });
     setEnded(false);
     let alive = true;
-    const api = tab.transportId ? { ...terminalApi, open: async () => tab.transportId! } : terminalApi;
+    const api = terminalApi(tab.kind);
+    const transportId = tab.transportId;
+    if (tab.kind === "ssh" && transportId) api.open = async () => transportId;
     const connection = connectTerminal(api, tab.profile ?? "powershell",
       terminal.cols, terminal.rows,
       bytes => new Promise<void>(resolve => { if (alive) terminal.write(bytes, resolve); else resolve(); }),

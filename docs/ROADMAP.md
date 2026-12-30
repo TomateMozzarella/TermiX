@@ -53,7 +53,7 @@ The release job signs the exact tested NSIS EXE, binds the signature to the vers
 
 - Compare the existing libssh2 transport with a `russh` and Tokio prototype using repeatable Windows tests for SSH startup, terminal output, SFTP browsing and tunnel contention. Treat adoption as conditional on interoperability, cancellation and reproducible improvements.
 - Keep the terminal and SFTP usable when a tunnel channel or listener times out. Test forwarding in both directions, timeout isolation, concurrent traffic, cancellation and reconnect. Address tunnel polling and shared-session contention within that work.
-- Replace string-prefix terminal routing with typed transport identifiers. Evaluate bounded binary push channels with backpressure and detached-window lifecycle coverage alongside the existing pull implementation.
+- Terminal read, write, resize and close now use an explicit local or SSH transport in the generated IPC contract on `main`. Evaluate bounded binary push channels with backpressure and detached-window lifecycle coverage alongside the existing pull implementation.
 
 - Evaluate Inno Setup as a possible alternative to NSIS. Test the upgrade from an existing NSIS installation, profile preservation and compatibility with signed in-app updates and restart.
 
