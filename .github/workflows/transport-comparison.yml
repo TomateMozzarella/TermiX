@@ -1,0 +1,57 @@
+name: Compare Windows SSH transports
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'experiments/ssh-transport/**'
+      - '.github/workflows/transport-comparison.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the isolated comparison client
+        run: cargo build --release --manifest-path experiments/ssh-transport/Cargo.toml
+      - name: Exercise both backends against the same loopback fixture
+        shell: pwsh
+        run: |
+          python -m pip install paramiko
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TERMIX_SSH_TEST_DIR = Join-Path $env:RUNNER_TEMP 'transport-fixture'
+          $env:TERMIX_SSH_TEST_PORT = '22222'
+          $directory = $env:TERMIX_SSH_TEST_DIR
+          New-Item -ItemType Directory -Force $directory | Out-Null
+          $server = Start-Process python -ArgumentList @('scripts/ssh-test-server.py', '--directory', ('"' + $directory + '"'), '--port', $env:TERMIX_SSH_TEST_PORT) -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $directory 'server.err')
+          try {
+            $deadline = (Get-Date).AddSeconds(30)
+            while (!(Test-Path (Join-Path $directory 'ready'))) {
+              if ($server.HasExited -or (Get-Date) -ge $deadline) { throw 'SSH comparison fixture did not start' }
+              Start-Sleep -Milliseconds 100
+            }
+            & ./experiments/ssh-transport/target/release/termix-transport-comparison.exe | Tee-Object -FilePath 'transport-comparison.csv'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $samples = Import-Csv 'transport-comparison.csv'
+            if (@($samples).Count -ne 10) { throw 'Incomplete transport comparison' }
+            'Loopback transport timings in microseconds' >> $env:GITHUB_STEP_SUMMARY
+            ' ' >> $env:GITHUB_STEP_SUMMARY
+            '~~~csv' >> $env:GITHUB_STEP_SUMMARY
+            Get-Content 'transport-comparison.csv' >> $env:GITHUB_STEP_SUMMARY
+            '~~~' >> $env:GITHUB_STEP_SUMMARY
+          } finally {
+            if (!$server.HasExited) { $server.Kill(); $server.WaitForExit() }
+            Get-Content (Join-Path $directory 'server.err')
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-ssh-transport-comparison
+          path: |
+            transport-comparison.csv
+            experiments/ssh-transport/Cargo.lock
+          if-no-files-found: error

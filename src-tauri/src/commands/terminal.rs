@@ -84,6 +84,9 @@ fn encode_output(output: Output) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauri::ipc::{Channel, InvokeResponseBody};
+    use tokio::sync::mpsc;
+
     #[test]
     fn binary_output_preserves_bytes_and_status() {
         assert_eq!(encode_output(Output::Pending), vec![0]);
@@ -91,6 +94,38 @@ mod tests {
         assert_eq!(encode_output(Output::Exit { code: None }), vec![2]);
         assert_eq!(encode_output(Output::Exit {code: Some(0x12345678)}), vec![2, 0x78, 0x56, 0x34, 0x12]);
         assert_eq!(encode_output(Output::Error {message: "SSH failed".into()}), b"\x03SSH failed");
+    }
+
+    #[tokio::test]
+    async fn binary_push_prototype_waits_for_the_consumer_and_stops_when_it_detaches() {
+        let (output_tx, mut output_rx) = mpsc::channel(1);
+        let (ack_tx, mut ack_rx) = mpsc::channel(1);
+        let channel = Channel::<InvokeResponseBody>::new(move |message| {
+            output_tx.try_send(message).map_err(|error| {
+                tauri::Error::Io(std::io::Error::other(error.to_string()))
+            })
+        });
+        let packets = [vec![1, 0, 0xe2, 0x82], vec![1, 0xac, 255], vec![2]];
+        let producer = tokio::spawn(async move {
+            for packet in packets {
+                channel.send(InvokeResponseBody::Raw(packet)).unwrap();
+                if ack_rx.recv().await.is_none() {
+                    return;
+                }
+            }
+        });
+        assert!(matches!(output_rx.recv().await, Some(InvokeResponseBody::Raw(bytes)) if bytes == [1, 0, 0xe2, 0x82]));
+        assert!(matches!(output_rx.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
+        ack_tx.send(()).await.unwrap();
+        assert!(matches!(output_rx.recv().await, Some(InvokeResponseBody::Raw(bytes)) if bytes == [1, 0xac, 255]));
+        // A detached consumer releases its acknowledgement sender. Output
+        // remains bounded and the old producer exits without sending more.
+        drop(ack_tx);
+        tokio::time::timeout(std::time::Duration::from_secs(1), producer)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(output_rx.recv().await.is_none());
     }
 }
 

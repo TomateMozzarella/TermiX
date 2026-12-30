@@ -14,6 +14,7 @@ root.mkdir(parents=True, exist_ok=True)
 host_path = root / 'fixture-host-key'
 host_path.write_bytes(Ed25519PrivateKey.generate().private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()))
 host_key = paramiko.Ed25519Key.from_private_key_file(str(host_path))
+(root / 'host-key.pub').write_text(host_key.get_name() + ' ' + host_key.get_base64(), encoding='ascii')
 user_key = paramiko.RSAKey.generate(2048)
 user_key.write_private_key_file(str(root / 'user-key.pem'), password='fixture-only')
 user_key.write_private_key_file(str(root / 'agent-key.pem'))
