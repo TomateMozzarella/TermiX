@@ -45,6 +45,11 @@ pub fn save(host: &str, port: u16, username: &str, password: &str) -> Result<(),
     let mut name = target(host, port, username);
     let mut user: Vec<u16> = username.encode_utf16().chain(Some(0)).collect();
     let mut endpoint = wide(&format!("[{host}]:{port}"));
+    // The label is optional. Its Windows limit is lower than the maximum
+    // supported length of a host plus port, so it must never block saving.
+    if endpoint.len() > CRED_MAX_STRING_LENGTH as usize + 1 {
+        endpoint = vec![0];
+    }
     let mut secret = Zeroizing::new(password.encode_utf16().collect::<Vec<u16>>());
     if secret.len() * 2 > 2560 {
         return Err("vault_failed".into());
