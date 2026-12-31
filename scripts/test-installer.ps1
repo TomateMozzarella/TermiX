@@ -63,6 +63,7 @@ New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 $seed = @{
  'sessions.json' = '{"schemaVersion":2,"revision":1,"folders":[{"id":"retained-folder","name":"Operations"}],"sessions":[{"id":"retained-session","name":"Keep this server","kind":"ssh","host":"example.test","port":22,"username":"test","group":"retained-folder","favorite":true,"authMethod":"stored","sftpStart":"/opt","sftpFollow":false},{"id":"retained-local","name":"Keep this shell","kind":"local","host":"","port":22,"username":"","group":"","fontSize":18}]}'
  'preferences.json' = '{"schemaVersion":2,"setupVersion":2,"setupComplete":true,"defaultShell":"powershell","fontSize":15,"language":"en","theme":"dark","accent":"#71c9bd","editor":"integrated","editorPath":"","uiScale":100}'
+ 'workspace.json' = '{"schemaVersion":1,"tabs":[{"sessionId":"retained-session","profile":null,"pinned":true,"color":"#71c9bd"},{"sessionId":"retained-local","profile":null,"pinned":false,"color":null}],"active":0,"sidebarWidth":310,"filesWidth":390,"verticalSplit":true,"splitLayout":{"tabs":[0,1],"column":50,"columnSecond":0,"row":50}}'
  'known-hosts.json' = '{}'
  'commands.json' = '{"schemaVersion":1,"entries":[{"id":"92111111-1111-4111-8111-111111111111","name":"Keep command","text":"echo keep"}]}'
 }
