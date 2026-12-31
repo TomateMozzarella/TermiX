@@ -164,6 +164,32 @@ test('workspace restore waits for the session catalog and drops deleted referenc
   expect(await page.evaluate(() => (window as any).testCalls.some((call: {command: string}) => call.command === "ssh_open"))).toBe(false);
 });
 
+test('shows the terminal menu focus ring only after arrow navigation', async ({page}) => {
+  await mockDesktop(page, true);
+  await page.goto('/');
+  await page.getByRole('button', {name: 'New tab', exact: true}).click();
+  const terminal = page.locator('.terminal-host');
+  const menu = page.getByRole('menu');
+  const copy = menu.getByRole('menuitem', {name: 'Copy', exact: true});
+  const copyAll = menu.getByRole('menuitem', {name: 'Copy all', exact: true});
+
+  await terminal.click({button: 'right'});
+  await expect(copy).toBeFocused();
+  await expect(copy).toHaveCSS('outline-style', 'none');
+  await page.keyboard.press('ArrowDown');
+  await expect(copyAll).toBeFocused();
+  await expect(copyAll).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('ArrowUp');
+  await expect(copy).toBeFocused();
+  await expect(copy).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  await terminal.click({button: 'right'});
+  await expect(copy).toBeFocused();
+  await expect(copy).toHaveCSS('outline-style', 'none');
+});
+
 test('uses the same remembered clipboard consent for menu paste and Ctrl+V', async ({page}) => {
  await page.emulateMedia({colorScheme: 'dark'});
  await mockDesktop(page, true);

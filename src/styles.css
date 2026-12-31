@@ -486,6 +486,8 @@ input[type="checkbox"]:disabled { cursor: default; opacity: 0.5; }
 .settings-tablist button { position: relative; z-index: 1; background: transparent; border-color: transparent; color: var(--muted); }
 .settings-tablist button:hover, .settings-tablist button[aria-selected="true"] { background: transparent; color: var(--fg); }
 .anchored-context-menu { animation: context-menu-enter 120ms ease-out; }
+.anchored-context-menu[data-keyboard-navigation="false"] button:focus-visible { outline: none; }
+.anchored-context-menu[data-keyboard-navigation="true"] button:focus { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 @keyframes context-menu-enter {
   from { opacity: 0; transform: scale(0.97); }
   to { opacity: 1; transform: scale(1); }

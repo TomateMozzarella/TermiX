@@ -3729,7 +3729,7 @@ dependencies = [
 
 [[package]]
 name = "termix"
-version = "0.16.1"
+version = "0.17.0"
 dependencies = [
  "base64 0.22.1",
  "libc",
