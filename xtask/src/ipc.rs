@@ -24,6 +24,8 @@ struct Serde {
     skip: bool,
     omit_none: bool,
     default: bool,
+    from: Option<String>,
+    into: Option<String>,
 }
 
 fn serde(attrs: &[Attribute]) -> Result<Serde> {
@@ -48,6 +50,10 @@ fn serde(attrs: &[Attribute]) -> Result<Serde> {
                 if meta.input.peek(syn::Token![=]) {
                     let _: syn::LitStr = meta.value()?.parse()?;
                 }
+            } else if meta.path.is_ident("from") {
+                result.from = Some(meta.value()?.parse::<syn::LitStr>()?.value());
+            } else if meta.path.is_ident("into") {
+                result.into = Some(meta.value()?.parse::<syn::LitStr>()?.value());
             } else if !meta.path.is_ident("deny_unknown_fields") {
                 return Err(meta.error("unsupported IPC serde attribute"));
             }
@@ -196,6 +202,16 @@ impl Contract {
             Item::Struct(item) => {
                 ensure!(item.generics.params.is_empty(), "generic IPC type {name}");
                 let container = serde(&item.attrs)?;
+                if let Some(wire_type) = container.from.or_else(|| container.into.clone()) {
+                    if let Some(into) = container.into {
+                        ensure!(wire_type == into, "asymmetric IPC conversion on {name}");
+                    }
+                    let wire: Type = syn::parse_str(&wire_type)
+                        .with_context(|| format!("invalid IPC conversion on {name}"))?;
+                    let rhs = self.ty(&wire, module)?;
+                    self.exported.insert(key.clone(), format!("export type {exported} = {rhs};\n\n"));
+                    return Ok(exported);
+                }
                 let Fields::Named(fields) = item.fields else {
                     bail!("unsupported IPC struct {name}");
                 };

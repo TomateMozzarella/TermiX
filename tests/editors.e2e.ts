@@ -288,3 +288,28 @@ test('successful Ctrl+S or button save refreshes the current SFTP folder and hon
  await expect(dialog).toBeVisible();
  expect(await refreshCount()).toBe(before);
 });
+
+test("editor context menu and middle-click close preserve unsaved changes until confirmation", async ({page}) => {
+  await connected(page);
+  await page.getByRole("button", {name: "Edit: hello.txt"}).click();
+  const dialog = page.getByRole("dialog", {name: "TermiX Editor"});
+  const path = dialog.getByLabel("Remote file path");
+  await path.fill("/home/test/second.txt");
+  await path.press("Enter");
+  await expect(dialog.getByRole("tab", {name: "second.txt"})).toBeVisible();
+  await dialog.locator(".monaco-host:visible .view-line").first().click({button: "right"});
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", {name: "Replace", exact: true})).toBeVisible();
+  await menu.getByRole("menuitem", {name: "Select all", exact: true}).click();
+  await page.keyboard.type("edited");
+  const second = dialog.getByRole("tab", {name: "second.txt •"});
+  await expect(second).toBeVisible();
+  await second.click({button: "middle"});
+  const confirm = page.getByRole("dialog", {name: "Confirm changes"});
+  await confirm.getByRole("button", {name: "Cancel", exact: true}).last().click();
+  await expect(second).toBeVisible();
+  await second.click({button: "middle"});
+  await confirm.getByRole("button", {name: "Confirm", exact: true}).click();
+  await expect(second).toBeHidden();
+  await expect(dialog.getByRole("tab", {name: "hello.txt", exact: true})).toBeVisible();
+});

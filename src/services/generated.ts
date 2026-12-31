@@ -42,6 +42,18 @@ export type LocalFilesListing = {
   entries: Array<LocalFilesEntry>;
 };
 
+export type MaintenanceEntry = {
+  id: string;
+  kind: MaintenanceEntryKind;
+  endpoint: string;
+  detail: string;
+  inUse: boolean;
+};
+
+export type MaintenanceEntryKind = "credential" | "hostKey";
+
+export type ModelsAuthMethod = "agent" | "password" | "stored" | "key";
+
 export type ModelsCatalog = {
   schemaVersion: number;
   revision?: number;
@@ -54,6 +66,8 @@ export type ModelsFolder = {
   name: string;
 };
 
+export type ModelsFolderReference = string;
+
 export type ModelsSession = {
   id: string;
   name: string;
@@ -61,8 +75,8 @@ export type ModelsSession = {
   host: string;
   port: number;
   username: string;
-  group: string;
-  authMethod?: string;
+  group: ModelsFolderReference;
+  authMethod?: ModelsAuthMethod;
   keyPath?: string;
   favorite?: boolean;
   lastUsed?: number;
@@ -146,10 +160,10 @@ export type SftpListing = {
 export type SftpProgress = {
   id: string;
   name: string;
-  direction: string;
+  direction: SftpTransferDirection;
   bytes: number;
   total: number;
-  state: string;
+  state: SftpTransferState;
   error: string | null;
   skippedLinks: number;
   conflict: SftpUploadConflict | null;
@@ -160,6 +174,10 @@ export type SftpQueueSnapshot = {
   queued: Array<SftpProgress>;
   recent: Array<SftpProgress>;
 };
+
+export type SftpTransferDirection = "upload" | "download" | "delete";
+
+export type SftpTransferState = "queued" | "running" | "paused" | "done" | "cancelled" | "failed";
 
 export type SftpUploadConflict = {
   id: string;
@@ -181,7 +199,7 @@ export type SnippetsSnippet = {
 
 export type SshAuth = {
   username: string;
-  method: string;
+  method: ModelsAuthMethod;
   password?: string;
   keyPath?: string;
   passphrase?: string;
@@ -206,21 +224,25 @@ export type TerminalShellProfile = {
 export type TerminalTransport = "local" | "ssh";
 
 export type TunnelsConfig = {
-  direction: string;
+  direction: TunnelsDirection;
   bindIp: string;
   bindPort: number;
   targetHost: string;
   targetPort: number;
 };
 
+export type TunnelsDirection = "local" | "remote";
+
 export type TunnelsInfo = {
   id: string;
   sshId: string;
   config: TunnelsConfig;
-  state: string;
+  state: TunnelsState;
   connections: number;
   error: string | null;
 };
+
+export type TunnelsState = "running" | "stopped";
 
 export type UpdatesDownloadStatus = {
   state: string;
@@ -323,9 +345,11 @@ export interface Commands {
   sftp_upload_folder: { args: { id: string; directory: string; overwrite: boolean; conflictPolicy?: string | null }; result: string | null };
   ssh_cancel: { args: { ticket: string }; result: void };
   ssh_forget_password: { args: { host: string; port: number; username: string }; result: void };
+  ssh_maintenance_entries: { args: undefined; result: Array<MaintenanceEntry> };
   ssh_monitor: { args: { id: string }; result: MonitorSample };
   ssh_open: { args: { ticket: string; decision: string; confirmation: string; auth: SshAuth; cols: number; rows: number }; result: string };
   ssh_probe: { args: { host: string; port: number }; result: SshProbe };
+  ssh_remove_maintenance_entry: { args: { kind: MaintenanceEntryKind; id: string; detail: string }; result: void };
   take_launch_session: { args: undefined; result: ModelsSession | null };
   terminal_profiles: { args: undefined; result: Array<TerminalShellProfile> };
   touch_session: { args: { id: string }; result: ModelsCatalog };

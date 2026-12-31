@@ -17,7 +17,9 @@ import { remoteText, type RemoteKey } from "./remoteText";
 import type { Language } from "./i18n";
 import { Modal, useConfirmation } from "./Modal";
 import { EditorSearch, type SearchMode } from "./EditorSearch";
+import { useEditorContext } from "./EditorContext";
 import { X } from "lucide-react";
+const editorScrollbar = {verticalScrollbarSize: 10, horizontalScrollbarSize: 10, vertical: "auto", horizontal: "auto"} as const;
 monaco.languages.json.jsonDefaults.setDiagnosticsOptions({validate: false, enableSchemaRequest: false, schemas: []});
 function applyEditorTheme(theme: "light" | "dark") {
   const dark = theme === "dark";
@@ -48,10 +50,11 @@ export function OutputEditor({ title, text, language, theme, onClose }: { title:
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>();
   const de = language === "de";
-  const [search, setSearch] = useState(false);
+  const [search, setSearch] = useState<SearchMode | null>(null);
+  const context = useEditorContext(language, setSearch);
   useEffect(() => {
     const view = monaco.editor.create(host.current!, {
-      value: text, language: "plaintext", readOnly: true, automaticLayout: true,
+      value: text, language: "plaintext", readOnly: true, automaticLayout: true, contextmenu: false, scrollbar: editorScrollbar,
       minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: 15,
     });
     editor.current = view;
@@ -63,10 +66,11 @@ export function OutputEditor({ title, text, language, theme, onClose }: { title:
     footer={<span>{de ? "Schreibgeschützte Momentaufnahme" : "Read-only snapshot"}</span>}>
     
     <div className="editor-tools">
-    <button className="btn secondary" onClick={() => setSearch(true)}>{de ? "Suchen" : "Find"}</button></div>
-    {search && <EditorSearch mode="find" editor={editor.current} revision={text} language={language} readOnly onClose={() => setSearch(false)}/>}
+    <button className="btn secondary" onClick={() => setSearch("find")}>{de ? "Suchen" : "Find"}</button></div>
+    {search && <EditorSearch mode={search} editor={editor.current} revision={text} language={language} readOnly onClose={() => setSearch(null)}/>}
     
-    <div ref={host} className="monaco-host"/>
+    <div ref={host} className="monaco-host" onContextMenu={event => context.open(event, editor.current, true)}/>
+    {context.menu}{context.notice}
   </Modal>;
 }
 
@@ -79,6 +83,9 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
   const [wrap, setWrap] = useState(false);
   const [fullscreen, setFullscreen] = useState(false), [compare, setCompare] = useState(false), [originalToken, setOriginal] = useState(""), [modifiedToken, setModified] = useState("");
   const diffHost = useRef<HTMLDivElement>(null);
+  const diffEditor = useRef<monaco.editor.IStandaloneDiffEditor>();
+  const context = useEditorContext(language, showSearch);
+  const diffContext = useEditorContext(language);
   const host = useRef<HTMLDivElement>(null), editor = useRef<monaco.editor.IStandaloneCodeEditor>(), live = useRef(true), current = useRef(docs); current.current = docs;
   const saveAction = useRef(() => {});
   const saving = useRef(false);
@@ -168,11 +175,11 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
       if (live.current) setBusy(false);
     }
   }
-  useEffect(() => { live.current = true; editor.current = monaco.editor.create(host.current!, { automaticLayout: true, scrollbar: {verticalScrollbarSize: 8, horizontalScrollbarSize: 8}, fontSize: 15, minimap: { enabled: false }, scrollBeyondLastLine: false, theme: theme === "dark" ? "vs-dark" : "vs", model: null }); editor.current.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveAction.current()); return () => { live.current = false; editor.current?.dispose(); for (const d of current.current) { d.model?.dispose(); if (!d.local && !d.external) void editorApi.close(id, d.token).catch(() => {}); } }; }, [id]);
+  useEffect(() => { live.current = true; editor.current = monaco.editor.create(host.current!, { automaticLayout: true, contextmenu: false, scrollbar: editorScrollbar, fontSize: 15, minimap: { enabled: false }, scrollBeyondLastLine: false, theme: theme === "dark" ? "vs-dark" : "vs", model: null }); editor.current.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveAction.current()); return () => { live.current = false; editor.current?.dispose(); for (const d of current.current) { d.model?.dispose(); if (!d.local && !d.external) void editorApi.close(id, d.token).catch(() => {}); } }; }, [id]);
   useEffect(() => { applyEditorTheme(theme); }, [theme]);
   useEffect(() => { const selected = docs.find(d => d.token === active); editor.current?.setModel(selected?.model ?? null); editor.current?.updateOptions({readOnly: !!selected?.local}); setSearch(null); editor.current?.focus(); }, [active]);
   useCloseGuard(()=>current.current.some(d=>d.text!==d.saved||d.external)?tr("Close TermiX and discard unsaved editor buffers?","TermiX schließen und ungespeicherte Editor-Inhalte verwerfen?"):null);
-  useEffect(() => { if (!compare || !diffHost.current) return; const original = docs.find(d => d.token === originalToken)?.model, modified = docs.find(d => d.token === modifiedToken)?.model; if (!original || !modified) return; const diff = monaco.editor.createDiffEditor(diffHost.current, { automaticLayout: true, readOnly: true, originalEditable: false, renderSideBySide: true, scrollbar: {verticalScrollbarSize: 8, horizontalScrollbarSize: 8}, minimap: { enabled: false } }); diff.setModel({ original, modified }); return () => diff.dispose(); }, [compare, originalToken, modifiedToken, docs.length]);
+  useEffect(() => { if (!compare || !diffHost.current) return; const original = docs.find(d => d.token === originalToken)?.model, modified = docs.find(d => d.token === modifiedToken)?.model; if (!original || !modified) return; const diff = monaco.editor.createDiffEditor(diffHost.current, { automaticLayout: true, readOnly: true, originalEditable: false, renderSideBySide: true, contextmenu: false, scrollbar: editorScrollbar, minimap: { enabled: false } }); diffEditor.current = diff; diff.setModel({ original, modified }); return () => { diffEditor.current = undefined; diff.dispose(); }; }, [compare, originalToken, modifiedToken, docs.length]);
   useEffect(() => { setPath(initialPath); if (initialPath) open(initialPath); }, [id, request]);
   useEffect(() => { editor.current?.updateOptions({ wordWrap: wrap ? "on" : "off" }); }, [wrap]);
   useEffect(() => { if (visible) { editor.current?.layout(); editor.current?.focus(); } }, [visible]);
@@ -249,7 +256,19 @@ export function EditorDialog({ id, initialPath, request, visible, onHide, onSave
   {compare && <div className="editor-compare-controls"><label>{tr("Original", "Original")}<span className="editor-select"><ChevronDown size={16}/><select aria-label={tr("Original", "Original")} value={originalToken} onChange={e => setOriginal(e.target.value)}>{docs.map(d => <option key={d.token} disabled={d.token === modifiedToken} value={d.token}>{d.path}</option>)}</select></span></label><label>{tr("Compare with", "Vergleichen mit")}<span className="editor-select"><ChevronDown size={16}/><select aria-label={tr("Compare with", "Vergleichen mit")} value={modifiedToken} onChange={e => setModified(e.target.value)}>{docs.map(d => <option key={d.token} disabled={d.token === originalToken} value={d.token}>{d.path}</option>)}</select></span></label><button className="icon-button" aria-label={tr("Swap files", "Dateien tauschen")} title={tr("Swap files", "Dateien tauschen")} onClick={() => { setOriginal(modifiedToken); setModified(originalToken); }}><ArrowLeftRight size={17}/></button></div>}
     <form className="editor-path" onSubmit={e => { e.preventDefault(); if (!busy) void open(path); }}>{id && <><input aria-label={tr("Remote file path", "Entfernter Dateipfad")} value={path} onChange={e => setPath(e.target.value)}/>
     <button className="btn secondary" disabled={busy}>{tr("Open file", "Datei öffnen")}</button></>}<button type="button" className="btn secondary" disabled={busy} onClick={() => void openLocal()}><FolderOpen size={16}/>{tr("Open local file", "Lokale Datei öffnen")}</button></form>
-    <div className="editor-tabs" role="tablist">{docs.map(d => <div key={d.token}><button role="tab" aria-selected={active === d.token} onClick={() => { if (!d.local) setPath(d.path); setActive(d.token); }} title={d.path}>{d.path.split(/[/\\]/).pop()}{dirty(d) ? " •" : ""}</button><button className="icon-button" aria-label={`${tr("Close file", "Datei schließen")}: ${d.path}`} disabled={busy} onClick={() => closeDocument(d.token)}><X size={15}/></button></div>)}</div>{search && !compare && document && <EditorSearch mode={search} editor={editor.current} revision={document.token + "\0" + document.text} readOnly={document.local} documents={docs} language={language} onClose={() => setSearch(null)}/>}
-    <div ref={diffHost} className="monaco-host" style={{ display: compare ? "block" : "none" }}/>
-    <div ref={host} className="monaco-host" style={{ display: compare ? "none" : "block" }}/></Modal>{confirmation.dialog}</div>;
+    <div className="editor-tabs" role="tablist">{docs.map(d => <div key={d.token} onMouseDown={event => {
+      if (event.button === 1) event.preventDefault();
+    }} onAuxClick={event => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      void closeDocument(d.token);
+    }}><button role="tab" aria-selected={active === d.token} onClick={() => { if (!d.local) setPath(d.path); setActive(d.token); }} title={d.path}>{d.path.split(/[/\\]/).pop()}{dirty(d) ? " •" : ""}</button><button className="icon-button" aria-label={`${tr("Close file", "Datei schließen")}: ${d.path}`} disabled={busy} onClick={() => closeDocument(d.token)}><X size={15}/></button></div>)}</div>{search && !compare && document && <EditorSearch mode={search} editor={editor.current} revision={document.token + "\0" + document.text} readOnly={document.local} documents={docs} language={language} onClose={() => setSearch(null)}/>}
+    <div ref={diffHost} className="monaco-host" style={{ display: compare ? "block" : "none" }} onContextMenu={event => {
+      const original = diffEditor.current?.getOriginalEditor();
+      const view = original?.getDomNode()?.contains(event.target as Node) ? original : diffEditor.current?.getModifiedEditor();
+      diffContext.open(event, view, true);
+    }}/>
+    <div ref={host} className="monaco-host" style={{ display: compare ? "none" : "block" }}
+      onContextMenu={event => context.open(event, editor.current, !document || !!document.local || busy)}/>
+    {compare ? <>{diffContext.menu}{diffContext.notice}</> : <>{context.menu}{context.notice}</>}</Modal>{confirmation.dialog}</div>;
 }

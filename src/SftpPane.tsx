@@ -1,3 +1,4 @@
+import { errorCode } from "./services/ipc";
 import { useEffect, useRef, useState } from "react";
 import { sftpApi, type Entry, type Listing, type LocalListing, type ConflictPolicy } from "./services/sftp";
 import type { Commands } from "./services/generated";
@@ -99,7 +100,7 @@ export function SftpPane({
         setProcessFolder(current => current?.path === path ? current : {path});
       } catch (error) {
         if (!active) return;
-        if (error !== "sftp_busy") {
+        if (errorCode(error) !== "sftp_busy") {
           setProcessUnavailable(true);
           return;
         }
@@ -119,7 +120,7 @@ export function SftpPane({
         try {
           result = await sftpApi.list({ id, path, details });
         } catch (error) {
-          if (error !== "sftp_busy" || attempt >= 19) throw error;
+          if (errorCode(error) !== "sftp_busy" || attempt >= 19) throw error;
           await new Promise(resolve => setTimeout(resolve, 150));
           continue;
         }

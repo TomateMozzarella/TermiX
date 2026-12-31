@@ -12,10 +12,24 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    Local,
+    Remote,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Running,
+    Stopped,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {
-    pub direction: String,
+    pub direction: Direction,
     pub bind_ip: String,
     pub bind_port: u16,
     pub target_host: String,
@@ -27,7 +41,7 @@ pub struct Info {
     pub id: String,
     pub ssh_id: String,
     pub config: Config,
-    pub state: String,
+    pub state: State,
     pub connections: usize,
     pub error: Option<String>,
 }
@@ -48,13 +62,12 @@ pub struct Tunnels {
 fn validate(c: &mut Config) -> Result<IpAddr, String> {
     let ip: IpAddr = c.bind_ip.parse().map_err(|_| "tunnel_invalid")?;
     if !ip.is_loopback()
-        || !matches!(c.direction.as_str(), "local" | "remote")
         || c.target_port == 0
     {
         return Err("tunnel_invalid".into());
     }
     c.target_host = crate::ssh::validate_endpoint(&c.target_host, c.target_port)?;
-    if c.direction == "remote" && c.target_host.parse::<IpAddr>().is_err() {
+    if c.direction == Direction::Remote && c.target_host.parse::<IpAddr>().is_err() {
         return Err("tunnel_target_ip".into());
     }
     Ok(ip)
@@ -125,7 +138,7 @@ impl Tunnels {
         }
         drop(entries);
         let transport = terminal.open_forwarding()?;
-        let bound = if config.direction == "local" {
+        let bound = if config.direction == Direction::Local {
             let listener = TcpListener::bind(SocketAddr::new(ip, config.bind_port))
                 .map_err(|_| "tunnel_bind")?;
             listener.set_nonblocking(true).map_err(|_| "tunnel_bind")?;
@@ -149,7 +162,7 @@ impl Tunnels {
             id: uuid::Uuid::new_v4().to_string(),
             ssh_id,
             config,
-            state: "running".into(),
+            state: State::Running,
             connections: 0,
             error: None,
         };
@@ -185,7 +198,7 @@ impl Tunnels {
                         }
                         i.connections = t.peers.load(Ordering::Acquire);
                         if t.terminal.is_closed() {
-                            i.state = "stopped".into()
+                            i.state = State::Stopped
                         }
                         Some(i)
                     })
@@ -299,7 +312,7 @@ fn listen(t: Arc<Tunnel>, mut listener: Bound, config: Config) {
     t.stop.store(true, Ordering::Release);
     t.transport.close();
     if let Ok(mut i) = t.info.lock() {
-        i.state = "stopped".into();
+        i.state = State::Stopped;
     }
     // The dedicated connection shutdown also releases any remote listener.
 }
@@ -451,7 +464,7 @@ mod tests {
     #[test]
     fn forwarding_is_explicit_and_loopback_bound() {
         let mut c = super::Config {
-            direction: "local".into(),
+            direction: Direction::Local,
             bind_ip: "0.0.0.0".into(),
             bind_port: 0,
             target_host: "example.test".into(),
@@ -460,7 +473,7 @@ mod tests {
         assert!(super::validate(&mut c).is_err());
         c.bind_ip = "127.0.0.1".into();
         assert!(super::validate(&mut c).is_ok());
-        c.direction = "remote".into();
+        c.direction = Direction::Remote;
         assert!(super::validate(&mut c).is_err());
         c.target_host = "127.0.0.1".into();
         assert!(super::validate(&mut c).is_ok());

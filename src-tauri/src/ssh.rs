@@ -1,6 +1,6 @@
 //! SSH uses libssh2 exclusively in Rust. Host verification precedes all
 //! authentication. No remote command is assembled or passed to a local shell.
-use crate::terminal::Output;
+use crate::{models::AuthMethod, terminal::Output};
 use base64::{engine::general_purpose::STANDARD_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -17,6 +17,7 @@ use std::{
 };
 use zeroize::{Zeroize, Zeroizing};
 mod folder_tracking;
+pub mod maintenance;
 
 const LIMIT: usize = 8;
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -57,7 +58,7 @@ struct Pending {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Auth {
     pub username: String,
-    pub method: String,
+    pub method: AuthMethod,
     #[serde(default)]
     pub password: String,
     #[serde(default)]
@@ -175,16 +176,16 @@ fn handshake(socket: &TcpStream) -> Result<(ssh2::Session, Pin), String> {
 
 fn authenticate(session: &ssh2::Session, host: &str, port: u16, auth: &Auth) -> Result<Zeroizing<String>, String> {
     let authentication_started = Instant::now();
-    let password = if auth.method == "stored" {
+    let password = if auth.method == AuthMethod::Stored {
         crate::vault::read(host, port, &auth.username)?
     } else {
         Zeroizing::new(auth.password.clone())
     };
-    match auth.method.as_str() {
-        "password" | "stored" => session
+    match auth.method {
+        AuthMethod::Password | AuthMethod::Stored => session
             .userauth_password(&auth.username, &password)
             .map_err(|_| "ssh_auth_failed")?,
-        "key" => {
+        AuthMethod::Key => {
             let path = PathBuf::from(&auth.key_path);
             if !path.is_absolute() || !path.is_file() {
                 return Err("ssh_key_invalid".into());
@@ -198,7 +199,7 @@ fn authenticate(session: &ssh2::Session, host: &str, port: u16, auth: &Auth) -> 
                 .userauth_pubkey_file(&auth.username, None, &path, pass)
                 .map_err(|_| "ssh_auth_failed")?;
         }
-        "agent" => {
+        AuthMethod::Agent => {
             let mut agent = session.agent().map_err(|_| "ssh_agent_failed")?;
             agent.connect().map_err(|_| "ssh_agent_failed")?;
             agent.list_identities().map_err(|_| "ssh_agent_failed")?;
@@ -217,7 +218,6 @@ fn authenticate(session: &ssh2::Session, host: &str, port: u16, auth: &Auth) -> 
                 return Err("ssh_agent_failed".into());
             }
         }
-        _ => return Err("ssh_auth_failed".into()),
     }
     if !session.authenticated() {
         return Err("ssh_auth_failed".into());
@@ -373,10 +373,11 @@ impl SshManager {
         rows: u16,
     ) -> Result<String, String> {
         let _slot = claim(&self.connecting)?;
-        if auth.save_password && auth.method != "password" {
+        if auth.save_password && auth.method != AuthMethod::Password {
             return Err("vault_failed".into());
         }
         size(cols, rows)?;
+        let connections = self.open_connection_guard()?;
         validate_username(&auth.username)?;
         if auth.password.len() > 4096 || auth.passphrase.len() > 4096 || auth.key_path.len() > 4096
         {
@@ -439,16 +440,16 @@ impl SshManager {
         folder_tracking::start(&mut channel, report_folder).map_err(|_| "ssh_channel_failed")?;
         log_connection_time("shell", shell_started);
         if auth.save_password {
-            if auth.method != "password" {
+            if auth.method != AuthMethod::Password {
                 return Err("vault_failed".into());
             }
             crate::vault::save(&pending.host, pending.port, &auth.username, &password)?;
-            auth.method = "stored".into();
+            auth.method = AuthMethod::Stored;
         }
-        if auth.method != "password" {
+        if auth.method != AuthMethod::Password {
             auth.password.zeroize();
         }
-        if auth.method != "key" {
+        if auth.method != AuthMethod::Key {
             auth.passphrase.zeroize();
         }
         // libssh2 does not consume keepalive replies separately from other
@@ -457,6 +458,7 @@ impl SshManager {
         session.set_keepalive(false, 15);
         session.set_blocking(false);
         let terminal = Arc::new(SshTerminal {
+            _connections: connections,
             download_scope: format!(
                 "{}:{}\0{}\0{}",
                 pending.host, pending.port, auth.username, pending.pin.fingerprint
@@ -565,6 +567,7 @@ impl Drop for ForwardingTransport {
 }
 
 pub struct SshTerminal {
+    _connections: std::fs::File,
     forwarding: Mutex<Option<ForwardingAuth>>,
     pub(crate) download_scope: String,
     pub remote: crate::sftp::Remote,

@@ -11,20 +11,32 @@ pub fn set_portable_namespace(root: Option<std::path::PathBuf>) {
         let _ = PORTABLE_NAMESPACE.set(value);
     }
 }
-fn target(host: &str, port: u16, username: &str) -> Vec<u16> {
+fn namespace() -> &'static str {
+    PORTABLE_NAMESPACE.get().map(String::as_str).unwrap_or("TermiX:ssh:")
+}
+
+pub(crate) fn credential_id(host: &str, port: u16, username: &str) -> String {
     use sha2::{Digest, Sha256};
     let hash = Sha256::digest(format!("{host}\0{port}\0{username}").as_bytes());
-    let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
-    format!(
-        "{}{hex}",
-        PORTABLE_NAMESPACE
-            .get()
-            .map(String::as_str)
-            .unwrap_or("TermiX:ssh:")
-    )
-    .encode_utf16()
-    .chain(Some(0))
-    .collect()
+    format!("{hash:x}")
+}
+
+fn target(host: &str, port: u16, username: &str) -> Vec<u16> {
+    wide(&format!("{}{}", namespace(), credential_id(host, port, username)))
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(Some(0)).collect()
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|c| c.is_ascii_hexdigit())
+}
+
+pub(crate) struct CredentialEntry {
+    pub id: String,
+    pub username: String,
+    pub endpoint: String,
 }
 
 #[cfg(windows)]
@@ -32,6 +44,7 @@ pub fn save(host: &str, port: u16, username: &str, password: &str) -> Result<(),
     use windows_sys::Win32::Security::Credentials::*;
     let mut name = target(host, port, username);
     let mut user: Vec<u16> = username.encode_utf16().chain(Some(0)).collect();
+    let mut endpoint = wide(&format!("[{host}]:{port}"));
     let mut secret = Zeroizing::new(password.encode_utf16().collect::<Vec<u16>>());
     if secret.len() * 2 > 2560 {
         return Err("vault_failed".into());
@@ -43,6 +56,7 @@ pub fn save(host: &str, port: u16, username: &str, password: &str) -> Result<(),
         credential.Type = CRED_TYPE_GENERIC;
         credential.TargetName = name.as_mut_ptr();
         credential.UserName = user.as_mut_ptr();
+        credential.Comment = endpoint.as_mut_ptr();
         credential.CredentialBlobSize = (secret.len() * 2) as u32;
         credential.CredentialBlob = secret.as_mut_ptr().cast();
         credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
@@ -94,17 +108,30 @@ pub fn read(host: &str, port: u16, username: &str) -> Result<Zeroizing<String>, 
 
 #[cfg(windows)]
 pub fn delete(host: &str, port: u16, username: &str) -> Result<(), String> {
-    use windows_sys::Win32::Security::Credentials::*;
-    let name = target(host, port, username);
-    // SAFETY: target is a live NUL-terminated buffer; deletes only TermiX's
-    // deterministic credential for this validated endpoint and username.
-    if unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
-        let error = std::io::Error::last_os_error();
-        if error.raw_os_error() != Some(1168) {
-            return Err("vault_failed".into());
-        }
+    crate::platform::credentials::delete(&target(host, port, username))
+}
+
+#[cfg(windows)]
+pub(crate) fn entries() -> Result<Vec<CredentialEntry>, String> {
+    crate::platform::credentials::metadata(namespace(), &wide(&format!("{}*", namespace())))
+        .map(|entries| entries.into_iter().map(|(id, username, endpoint)| {
+            CredentialEntry { id, username, endpoint }
+        }).collect())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn entries() -> Result<Vec<CredentialEntry>, String> {
+    Ok(Vec::new())
+}
+
+pub(crate) fn remove_entry(id: &str) -> Result<(), String> {
+    if !valid_id(id) {
+        return Err("vault_failed".into());
     }
-    Ok(())
+    #[cfg(windows)]
+    return crate::platform::credentials::delete(&wide(&format!("{}{id}", namespace())));
+    #[cfg(not(windows))]
+    Err("vault_unavailable".into())
 }
 
 #[cfg(not(windows))]
@@ -127,9 +154,13 @@ mod tests {
         let host = format!("test-{}", uuid::Uuid::new_v4());
         super::save(&host, 22, "test", "test-only-ö").unwrap();
         assert_eq!(&**super::read(&host, 22, "test").unwrap(), "test-only-ö");
+        let id = super::credential_id(&host, 22, "test");
+        let entry = super::entries().unwrap().into_iter().find(|entry| entry.id == id).unwrap();
+        assert_eq!(entry.username, "test");
+        assert_eq!(entry.endpoint, format!("[{host}]:22"));
         super::save(&host, 22, "test", "updated").unwrap();
         assert_eq!(&**super::read(&host, 22, "test").unwrap(), "updated");
-        super::delete(&host, 22, "test").unwrap();
+        super::remove_entry(&id).unwrap();
         assert!(super::read(&host, 22, "test").is_err());
         super::delete(&host, 22, "test").unwrap();
     }

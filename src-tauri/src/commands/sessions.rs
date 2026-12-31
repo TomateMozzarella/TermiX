@@ -226,7 +226,7 @@ pub async fn export_sessions(
         if session_id.is_some() || folder_id.is_some() {
             let mut catalog = store.catalog();
             if let Some(folder) = folder_id.as_deref() {
-                catalog.sessions.retain(|session| session.group == folder);
+                catalog.sessions.retain(|session| session.folder_id() == Some(folder.as_str()));
             }
             if let Some(session) = session_id.as_deref() {
                 catalog.sessions.retain(|item| item.id == session);
@@ -234,7 +234,7 @@ pub async fn export_sessions(
                     catalog
                         .sessions
                         .iter()
-                        .any(|session| session.group == folder.id)
+                        .any(|session| session.folder_id() == Some(folder.id.as_str()))
                 });
             } else if let Some(folder) = folder_id.as_deref() {
                 catalog.folders.retain(|item| item.id == folder);

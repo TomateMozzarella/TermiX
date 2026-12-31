@@ -1,6 +1,6 @@
 use crate::{
     error::AppError,
-    models::{Catalog, Folder, Session, SessionKind},
+    models::{Catalog, Folder, Session, SessionKind, SessionProtocol},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -53,11 +53,8 @@ impl SessionStore {
         Ok(self.catalog())
     }
     pub fn upsert(&mut self, mut session: Session) -> Result<Session, AppError> {
-        if session.kind == SessionKind::Rdp {
-            let endpoint = crate::address::normalize(&session.host, session.port)
-                .map_err(AppError::Validation)?;
-            session.host = endpoint.host;
-            session.port = endpoint.port;
+        if matches!(session.protocol(), SessionProtocol::Rdp) {
+            normalize_endpoint(&mut session)?;
         }
         normalize_session(&mut session)?;
         let mut next = self.catalog.clone();
@@ -114,8 +111,8 @@ impl SessionStore {
         }
         next.folders.retain(|f| f.id != id);
         for session in &mut next.sessions {
-            if session.group == id {
-                session.group.clear();
+            if session.folder_id() == Some(id) {
+                session.group = Default::default();
             }
         }
         self.commit(next)?;
@@ -151,11 +148,11 @@ impl SessionStore {
         }
         for mut session in incoming.sessions {
             session.id = uuid::Uuid::new_v4().to_string();
-            if !session.group.is_empty() {
+            if let Some(folder) = session.folder_id() {
                 session.group = ids
-                    .get(&session.group)
+                    .get(folder)
                     .ok_or_else(|| invalid("folder_missing"))?
-                    .clone();
+                    .clone().into();
             }
             session.last_used = None;
             next.sessions.push(session);
@@ -163,16 +160,19 @@ impl SessionStore {
         self.commit(next)?;
         Ok(self.catalog())
     }
+    pub fn with_saved_profiles<T>(
+        &self,
+        inspect: impl FnOnce(&[Session]) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let _lock = lock_catalog(&self.path)?;
+        let current = Self::load(self.path.clone())?;
+        inspect(&current.catalog.sessions)
+    }
+
     fn commit(&mut self, mut next: Catalog) -> Result<(), AppError> {
         // The OS releases this lock on process exit/crash. A separate lock file
         // keeps the lock stable while sessions.json is atomically replaced.
-        let lock = fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(self.path.with_file_name("sessions.lock"))?;
-        lock.try_lock().map_err(|_| invalid("session_busy"))?;
+        let _lock = lock_catalog(&self.path)?;
         let current = match fs::File::open(&self.path) {
             Ok(file) => Some(read_bounded(file)?),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -215,6 +215,17 @@ impl SessionStore {
     }
 }
 
+fn lock_catalog(path: &Path) -> Result<fs::File, AppError> {
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path.with_file_name("sessions.lock"))?;
+        lock.try_lock().map_err(|_| invalid("session_busy"))?;
+    Ok(lock)
+}
+
 fn read_bounded(file: fs::File) -> Result<Vec<u8>, AppError> {
     let mut bytes = Vec::new();
     file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
@@ -232,31 +243,24 @@ fn text(value: &str, max: usize, allow_empty: bool) -> bool {
 fn normalize_session(session: &mut Session) -> Result<(), AppError> {
     session.name = session.name.trim().into();
     session.username = session.username.trim().into();
-    if session.kind == SessionKind::Ssh {
-        let endpoint =
-            crate::address::normalize(&session.host, session.port).map_err(AppError::Validation)?;
-        session.host = endpoint.host;
-        session.port = endpoint.port;
-        if !text(&session.username, 256, false) {
-            return Err(invalid("invalid_username"));
+    match session.protocol() {
+        SessionProtocol::Ssh(profile) => {
+            if !text(profile.username, 256, false) {
+                return Err(invalid("invalid_username"));
+            }
+            normalize_endpoint(session)?;
         }
+        SessionProtocol::Local | SessionProtocol::Rdp | SessionProtocol::Serial => {}
     }
     if !text(&session.id, 128, false)
         || !text(&session.name, 120, false)
-        || !text(&session.group, 128, true)
+        || session.folder_id().is_some_and(|id| !text(id, 128, true))
         || !text(&session.host, 253, true)
         || !text(&session.username, 256, true)
         || session
             .key_path
             .as_ref()
             .is_some_and(|p| !text(p, 4096, true))
-    {
-        return Err(invalid("session_invalid"));
-    }
-    if session
-        .auth_method
-        .as_ref()
-        .is_some_and(|m| !["agent", "password", "stored", "key"].contains(&m.as_str()))
     {
         return Err(invalid("session_invalid"));
     }
@@ -280,6 +284,13 @@ fn normalize_session(session: &mut Session) -> Result<(), AppError> {
     }
     Ok(())
 }
+fn normalize_endpoint(session: &mut Session) -> Result<(), AppError> {
+    let endpoint = crate::address::normalize(&session.host, session.port).map_err(AppError::Validation)?;
+    session.host = endpoint.host;
+    session.port = endpoint.port;
+    Ok(())
+}
+
 fn normalize_catalog(catalog: &mut Catalog) -> Result<(), AppError> {
     if catalog.schema_version != 2 {
         return Err(invalid("session_version"));
@@ -304,7 +315,7 @@ fn normalize_catalog(catalog: &mut Catalog) -> Result<(), AppError> {
         if !session_ids.insert(session.id.clone()) {
             return Err(invalid("session_invalid"));
         }
-        if !session.group.is_empty() && !folder_ids.contains(&session.group) {
+        if session.folder_id().is_some_and(|id| !folder_ids.contains(id)) {
             return Err(invalid("folder_missing"));
         }
     }
@@ -353,8 +364,8 @@ fn decode(value: serde_json::Value, strict_import: bool) -> Result<Catalog, AppE
         };
         let mut groups = HashMap::new();
         for session in &mut catalog.sessions {
-            if !session.group.trim().is_empty() {
-                let name = session.group.trim().to_owned();
+            if let Some(name) = session.folder_id().map(str::trim).filter(|name| !name.is_empty()) {
+                let name = name.to_owned();
                 let id = groups.entry(name.to_lowercase()).or_insert_with(|| {
                     let id = uuid::Uuid::new_v4().to_string();
                     catalog.folders.push(Folder {
@@ -363,9 +374,9 @@ fn decode(value: serde_json::Value, strict_import: bool) -> Result<Catalog, AppE
                     });
                     id
                 });
-                session.group = id.clone();
+                session.group = id.clone().into();
             } else {
-                session.group.clear();
+                session.group = Default::default();
             }
         }
         catalog

@@ -43,7 +43,7 @@ fn session(name: &str, host: &str, port: u16, username: &str, group: &str) -> Op
     Some(Session {
         id: uuid::Uuid::new_v4().to_string(), name: name.into(), kind: SessionKind::Ssh,
         host: address.host, port: address.port, username: username.into(), group: group.into(),
-        auth_method: Some("agent".into()), key_path: None, favorite: false, last_used: None,
+        auth_method: Some(crate::models::AuthMethod::Agent), key_path: None, favorite: false, last_used: None,
         shell_profile: None, font_size: None, sftp_start: None, sftp_follow: None,
     })
 }
@@ -165,7 +165,7 @@ mod tests {
         assert_eq!(result[0].port, 22);
         assert_eq!(result[1].host, "::1");
         assert_eq!(result[1].port, 2200);
-        assert_eq!(result[1].group, "folder");
+        assert_eq!(result[1].folder_id(), Some("folder"));
     }
     #[test]
     fn parses_utf16_putty_and_skips_proxy_and_missing_username() {

@@ -11,6 +11,7 @@ import { desktopApi } from "./services/desktop";
 import { ReleaseNotice } from "./ReleaseNotice";
 import type { UpdatesReleaseInfo } from "./services/generated";
 import { getWorkspace, saveWorkspace, type Workspace } from "./services/preferences";
+import { workspaceSession, workspaceSnapshot as buildWorkspaceSnapshot } from "./workspacePersistence";
 import { openRdpSession, takeLaunchSession, createSessionShortcut, pingSession } from "./services/sessions";
 import { editorApi } from "./services/editors";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -324,15 +325,9 @@ export default function App() {
   useEffect(() => {
     if (!workspaceReady || !catalogReady || !configured || (!tabs.length && previousWorkspace)) return;
     const timer = setTimeout(() => {
-      const savedSessions = new Set(catalog.sessions.filter(s => s.kind === "ssh" || s.kind === "local").map(s => s.id));
-      const savedTabs = tabs.filter(t => !t.temporary && (t.sessionId ? savedSessions.has(t.sessionId) : t.kind === "local")).slice(0, 16);
-      const next: Workspace = {
-        schemaVersion: 1,
-        tabs: savedTabs.map(t => ({sessionId: t.sessionId ?? null, profile: t.sessionId ? null : t.profile ?? visible.defaultShell, pinned: !!t.pinned, color: t.color ?? null})),
-        active: Math.max(0, savedTabs.findIndex(t => t.id === activeTab)),
-        sidebarWidth: Math.round(sidebarWidth), filesWidth: Math.round(filesWidth), verticalSplit,
-        splitLayout: {tabs: (split ?? []).map(id => savedTabs.findIndex(tab => tab.id === id)).filter(index => index >= 0), column: splitColumn, columnSecond: splitColumnSecond, row: splitRow},
-      };
+      const next = buildWorkspaceSnapshot(catalog.sessions, tabs, activeTab, visible.defaultShell, split ?? [],
+        {sidebarWidth: Math.round(sidebarWidth), filesWidth: Math.round(filesWidth), verticalSplit},
+        {column: splitColumn, columnSecond: splitColumnSecond, row: splitRow});
       workspaceWrite.current = workspaceWrite.current.then(async () => {
         if (workspaceSnapshot.current === undefined) return;
         try {
@@ -348,7 +343,7 @@ export default function App() {
     }, 500);
     return () => clearTimeout(timer);
   }, [tabs, activeTab, sidebarWidth, filesWidth, verticalSplit, split, splitColumn, splitColumnSecond, splitRow, workspaceReady, catalogReady, catalog.sessions, configured, previousWorkspace, visible.defaultShell]);
-  function restoreWorkspace() { if (!previousWorkspace || !preferences || !catalogReady) return; const slots = previousWorkspace.tabs.map(saved => { const session = catalog.sessions.find(s => s.id === saved.sessionId); if (saved.sessionId && (!session || (session.kind !== "ssh" && session.kind !== "local"))) return null; const tab: TerminalTab = session?.kind === "ssh" ? {id: makeId(), title: session.name, kind: "ssh", sessionId: session.id, connection: session} : localTab({...preferences, defaultShell: saved.profile ?? preferences.defaultShell}, session); return {...tab, pinned: saved.pinned, color: saved.color ?? undefined}; }); const restored = slots.filter(tab => tab !== null); setTabs(restored); setActiveTab(slots[previousWorkspace.active]?.id ?? restored[0]?.id ?? "");
+  function restoreWorkspace() { if (!previousWorkspace || !preferences || !catalogReady) return; const slots = previousWorkspace.tabs.map(saved => { const session = workspaceSession(catalog.sessions, saved.sessionId); if (saved.sessionId && !session) return null; const tab: TerminalTab = session?.kind === "ssh" ? {id: makeId(), title: session.name, kind: "ssh", sessionId: session.id, connection: session} : localTab({...preferences, defaultShell: saved.profile ?? preferences.defaultShell}, session); return {...tab, pinned: saved.pinned, color: saved.color ?? undefined}; }); const restored = slots.filter(tab => tab !== null); setTabs(restored); setActiveTab(slots[previousWorkspace.active]?.id ?? restored[0]?.id ?? "");
     const layout = previousWorkspace.splitLayout;
     if (layout) {
       const ids = layout.tabs.flatMap(index => slots[index]?.id ?? []);

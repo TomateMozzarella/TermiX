@@ -24,6 +24,7 @@ mod update_provenance;
 mod updates;
 mod vault;
 mod workspace;
+mod platform;
 
 use std::sync::Mutex;
 use storage::SessionStore;
@@ -219,6 +220,8 @@ pub fn run() {
             commands::ssh::ssh_probe,
             commands::ssh::ssh_cancel,
             commands::ssh::ssh_open,
+            commands::ssh::ssh_maintenance_entries,
+            commands::ssh::ssh_remove_maintenance_entry,
             commands::ssh::ssh_forget_password
         ])
         .build(context)

@@ -98,3 +98,34 @@ pub fn tunnel_list(
 pub fn tunnel_stop(state: State<'_, crate::tunnels::Tunnels>, id: String) {
     state.stop(&id)
 }
+
+#[tauri::command]
+pub async fn ssh_maintenance_entries(
+    app: tauri::AppHandle,
+) -> Result<Vec<crate::ssh::maintenance::Entry>, AppError> {
+    use tauri::Manager;
+    super::on_disk("ssh_maintenance_failed", move || {
+        let state = app.state::<crate::AppState>();
+        let store = state.sessions.lock().map_err(|_| AppError::LockPoisoned)?;
+        store.with_saved_profiles(|profiles| {
+            Ok(app.state::<crate::ssh::SshManager>().maintenance_entries(profiles)?)
+        })
+    }).await
+}
+
+#[tauri::command]
+pub async fn ssh_remove_maintenance_entry(
+    app: tauri::AppHandle,
+    kind: crate::ssh::maintenance::EntryKind,
+    id: String,
+    detail: String,
+) -> Result<(), AppError> {
+    use tauri::Manager;
+    super::on_disk("ssh_maintenance_failed", move || {
+        let state = app.state::<crate::AppState>();
+        let store = state.sessions.lock().map_err(|_| AppError::LockPoisoned)?;
+        store.with_saved_profiles(|profiles| {
+            Ok(app.state::<crate::ssh::SshManager>().remove_maintenance_entry(profiles, kind, &id, &detail)?)
+        })
+    }).await
+}

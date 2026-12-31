@@ -368,3 +368,27 @@ test("settings changed in another instance require explicit reload before saving
   await save.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("SSH maintenance preserves referenced entries and confirms unused entry removal", async ({page}) => {
+  await mockDesktop(page, true);
+  await page.addInitScript(() => {
+    (window as any).maintenanceEntries = [
+      {id: "saved", kind: "hostKey", endpoint: "[saved.test]:22", detail: "SHA256:saved", inUse: true},
+      {id: "unused", kind: "credential", endpoint: "[unused.test]:22", detail: "fixture-user", inUse: false},
+    ];
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Settings", exact: true}).click();
+  await page.getByRole("tab", {name: "SSH maintenance"}).click();
+  await expect(page.getByText("Used by a saved profile")).toBeVisible();
+  await expect(page.getByRole("button", {name: "Remove", exact: true})).toHaveCount(1);
+  await page.getByRole("button", {name: "Remove", exact: true}).click();
+  await expect(page.getByText("Delete this saved password?")).toBeVisible();
+  await page.evaluate(() => { (window as any).maintenanceError = "ssh_maintenance_busy"; });
+  await page.getByRole("button", {name: "Confirm removal"}).click();
+  await expect(page.getByRole("alert")).toContainText("Close active SSH connections");
+  await page.evaluate(() => { (window as any).maintenanceError = undefined; });
+  await page.getByRole("button", {name: "Confirm removal"}).click();
+  await expect(page.getByText("[unused.test]:22", {exact: true})).toBeHidden();
+  await expect(page.getByText("[saved.test]:22", {exact: true})).toBeVisible();
+});

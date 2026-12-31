@@ -88,11 +88,11 @@ fn folder_rename_move_and_delete_preserve_sessions_and_recency() {
             name: "Servers".into(),
         })
         .unwrap();
-    assert_eq!(store.all()[0].group, "folder");
+    assert_eq!(store.all()[0].folder_id(), Some("folder"));
     assert!(store.all()[0].last_used.is_some());
     store.delete_folder("folder").unwrap();
     assert_eq!(store.all().len(), 1);
-    assert!(store.all()[0].group.is_empty());
+    assert!(store.all()[0].folder_id().is_none());
     assert!(SessionStore::load(dir.join("sessions.json"))
         .unwrap()
         .catalog()
@@ -140,7 +140,7 @@ fn import_merges_without_overwriting_ids_or_importing_history_and_export_has_no_
     let sessions = store.all();
     assert_eq!(sessions.len(), 2);
     assert_eq!(store.catalog().folders.len(), 1);
-    assert_eq!(sessions[1].group, "team");
+    assert_eq!(sessions[1].folder_id(), Some("team"));
     assert_ne!(sessions[0].id, sessions[1].id);
     assert!(sessions[1].last_used.is_none());
     assert_eq!(sessions[0].name, "Server");
@@ -154,5 +154,46 @@ fn import_merges_without_overwriting_ids_or_importing_history_and_export_has_no_
             .len(),
         2
     );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn old_profiles_and_json_import_keep_wire_auth_folder_and_sftp_fields() {
+    use crate::models::AuthMethod;
+    let dir = directory();
+    let path = dir.join("sessions.json");
+    let profiles = serde_json::json!({
+        "schemaVersion": 2, "revision": 7,
+        "folders": [{"id":"team","name":"Team"}],
+        "sessions": [
+            {"id":"ssh","name":"Server","kind":"ssh","host":"server.example","port":2222,"username":"user","group":"team","authMethod":"stored","sftpStart":"/opt","sftpFollow":false},
+            {"id":"key","name":"Key","kind":"ssh","host":"key.example","port":22,"username":"alex","group":"","authMethod":"key","keyPath":"C:/Keys/id"},
+            {"id":"local","name":"Local","kind":"local","host":"","port":22,"username":"","group":"","fontSize":18}
+        ]
+    });
+    let bytes = serde_json::to_vec(&profiles).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let mut store = SessionStore::load(path.clone()).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(store.all()[0].auth_method, Some(AuthMethod::Stored));
+    assert_eq!(store.all()[1].auth_method, Some(AuthMethod::Key));
+    assert_eq!(store.all()[2].auth_method, None);
+    assert_eq!(store.all()[0].folder_id(), Some("team"));
+    assert_eq!(store.all()[1].folder_id(), None);
+    assert_eq!(store.all()[0].sftp_follow, Some(false));
+
+    let imported = SessionStore::read_import(&path).unwrap();
+    store.import(imported).unwrap();
+    let after: serde_json::Value = serde_json::from_slice(&store.export().unwrap()).unwrap();
+    let sessions = after["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 6);
+    assert_eq!(sessions[0]["id"], "ssh");
+    assert_ne!(sessions[0]["id"], sessions[3]["id"]);
+    assert_eq!(sessions[3]["authMethod"], "stored");
+    assert_eq!(sessions[3]["group"], "team");
+    assert_eq!(sessions[3]["sftpStart"], "/opt");
+    assert_eq!(sessions[3]["sftpFollow"], false);
+    assert_eq!(sessions[4]["group"], "");
+    assert_eq!(sessions[5]["fontSize"], 18);
     fs::remove_dir_all(dir).unwrap();
 }

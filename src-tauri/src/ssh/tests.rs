@@ -1,3 +1,4 @@
+use crate::sftp::TransferState;
 use super::*;
 fn directory() -> PathBuf {
     let path = std::env::temp_dir().join(format!("termix-ssh-{}", uuid::Uuid::new_v4()));
@@ -20,10 +21,10 @@ fn fixture() -> Option<(u16, PathBuf)> {
         PathBuf::from(std::env::var_os("TERMIX_SSH_TEST_DIR").unwrap()),
     ))
 }
-fn auth(method: &str, username: &str) -> Auth {
+fn auth(method: AuthMethod, username: &str) -> Auth {
     Auth {
         username: username.into(),
-        method: method.into(),
+        method,
         password: "termix-test-password".into(),
         key_path: String::new(),
         passphrase: String::new(),
@@ -34,7 +35,7 @@ fn finished_file_operation(terminal: &SshTerminal) -> crate::sftp::Progress {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let progress = crate::sftp::progress(terminal).unwrap().unwrap();
-        if !matches!(progress.state.as_str(), "running" | "paused") {
+        if !matches!(progress.state, TransferState::Running | "paused") {
             return progress;
         }
         assert!(Instant::now() < deadline, "file operation stalled");
@@ -79,13 +80,13 @@ fn host_verification_precedes_authentication_and_changed_keys_block() {
     let first = manager.probe("127.0.0.1", port).unwrap();
     assert_eq!(first.status, "unknown");
     assert!(manager
-        .open(&first.ticket, "known", "", auth("password", &user), 80, 24)
+        .open(&first.ticket, "known", "", auth(AuthMethod::Password, &user), 80, 24)
         .is_err());
     let events = std::fs::read_to_string(fixture.join("events.jsonl")).unwrap_or_default();
     assert!(!events.contains(&user));
     let first = manager.probe("127.0.0.1", port).unwrap();
     let id = manager
-        .open(&first.ticket, "trust", "", auth("password", &user), 80, 24)
+        .open(&first.ticket, "trust", "", auth(AuthMethod::Password, &user), 80, 24)
         .unwrap();
     manager.close(&id);
     let known = manager.probe("127.0.0.1", port).unwrap();
@@ -107,7 +108,7 @@ fn host_verification_precedes_authentication_and_changed_keys_block() {
             &changed.ticket,
             "trust",
             "",
-            auth("password", "blocked"),
+            auth(AuthMethod::Password, "blocked"),
             80,
             24
         )
@@ -118,7 +119,7 @@ fn host_verification_precedes_authentication_and_changed_keys_block() {
             &changed.ticket,
             "replace",
             "wrong-host",
-            auth("password", "blocked"),
+            auth(AuthMethod::Password, "blocked"),
             80,
             24
         )
@@ -129,7 +130,7 @@ fn host_verification_precedes_authentication_and_changed_keys_block() {
             &changed.ticket,
             "replace",
             "127.0.0.1",
-            auth("password", &user),
+            auth(AuthMethod::Password, &user),
             80,
             24,
         )
@@ -157,7 +158,7 @@ fn real_ssh_password_unicode_interactive_input_resize_exit_and_reconnect() {
             &probe.ticket,
             "trust",
             "",
-            auth("password", "terminal"),
+            auth(AuthMethod::Password, "terminal"),
             80,
             24,
         )
@@ -196,7 +197,7 @@ fn real_ssh_password_unicode_interactive_input_resize_exit_and_reconnect() {
             &probe.ticket,
             "known",
             "",
-            auth("password", "terminal"),
+            auth(AuthMethod::Password, "terminal"),
             80,
             24,
         )
@@ -213,7 +214,7 @@ fn encrypted_key_auth_and_rejected_password_and_expired_ticket() {
     let dir = directory();
     let manager = SshManager::new(dir.join("known-hosts.json"));
     let probe = manager.probe("127.0.0.1", port).unwrap();
-    let mut key = auth("key", "key-user");
+    let mut key = auth(AuthMethod::Key, "key-user");
     key.key_path = fixture.join("user-key.pem").to_string_lossy().into();
     key.passphrase = "fixture-only".into();
     let id = manager
@@ -222,7 +223,7 @@ fn encrypted_key_auth_and_rejected_password_and_expired_ticket() {
     receive(&manager.get(&id).unwrap(), "fixture ready");
     manager.close(&id);
     let probe = manager.probe("127.0.0.1", port).unwrap();
-    let mut key = auth("key", "openssh-ed25519-user");
+    let mut key = auth(AuthMethod::Key, "openssh-ed25519-user");
     key.key_path = fixture
         .join("encrypted-openssh-key")
         .to_string_lossy()
@@ -234,7 +235,7 @@ fn encrypted_key_auth_and_rejected_password_and_expired_ticket() {
     receive(&manager.get(&id).unwrap(), "fixture ready");
     manager.close(&id);
     let probe = manager.probe("127.0.0.1", port).unwrap();
-    let mut wrong = auth("password", "wrong");
+    let mut wrong = auth(AuthMethod::Password, "wrong");
     wrong.password = "wrong-test-only".into();
     assert_eq!(
         manager
@@ -256,7 +257,7 @@ fn encrypted_key_auth_and_rejected_password_and_expired_ticket() {
                 &probe.ticket,
                 "known",
                 "",
-                auth("password", "expired"),
+                auth(AuthMethod::Password, "expired"),
                 80,
                 24
             )
@@ -289,7 +290,7 @@ fn native_windows_agent_authentication() {
             &probe.ticket,
             "trust",
             "",
-            auth("agent", "agent-user"),
+            auth(AuthMethod::Agent, "agent-user"),
             80,
             24,
         )
@@ -310,7 +311,7 @@ fn optional_saved_password_stays_in_os_vault_and_is_reused_in_rust() {
     let manager = SshManager::new(dir.join("known-hosts.json"));
     let username = format!("vault-{}", uuid::Uuid::new_v4());
     let probe = manager.probe("127.0.0.1", port).unwrap();
-    let mut password = auth("password", &username);
+    let mut password = auth(AuthMethod::Password, &username);
     password.save_password = true;
     let id = manager
         .open(&probe.ticket, "trust", "", password, 80, 24)
@@ -321,7 +322,7 @@ fn optional_saved_password_stays_in_os_vault_and_is_reused_in_rust() {
         "termix-test-password"
     );
     let probe = manager.probe("127.0.0.1", port).unwrap();
-    let mut stored = auth("stored", &username);
+    let mut stored = auth(AuthMethod::Stored, &username);
     stored.password.clear();
     let id = manager
         .open(&probe.ticket, "known", "", stored, 80, 24)
@@ -348,7 +349,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
             &probe.ticket,
             "trust",
             "",
-            auth("password", "sftp-test"),
+            auth(AuthMethod::Password, "sftp-test"),
             80,
             24,
         )
@@ -375,7 +376,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             let p = crate::sftp::progress(terminal).unwrap().unwrap();
-            if p.state != "running" {
+            if p.state != TransferState::Running {
                 return p;
             }
             assert!(Instant::now() < deadline, "Transfer stalled");
@@ -412,7 +413,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         false,
     )
     .unwrap();
-    assert_eq!(finish(&terminal).state, "done");
+    assert_eq!(finish(&terminal).state, TransferState::Done);
     assert_eq!(std::fs::read(&downloaded).unwrap(), b"fixture content");
     assert!(!part.exists());
     let upload = dir.join("upload.txt");
@@ -428,7 +429,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     )
     .unwrap();
     let p = finish(&terminal);
-    assert_eq!(p.state, "done", "{:?}", p.error);
+    assert_eq!(p.state, TransferState::Done, "{:?}", p.error);
     crate::sftp::start(
         Arc::clone(&terminal),
         remote.clone(),
@@ -460,7 +461,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     assert!(matches!(crate::sftp::file_action(&terminal, &remote, "delete"), Err(error) if error == "sftp_busy"));
     assert!(crate::sftp::resolve_upload_conflict(&terminal, &interactive_id, "stale", true).is_err());
     crate::sftp::resolve_upload_conflict(&terminal, &interactive_id, &conflict.id, false).unwrap();
-    assert_eq!(finish(&terminal).state, "done");
+    assert_eq!(finish(&terminal).state, TransferState::Done);
     assert_eq!(std::fs::read(_fixture.join("remote-files").join(remote.trim_start_matches('/'))).unwrap(), b"new bytes");
 
     let replacement_content = vec![0x67; 2_161_529];
@@ -489,7 +490,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     let browsing = crate::sftp::list(&terminal, "/").unwrap();
     assert!(browsing.entries.iter().any(|entry| entry.path == remote));
     let replacement = finish(&terminal);
-    assert_eq!(replacement.state, "done", "{:?}", replacement.error);
+    assert_eq!(replacement.state, TransferState::Done, "{:?}", replacement.error);
     assert_eq!(replacement.bytes, replacement_content.len() as u64);
     crate::sftp::start(
         Arc::clone(&terminal),
@@ -499,7 +500,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         false,
     )
     .unwrap();
-    assert_eq!(finish(&terminal).state, "done");
+    assert_eq!(finish(&terminal).state, TransferState::Done);
     assert_eq!(std::fs::read(downloaded).unwrap(), replacement_content);
 
     let refusal = format!("refuse-replace-{}.txt", uuid::Uuid::new_v4());
@@ -516,7 +517,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     .unwrap();
     let failed = finish(&terminal);
     assert_eq!(failed.bytes, 12);
-    assert_eq!(failed.state, "failed");
+    assert_eq!(failed.state, TransferState::Failed);
     assert_eq!(failed.error.as_deref(), Some("sftp_replace_refused"));
     assert_eq!(std::fs::read(original).unwrap(), b"original");
     assert!(!std::fs::read_dir(fixture_files).unwrap().flatten().any(|entry| {
@@ -536,7 +537,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     )
     .unwrap();
     let result = finish(&terminal);
-    assert_eq!(result.state, "failed");
+    assert_eq!(result.state, TransferState::Failed);
     assert_eq!(result.error.as_deref(), Some("sftp_replace_unconfirmed"));
     assert_eq!(std::fs::read(destination).unwrap(), b"replacement without acknowledgement");
     assert!(!terminal.is_closed());
@@ -547,7 +548,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
     std::fs::write(folder.join("root.txt"), b"root").unwrap();
     crate::sftp::start_folder(Arc::clone(&terminal), "/".into(), folder.clone(), false).unwrap();
     let uploaded = finish(&terminal);
-    assert_eq!(uploaded.state, "done", "{:?}", uploaded.error);
+    assert_eq!(uploaded.state, TransferState::Done, "{:?}", uploaded.error);
     assert_eq!(uploaded.bytes, 16);
     assert_eq!(uploaded.total, 16);
     let remote_folder = format!("/{}", folder.file_name().unwrap().to_str().unwrap());
@@ -566,13 +567,13 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         false,
     )
     .unwrap();
-    assert_eq!(finish(&terminal).state, "done");
+    assert_eq!(finish(&terminal).state, TransferState::Done);
     assert_eq!(
         std::fs::read(dir.join("folder-result.txt")).unwrap(),
         b"folder bytes"
     );
     crate::sftp::start_folder(Arc::clone(&terminal), "/".into(), folder.clone(), false).unwrap();
-    assert_eq!(finish(&terminal).state, "done");
+    assert_eq!(finish(&terminal).state, TransferState::Done);
     std::fs::write(folder.join("root.txt"), b"edit").unwrap();
     crate::sftp::start_folder(Arc::clone(&terminal), "/".into(), folder.clone(), false).unwrap();
     assert_eq!(finish(&terminal).error.as_deref(), Some("sftp_exists"));
@@ -594,7 +595,7 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         assert!(conflict.directory);
         crate::sftp::resolve_upload_conflict(&terminal, &task, &conflict.id, true).unwrap();
         let result = finish(&terminal);
-        assert_eq!(result.state, "done", "{:?}", result.error);
+        assert_eq!(result.state, TransferState::Done, "{:?}", result.error);
         assert_eq!(std::fs::read(_fixture.join("remote-files").join(remote_folder.trim_start_matches('/')).join("root.txt")).unwrap(), expected);
     }
     let target = dir.join("cancel.bin");
@@ -613,11 +614,11 @@ fn sftp_listing_streaming_transfers_overwrite_and_cancel() {
         std::thread::sleep(Duration::from_millis(5));
     }
     let active = crate::sftp::progress(&terminal).unwrap().unwrap();
-    assert_eq!(active.state, "running");
+    assert_eq!(active.state, TransferState::Running);
     assert!(active.bytes < active.total);
     assert_eq!(crate::sftp::list(&terminal, "/folder").unwrap().path, "/folder");
     crate::sftp::cancel(&terminal, &task);
-    assert_eq!(finish(&terminal).state, "cancelled");
+    assert_eq!(finish(&terminal).state, TransferState::Cancelled);
     assert_eq!(std::fs::read(target).unwrap(), b"preserve");
     assert!(!std::fs::read_dir(&dir).unwrap().any(|e| e
         .unwrap()
@@ -639,7 +640,7 @@ fn sftp_queue_retains_fifo_order_and_cancels_waiting_jobs() {
     let dir = directory();
     let manager = SshManager::new(dir.join("known-hosts.json"));
     let probe = manager.probe("127.0.0.1", port).unwrap();
-    let id = manager.open(&probe.ticket, "trust", "", auth("password", "sftp-queue"), 80, 24).unwrap();
+    let id = manager.open(&probe.ticket, "trust", "", auth(AuthMethod::Password, "sftp-queue"), 80, 24).unwrap();
     let terminal = manager.get(&id).unwrap();
     let gate = terminal.remote.gate.blocking_lock();
     let download = |name| crate::sftp::start(
@@ -660,7 +661,7 @@ fn sftp_queue_retains_fifo_order_and_cancels_waiting_jobs() {
         [&second, &cancelled, &third, &changed]
     );
     crate::sftp::cancel(&terminal, &cancelled);
-    assert_eq!(crate::sftp::queue_snapshot(&terminal).unwrap().recent[0].state, "cancelled");
+    assert_eq!(crate::sftp::queue_snapshot(&terminal).unwrap().recent[0].state, TransferState::Cancelled);
     std::fs::write(dir.join("changed.txt"), b"keep local edits").unwrap();
     drop(gate);
     let deadline = Instant::now() + Duration::from_secs(15);
@@ -671,7 +672,7 @@ fn sftp_queue_retains_fifo_order_and_cancels_waiting_jobs() {
     let snapshot = crate::sftp::queue_snapshot(&terminal).unwrap();
     assert_eq!(snapshot.recent.iter().map(|p| &p.id).collect::<Vec<_>>(), [&changed, &third, &second, &first, &cancelled]);
     assert_eq!(snapshot.recent[0].error.as_deref(), Some("sftp_changed"));
-    assert!(snapshot.recent[1..4].iter().all(|p| p.state == "done"));
+    assert!(snapshot.recent[1..4].iter().all(|p| p.state == TransferState::Done));
     assert_eq!(std::fs::read(dir.join("changed.txt")).unwrap(), b"keep local edits");
     assert!(!dir.join("cancelled.txt").exists());
     assert_eq!(std::fs::read(dir.join("first.txt")).unwrap(), std::fs::read(dir.join("third.txt")).unwrap());
@@ -692,7 +693,7 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
             &probe.ticket,
             "trust",
             "",
-            auth("password", "editor-test"),
+            auth(AuthMethod::Password, "editor-test"),
             80,
             24,
         )
@@ -756,18 +757,18 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     assert_eq!(crate::sftp::list(&terminal, "/folder").unwrap().path, "/folder");
     let progress = crate::sftp::progress(&terminal).unwrap().unwrap();
     assert_eq!(progress.id, deletion);
-    assert_eq!(progress.state, "running", "list waited for the deletion");
+    assert_eq!(progress.state, TransferState::Running, "list waited for the deletion");
     assert!(crate::sftp::set_transfer_paused(&terminal, &deletion, true).is_err());
     assert!(matches!(crate::monitor::sample(&terminal), Err(error) if error == "monitor_busy"));
     crate::sftp::cancel(&terminal, &deletion);
     std::fs::write(fixture.join("finish-delete-request"), []).unwrap();
     let cancelled = finished_file_operation(&terminal);
-    assert_eq!(cancelled.state, "cancelled");
+    assert_eq!(cancelled.state, TransferState::Cancelled);
     assert_eq!(cancelled.error.as_deref(), Some("sftp_delete_cancelled"));
     assert!(!child.join("slow-delete.txt").exists());
     assert!(child.is_dir());
     crate::sftp::start_deletion(Arc::clone(&terminal), remote_folder).unwrap();
-    assert_eq!(finished_file_operation(&terminal).state, "done");
+    assert_eq!(finished_file_operation(&terminal).state, TransferState::Done);
     assert!(!renamed_folder.exists());
     assert_eq!(std::fs::read_to_string(&fixture_file).unwrap(), "original ö\r\n");
     crate::document::save(&terminal, &doc.token, "updated\r\n".into()).unwrap();
@@ -867,7 +868,7 @@ fn terminal_directory_follows_a_shell_without_sending_setup_input() {
     let dir = directory();
     let manager = SshManager::new(dir.join("known-hosts.json"));
     let probe = manager.probe("127.0.0.1", port).unwrap();
-    let id = manager.open(&probe.ticket, "trust", "", auth("password", "folder-observer"), 80, 24).unwrap();
+    let id = manager.open(&probe.ticket, "trust", "", auth(AuthMethod::Password, "folder-observer"), 80, 24).unwrap();
     let terminal = manager.get(&id).unwrap();
     let greeting = receive(&terminal, "fixture ready");
     assert!(greeting.windows(b"termix-cwd-pid=4242".len()).any(|part| part == b"termix-cwd-pid=4242"));
@@ -929,7 +930,7 @@ fn tcp_tunnels_forward_both_directions_and_stop_without_restarting_ssh() {
             &probe.ticket,
             "trust",
             "",
-            auth("password", "tunnel"),
+            auth(AuthMethod::Password, "tunnel"),
             80,
             24,
         )
@@ -945,7 +946,7 @@ fn tcp_tunnels_forward_both_directions_and_stop_without_restarting_ssh() {
                 id.clone(),
                 terminal.clone(),
                 crate::tunnels::Config {
-                    direction: direction.into(),
+                    direction: if direction == "local" { crate::tunnels::Direction::Local } else { crate::tunnels::Direction::Remote },
                     bind_ip: "127.0.0.1".into(),
                     bind_port: 0,
                     target_host: "127.0.0.1".into(),
@@ -1030,7 +1031,7 @@ fn tcp_tunnels_forward_both_directions_and_stop_without_restarting_ssh() {
             id.clone(),
             terminal.clone(),
             crate::tunnels::Config {
-                direction: "local".into(),
+                direction: crate::tunnels::Direction::Local,
                 bind_ip: "127.0.0.1".into(),
                 bind_port: 0,
                 target_host: "127.0.0.1".into(),
@@ -1054,12 +1055,12 @@ fn tunnel_timeouts_leave_shell_and_sftp_usable() {
     let dir = directory();
     let manager = SshManager::new(dir.join("known-hosts.json"));
     let probe = manager.probe("127.0.0.1", port).unwrap();
-    let id = manager.open(&probe.ticket, "trust", "", auth("password", "tunnel-timeout"), 80, 24).unwrap();
+    let id = manager.open(&probe.ticket, "trust", "", auth(AuthMethod::Password, "tunnel-timeout"), 80, 24).unwrap();
     let terminal = manager.get(&id).unwrap();
     receive(&terminal, "fixture ready");
     let tunnels = crate::tunnels::Tunnels::default();
     let mut config = crate::tunnels::Config {
-        direction: "local".into(),
+        direction: crate::tunnels::Direction::Local,
         bind_ip: "127.0.0.1".into(),
         bind_port: 0,
         target_host: "127.0.0.1".into(),
@@ -1076,7 +1077,7 @@ fn tunnel_timeouts_leave_shell_and_sftp_usable() {
         std::thread::sleep(Duration::from_millis(100));
     }
 
-    config.direction = "remote".into();
+    config.direction = crate::tunnels::Direction::Remote;
     config.bind_port = 1;
     assert_eq!(
         tunnels.start(id.clone(), terminal.clone(), config).err().as_deref(),

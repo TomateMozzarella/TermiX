@@ -11,6 +11,7 @@ if (!$installer) { throw 'Installer missing' }
 $bootstrapInstaller = $installer
 $bootstrapVersion = $version
 $upgradeBaselines = @{
+ '0.17.0' = @{ Version = '0.16.1'; Hash = 'E1E52824D012058EA247370728C84F61ACF7F73F60D42F25C1666C6F0AD4CBA7' }
  '0.16.1' = @{ Version = '0.16.0'; Hash = '3BB617AF16D644D1A088048092004EDCBB0E5DA6653C8370EA3B30D25F22DBCC' }
  '0.16.0' = @{ Version = '0.15.1'; Hash = 'F17A38921F9FACDFF34A33F4FBE9ADF9287F79B3AABAFC7FE6C232D5DEDEAC8F' }
  '0.15.1' = @{ Version = '0.15.0'; Hash = '0E198C5C5BCA08E198226842B9DC120EEC789D8FFDBD3A770AA7F245672B3D9D' }
@@ -60,7 +61,7 @@ if ($shortcut.IconLocation -notlike "$installedIcon,*") { throw "Desktop shortcu
 $dataDir = Join-Path $env:APPDATA 'dev.termix.desktop'
 New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 $seed = @{
- 'sessions.json' = '{"schemaVersion":2,"revision":1,"folders":[{"id":"retained-folder","name":"Operations"}],"sessions":[{"id":"retained-session","name":"Keep this server","kind":"ssh","host":"example.test","port":22,"username":"test","group":"retained-folder","favorite":true}]}'
+ 'sessions.json' = '{"schemaVersion":2,"revision":1,"folders":[{"id":"retained-folder","name":"Operations"}],"sessions":[{"id":"retained-session","name":"Keep this server","kind":"ssh","host":"example.test","port":22,"username":"test","group":"retained-folder","favorite":true,"authMethod":"stored","sftpStart":"/opt","sftpFollow":false},{"id":"retained-local","name":"Keep this shell","kind":"local","host":"","port":22,"username":"","group":"","fontSize":18}]}'
  'preferences.json' = '{"schemaVersion":2,"setupVersion":2,"setupComplete":true,"defaultShell":"powershell","fontSize":15,"language":"en","theme":"dark","accent":"#71c9bd","editor":"integrated","editorPath":"","uiScale":100}'
  'known-hosts.json' = '{}'
  'commands.json' = '{"schemaVersion":1,"entries":[{"id":"92111111-1111-4111-8111-111111111111","name":"Keep command","text":"echo keep"}]}'

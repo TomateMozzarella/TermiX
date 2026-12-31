@@ -6,6 +6,7 @@ import { errorText, t, type Message } from "./i18n";
 import type { ConflictPolicy } from "./SftpPane";
 import { chooseEditor, detectEditor } from "./services/editors";
 import { UpdatesSettings } from "./UpdatesSettings";
+import { SshMaintenanceSettings } from "./SshMaintenanceSettings";
 import type { UpdatesReleaseInfo } from "./services/generated";
 
 import { defaultShortcuts, shortcutActions, shortcutConflict, workspaceShortcut, type ShortcutAction, type Shortcuts } from "./shortcuts";
@@ -107,11 +108,11 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
   }}>
     <div ref={panel} className={`preferences-panel ${setup?"":"settings-fixed"}`} role="dialog" aria-modal="true" aria-labelledby="preferences-title">
       <div className="preferences-brand"><img src="/termix.svg" alt=""/><span>TermiX</span><span className="preferences-eyebrow">{tr(setup ? "firstSteps" : "settings")}</span>{!setup && <button className="icon-button" aria-label={tr("closeSettings")} disabled={busy} onClick={onClose}><X size={18}/></button>}</div>
-      {!setup && <div ref={tabs} className="settings-tabs settings-tablist" role="tablist" aria-label={tr("settings")} onKeyDown={e => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return; const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")]; const index = buttons.indexOf(e.target as HTMLButtonElement); if (index < 0) return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (index + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length; buttons[next].focus(); setStep(next); }}>{(["appearance", "shell", "editor", "files", "shortcuts", "updates"] as const).map((key, i) => <button role="tab" tabIndex={i === step ? 0 : -1} key={key} aria-selected={i === step} onClick={() => setStep(i)}>{key === "files" ? (lang === "de" ? "Dateien" : "Files") : key === "shortcuts" ? (lang === "de" ? "Tastenkürzel" : "Shortcuts") : key === "updates" ? "Updates" : tr(key)}</button>)}</div>}
+      {!setup && <div ref={tabs} className="settings-tabs settings-tablist" role="tablist" aria-label={tr("settings")} onKeyDown={e => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return; const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")]; const index = buttons.indexOf(e.target as HTMLButtonElement); if (index < 0) return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : (index + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length; buttons[next].focus(); setStep(next); }}>{(["appearance", "shell", "editor", "files", "shortcuts", "updates", "sshMaintenance"] as const).map((key, i) => <button role="tab" tabIndex={i === step ? 0 : -1} key={key} aria-selected={i === step} onClick={() => setStep(i)}>{key === "files" ? (lang === "de" ? "Dateien" : "Files") : key === "shortcuts" ? (lang === "de" ? "Tastenkürzel" : "Shortcuts") : key === "updates" ? "Updates" : key === "sshMaintenance" ? (lang === "de" ? "SSH-Verwaltung" : "SSH maintenance") : tr(key)}</button>)}</div>}
       {setup && <div className="setup-progress four-steps">{stages.map((key, i) => <span key={key} className={i === step ? "current" : i < step ? "complete" : ""}>{String(i + 1).padStart(2, "0")} · {tr(key)}</span>)}</div>}
       <div className="preferences-content">
-        <h1 ref={title} tabIndex={-1} id="preferences-title">{!setup && step === 5 ? "Updates" : tr(!setup ? "workspaceSettings" : (["languageTitle", "terminalTitle", "appearanceTitle", "editorTitle"] as Message[])[step])}</h1>
-        <p className="preferences-intro">{!setup && step === 5
+        <h1 ref={title} tabIndex={-1} id="preferences-title">{!setup && step === 6 ? (lang === "de" ? "SSH-Verwaltung" : "SSH maintenance") : !setup && step === 5 ? "Updates" : tr(!setup ? "workspaceSettings" : (["languageTitle", "terminalTitle", "appearanceTitle", "editorTitle"] as Message[])[step])}</h1>
+        <p className="preferences-intro">{!setup && step === 6 ? (lang === "de" ? "Gespeicherte Passwörter und vertraute Host-Schlüssel prüfen. Zum Entfernen bitte laufende SSH-Verbindungen schließen." : "Review saved passwords and trusted host keys. Close active SSH connections before removing entries.") : !setup && step === 5
           ? lang === "de" ? "Nach neuen Versionen suchen und Update-Hinweise einstellen." : "Check for new versions and choose how TermiX notifies you."
           : tr(!setup ? "settingsIntro" : (["languageIntro", "terminalIntro", "appearanceIntro", "editorIntro"] as Message[])[step])}</p>
         {visible(0) && <section className="preference-section"><h2 id="language-label">{tr("language")}</h2><div className="segmented" role="group" aria-labelledby="language-label">{(["en", "de"] as const).map(value => <button key={value} disabled={busy} type="button" aria-pressed={lang === value} onClick={() => edit({ language: value })}>{value === "en" ? "English" : "Deutsch"}</button>)}</div></section>}
@@ -179,6 +180,7 @@ export function PreferencesDialog({ mode, profiles, initial, onSave, onClose, on
         {needsReload && <button className="btn secondary" onClick={() => {setDraft(initial); setKeys(shortcuts); setNeedsReload(false); setError("");}}>
           {lang === "de" ? "Aktuelle Einstellungen laden" : "Reload latest settings"}
         </button>}
+        {!setup && step === 6 && <SshMaintenanceSettings language={lang} saving={busy}/>}
         {!setup && step === 5 && <UpdatesSettings language={lang} version={version} saving={busy} initialRelease={offeredUpdate}
           releaseNotifications={draft.releaseNotifications ?? true}
           setReleaseNotifications={releaseNotifications => edit({releaseNotifications})}
