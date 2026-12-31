@@ -30,6 +30,7 @@ export async function mockDesktop(page: Page, configured = false, legacy = false
     mock.__TAURI_INTERNALS__ = { transformCallback:(fn:any)=>{const id=++mock.callbackId;mock.callbacks[id]=fn;return id;},unregisterCallback:(id:number)=>{delete mock.callbacks[id];}, metadata: { currentWindow: { label: "main" } }, invoke: async (command: string, args: any) => {
       if(command==="plugin:event|listen"){mock.listeners[args.handler]=args;return args.handler;}if(command==="plugin:event|unlisten")return;
       mock.testCalls.push({ command, args: args ? structuredClone(args) : args });
+      if (command === "sftp_terminal_directory") return mock.processDirectory ?? "/home/test";
       if(command==="tunnel_list")return mock.tunnels??[];
       if(command==="tunnel_start"){if(mock.tunnelFailure)throw "tunnel_refused";const value={id:crypto.randomUUID(),config:args.config,state:"running",connections:0};mock.tunnels=[...(mock.tunnels??[]),value];return value;}
       if(command==="tunnel_stop"){mock.tunnels=(mock.tunnels??[]).filter((t:any)=>t.id!==args.id);return;}

@@ -862,6 +862,23 @@ fn remote_editor_roundtrip_conflicts_and_session_bound_tokens() {
     manager.close(&id);
 }
 #[test]
+fn terminal_directory_follows_a_shell_without_sending_setup_input() {
+    let Some((port, _)) = fixture() else { return };
+    let dir = directory();
+    let manager = SshManager::new(dir.join("known-hosts.json"));
+    let probe = manager.probe("127.0.0.1", port).unwrap();
+    let id = manager.open(&probe.ticket, "trust", "", auth("password", "folder-observer"), 80, 24).unwrap();
+    let terminal = manager.get(&id).unwrap();
+    let greeting = receive(&terminal, "fixture ready");
+    assert!(greeting.windows(b"termix-cwd-pid=4242".len()).any(|part| part == b"termix-cwd-pid=4242"));
+    assert_eq!(crate::sftp::terminal_directory(&terminal, 4242).unwrap(), "/");
+    terminal.write(b"cd /folder\r").unwrap();
+    receive(&terminal, "remote:cd /folder");
+    assert_eq!(crate::sftp::terminal_directory(&terminal, 4242).unwrap(), "/folder");
+    manager.close(&id);
+}
+
+#[test]
 fn tcp_tunnels_forward_both_directions_and_stop_without_restarting_ssh() {
     let Some((port, _)) = fixture() else { return };
     use std::{

@@ -335,6 +335,7 @@ fn decode(value: serde_json::Value, strict_import: bool) -> Result<Catalog, AppE
             "shellProfile",
             "fontSize",
             "sftpStart",
+            "sftpFollow",
         ];
         for session in sessions {
             if session

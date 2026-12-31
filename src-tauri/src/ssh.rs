@@ -16,6 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 use zeroize::{Zeroize, Zeroizing};
+mod folder_tracking;
 
 const LIMIT: usize = 8;
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -420,6 +421,7 @@ impl SshManager {
         }
         let session = pending.session;
         let password = authenticate(&session, &pending.host, pending.port, &auth)?;
+        let report_folder = folder_tracking::available(&session);
         let shell_started = Instant::now();
         let mut channel = session
             .channel_session()
@@ -434,7 +436,7 @@ impl SshManager {
         channel
             .handle_extended_data(ssh2::ExtendedData::Merge)
             .map_err(|_| "ssh_channel_failed")?;
-        channel.shell().map_err(|_| "ssh_channel_failed")?;
+        folder_tracking::start(&mut channel, report_folder).map_err(|_| "ssh_channel_failed")?;
         log_connection_time("shell", shell_started);
         if auth.save_password {
             if auth.method != "password" {

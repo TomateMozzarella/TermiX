@@ -2,9 +2,9 @@
 
 Under **Settings → Files**, choose the default SFTP starting directory and whether to open SFTP automatically. A saved SSH session can inherit the global directory, use the server's default with a dot, or specify an absolute path. The server’s starting directory can differ from the interactive shell’s home. Use the actual absolute home path as the session override when the server starts in a parent folder. Switching tabs keeps the last directory for the live connection. Right-click the file list and choose **Open SFTP start folder** to return to the effective start path.
 
-Enable **Follow the terminal folder by default** under **Settings → Files**. Under **Active SSH session**, you can override that choice for the current connection.
+Use **Settings → Files** to set the workspace default. In a saved SSH profile, set **Follow terminal folder** to On, Off or the workspace default. TermiX applies that choice when connecting. The folder-sync button in the SFTP header overrides it for the current connection.
 
-A shell that already sends OSC 7 works directly. When a Bash shell has not reported its folder, **Enable for this Bash session** is available in the active session settings. Confirm only at an empty Bash prompt. The command keeps existing prompt hooks and enables reporting until you leave the shell or disconnect. It needs no package or configuration file changes. After an unsuccessful directory change, the reported path remains the current working directory.
+TermiX uses OSC 7 when the remote shell reports its directory. On compatible Linux hosts, TermiX can also read the login shell’s current directory over SFTP while the panel is open. Shell startup files stay intact. The server must make `/proc` visible over SFTP for this to work. A nested shell, such as a shell started through `sudo` or inside a multiplexer, needs to report its own directory through OSC 7.
 
 The **File details** button in the SFTP header switches to a compact table showing name, size, owner, group, access and last modification. Account names are resolved when the server supports the OpenSSH account-name extension; numeric IDs are shown otherwise. Unavailable metadata is blank. Hover over the access value for octal permissions. Widen the sidebar or scroll horizontally to view the remaining columns. The view selection is remembered.
 

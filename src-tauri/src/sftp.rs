@@ -299,6 +299,21 @@ pub fn list(terminal: &SshTerminal, value: &str) -> Result<Listing, String> {
     list_with_details(terminal, value, false)
 }
 
+pub fn terminal_directory(terminal: &SshTerminal, pid: u32) -> Result<String, String> {
+    if pid == 0 {
+        return Err("sftp_invalid_path".into());
+    }
+    let _gate = terminal.remote.gate.try_lock().map_err(|_| "sftp_busy")?;
+    let slot = subsystem(terminal)?;
+    let sftp = slot.as_ref().ok_or("sftp_failed")?;
+    let name = format!("/proc/{pid}/cwd");
+    let directory = retry(terminal, None, || sftp.readlink(std::path::Path::new(&name)))?;
+    let directory = directory.to_str().filter(|directory| directory.starts_with('/'))
+        .ok_or("sftp_invalid_path")?;
+    path(directory)?;
+    Ok(directory.to_owned())
+}
+
 pub fn list_with_details(terminal: &SshTerminal, value: &str, details: bool) -> Result<Listing, String> {
     let started = Instant::now();
     let requested = path(value)?;

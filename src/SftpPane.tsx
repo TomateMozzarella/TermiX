@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { sftpApi, type Entry, type Listing, type LocalListing, type ConflictPolicy } from "./services/sftp";
 import type { Commands } from "./services/generated";
-import { ArrowRight, ArrowUp, Download, File, Folder, RefreshCw, Upload, X, Pencil, FolderPlus, FolderUp, FilePlus, Trash2, Eye, EyeOff, Play, ListTree } from "lucide-react";
+import { ArrowRight, ArrowUp, Download, File, Folder, FolderSync, RefreshCw, Upload, X, Pencil, FolderPlus, FolderUp, FilePlus, Trash2, Eye, EyeOff, Play, ListTree } from "lucide-react";
 import { Modal, useConfirmation } from "./Modal";
 import { ContextMenu } from "./ContextMenu";
 import { shellScriptCommand } from "./sftpShell";
@@ -20,13 +20,14 @@ export type SftpViewState = {
 const DROP_LIMIT = 8 * 1024 * 1024;
 export type { ConflictPolicy } from './services/sftp';
 export function SftpPane({
-  id, language, initialPath, viewState, terminalFolder, refreshRevision, onListingSettled, defaultFollow, scriptButtons, scriptTarget, onRunScript, onEdit, onClose, showHidden, onShowHiddenChange, conflictPolicy, canRememberConflict, onRememberConflict,
+  id, language, initialPath, viewState, terminalFolder: reportedFolder, terminalProcess, refreshRevision, onListingSettled, defaultFollow, scriptButtons, scriptTarget, onRunScript, onEdit, onClose, showHidden, onShowHiddenChange, conflictPolicy, canRememberConflict, onRememberConflict,
 }: {
   id: string;
   language: Language;
   initialPath: string;
   viewState: SftpViewState;
   terminalFolder?: TerminalFolderReport;
+  terminalProcess?: number;
   refreshRevision: number;
   onListingSettled: () => void;
   defaultFollow: boolean;
@@ -63,7 +64,13 @@ export function SftpPane({
   const currentConflict = progress?.conflict;
   useEffect(() => { setRememberConflict(false); setConflictError(""); }, [currentConflict?.id]);
   const [tree, setTree] = useState<Record<string, Entry[]>>({}), [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const follow = viewState.follow ?? defaultFollow;
+  const [followOverride, setFollowOverride] = useState(viewState.follow);
+  const follow = followOverride ?? defaultFollow;
+  const followEnabled = useRef(follow);
+  followEnabled.current = follow;
+  const [processFolder, setProcessFolder] = useState<TerminalFolderReport>();
+  const [processUnavailable, setProcessUnavailable] = useState(false);
+  const terminalFolder = reportedFolder ?? processFolder;
   const attemptedFolder = useRef<TerminalFolderReport>();
   const failedFollow = useRef<TerminalFolderReport>();
   const refreshedRevision = useRef(refreshRevision);
@@ -74,6 +81,34 @@ export function SftpPane({
   const history=useRef<string[]>([]),returning=useRef(false);
   const epoch = useRef(0), alive = useRef(true), currentPath = useRef(listing.path);
   const navigating = useRef(false);
+  useEffect(() => {
+    setProcessUnavailable(false);
+    if (!follow || reportedFolder || !terminalProcess) return;
+    const pid = terminalProcess;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function readDirectory() {
+      try {
+        const path = await sftpApi.terminalDirectory({id, pid});
+        if (!active) return;
+        // Keep the configured SFTP start path until the shell actually changes
+        // directory. An explicit click to enable follows the current directory.
+        if (!viewState.lastFollowed && initialPath !== "." && followOverride === undefined) {
+          viewState.lastFollowed = {path};
+        }
+        setProcessFolder(current => current?.path === path ? current : {path});
+      } catch (error) {
+        if (!active) return;
+        if (error !== "sftp_busy") {
+          setProcessUnavailable(true);
+          return;
+        }
+      }
+      if (active) timer = setTimeout(readDirectory, 850);
+    }
+    void readDirectory();
+    return () => { active = false; clearTimeout(timer); };
+  }, [follow, followOverride, id, initialPath, reportedFolder, terminalProcess, viewState]);
   const failure = (value: unknown) => { if (alive.current) setError(String(value)); };
   async function navigate(path: string, report?: TerminalFolderReport, following = false, clearError = true) {
     const request = ++epoch.current; navigating.current = true; setBusy(true); if (clearError) setError("");
@@ -88,7 +123,7 @@ export function SftpPane({
           await new Promise(resolve => setTimeout(resolve, 150));
           continue;
         }
-        if (!alive.current || epoch.current !== request) return;
+        if (!alive.current || epoch.current !== request || (following && !followEnabled.current)) return;
         if (!returning.current && viewState.listing && currentPath.current !== result.path) {
           history.current.push(currentPath.current);
         }
@@ -107,8 +142,10 @@ export function SftpPane({
     }
     catch (e) {
       if (epoch.current === request) {
-        if (following) failedFollow.current = report;
-        failure(e);
+        if (!following || followEnabled.current) {
+          if (following) failedFollow.current = report;
+          failure(e);
+        }
       }
     }
     finally {
@@ -402,7 +439,18 @@ export function SftpPane({
       <p><strong>{scriptTarget}</strong></p>
       <p><code>{script.path}</code></p>
     </Modal>}
-    <header className="sftp-heading"><span><Folder size={18}/> SFTP <small>{tr("sameConnection")}</small></span><div className="sftp-heading-actions"><button className="icon-button" aria-pressed={details} aria-label={ui("File details", "Dateidetails")} title={ui("File details", "Dateidetails")} onClick={() => {
+    <header className="sftp-heading"><span><Folder size={18}/> SFTP <small>{tr("sameConnection")}</small></span><div className="sftp-heading-actions">
+      <button className="icon-button" aria-pressed={follow} aria-label={ui("Follow terminal folder", "Terminalordner folgen")}
+        title={follow && !terminalFolder && !terminalProcess
+          ? ui("Waiting for the terminal to report its folder", "Warte auf den Terminalordner")
+          : ui("Follow terminal folder in this session", "Terminalordner in dieser Sitzung folgen")}
+        onClick={() => {
+          viewState.follow = !follow;
+          followEnabled.current = !follow;
+          if (follow && !reportedFolder) setProcessFolder(undefined);
+          setFollowOverride(!follow);
+        }}><FolderSync size={18}/></button>
+      <button className="icon-button" aria-pressed={details} aria-label={ui("File details", "Dateidetails")} title={ui("File details", "Dateidetails")} onClick={() => {
         setDetails(!details);
         try { localStorage.setItem("termix-sftp-details", String(!details)); } catch { /* unavailable storage */ }
       }}><ListTree size={18}/></button><button className="icon-button" aria-label={tr("closeFiles")} onClick={onClose}><X size={18}/></button></div></header><div className="sftp-body">
@@ -428,6 +476,8 @@ export function SftpPane({
       }}>{showHidden ? <Eye size={18}/> : <EyeOff size={18}/>}</button>
       </div>
     </div>
+    {follow && !reportedFolder && processUnavailable &&
+      <p className="sftp-hint" role="status">{ui("The server does not expose the terminal folder through SFTP.", "Der Server stellt den Terminalordner über SFTP nicht bereit.")}</p>}
     {deleting && <p className="sftp-hint" role="status">{ui("Deleting on server…", "Wird auf dem Server gelöscht …")}</p>}
     {(error || progress?.error && !(folderDeletion && progress.state === "cancelled")) &&
       <p className="sftp-error" role="alert">{message(error || progress!.error!)}</p>}

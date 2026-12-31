@@ -193,6 +193,7 @@ pub fn run() {
             commands::editors::editor_reload_external,
             commands::sftp::sftp_mkdir,
             commands::sftp::sftp_list,
+            commands::sftp::sftp_terminal_directory,
             commands::sftp::sftp_local_open,
             commands::sftp::sftp_local_list,
             commands::sftp::sftp_local_upload,

@@ -2,6 +2,15 @@ use crate::error::AppError;
 use tauri::State;
 
 #[tauri::command]
+pub async fn sftp_terminal_directory(
+    state: State<'_, crate::ssh::SshManager>, id: String, pid: u32,
+) -> Result<String, AppError> {
+    let terminal = state.get(&id)?;
+    tauri::async_runtime::spawn_blocking(move || crate::sftp::terminal_directory(&terminal, pid))
+        .await.map_err(|_| "sftp_failed")?.map_err(AppError::from)
+}
+
+#[tauri::command]
 pub async fn sftp_local_open(
     state: State<'_, crate::ssh::SshManager>,
     window: tauri::WebviewWindow,

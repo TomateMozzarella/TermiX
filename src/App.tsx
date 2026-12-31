@@ -3,7 +3,6 @@ import { TerminalWindow } from "./TerminalWindow";
 import { defaultShortcuts, readShortcuts, shortcutsStorageKey, workspaceShortcut, type ShortcutAction, type Shortcuts } from "./shortcuts";
 import { parseSessionImport } from "./services/sessions";
 import { useCallback, lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { bashFolderSetupCommand } from "./sftpShell";
 import type { SftpViewState, ConflictPolicy, TerminalFolderReport } from "./SftpPane";
 import type { TerminalWriter } from "./TerminalPane";
 import { useWindowClosing } from "./windowClosing";
@@ -75,6 +74,7 @@ export default function App() {
   }
   const sftpViews = useRef(new Map<string, SftpViewState>());
   const [sftpRefreshes, setSftpRefreshes] = useState<Record<string, number>>({});
+  const [terminalProcesses, setTerminalProcesses] = useState<Record<string, number>>({});
   const [terminalFolders, setTerminalFolders] = useState<Record<string, TerminalFolderReport>>({});
   const [listingsSettled, setListingsSettled] = useState<string[]>([]);
   const activeTerminal = tabs.find(tab => tab.id === activeTab);
@@ -117,6 +117,8 @@ export default function App() {
     }
     setListingsSettled(old => old.some(id => !live.has(id)) ? old.filter(id => live.has(id)) : old);
     setSftpRefreshes(old => Object.keys(old).some(id => !live.has(id))
+      ? Object.fromEntries(Object.entries(old).filter(([id]) => live.has(id))) : old);
+    setTerminalProcesses(old => Object.keys(old).some(id => !live.has(id))
       ? Object.fromEntries(Object.entries(old).filter(([id]) => live.has(id))) : old);
     setTerminalFolders(old => Object.keys(old).some(id => !live.has(id))
       ? Object.fromEntries(Object.entries(old).filter(([id]) => live.has(id)))
@@ -213,7 +215,7 @@ export default function App() {
   }, [retry]);
   const uiShown=useRef(false);
   useEffect(()=>{if(uiShown.current||(!preferences&&!startupError))return;uiShown.current=true;queueMicrotask(()=>{void desktopApi.ready().catch(()=>{});});},[preferences,startupError]);
-  async function applyPreferences(value: Preferences, keys?: Shortcuts, sessionFollow?: boolean) {
+  async function applyPreferences(value: Preferences, keys?: Shortcuts) {
     let saved: Preferences;
     try {
       saved = await savePreferences(value, preferenceSnapshot.current);
@@ -230,9 +232,6 @@ export default function App() {
     if (keys && JSON.stringify(keys) !== JSON.stringify(shortcuts)) {
       localStorage.setItem(shortcutsStorageKey, JSON.stringify(keys));
       setShortcuts(keys);
-    }
-    if (activeTransport && activeTerminalRef.current?.transportId === activeTransport) {
-      sftpView(activeTransport).follow = sessionFollow;
     }
     setPreview(null); setPreferencesMode(null);
   }
@@ -558,9 +557,9 @@ export default function App() {
         if (value) setIncoming(folder ? {...value, folders: [folder], sessions: value.sessions.map(session => ({...session, group: folder.id}))} : value);
       })}
       onExport={scope => void run(async () => { if (await exportSessions(scope)) setNotice("exportDone"); })}/></div>{visible.sftpLayout === "shared" && filesOpen && activeTransport && <Suspense fallback={<span>SFTP…</span>}><SftpPane key={activeTransport} id={activeTransport} language={lang} initialPath={activeTerminal?.connection?.sftpStart ?? preferences?.sftpStart ?? "."}
-      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]} refreshRevision={sftpRefreshes[activeTransport] ?? 0}
+      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]} terminalProcess={terminalProcesses[activeTransport]} refreshRevision={sftpRefreshes[activeTransport] ?? 0}
       onListingSettled={() => setListingsSettled(old => old.includes(activeTransport) ? old : [...old, activeTransport])}
-      defaultFollow={preferences?.sftpFollowTerminal ?? false}
+      defaultFollow={activeTerminal?.connection?.sftpFollow ?? preferences?.sftpFollowTerminal ?? false}
       showHidden={sftpShowHidden} onShowHiddenChange={updateSftpShowHidden}
       conflictPolicy={uploadPolicy} canRememberConflict={!!uploadPolicyKey} onRememberConflict={rememberUploadPolicy}
       scriptButtons={visible.sftpScriptButtons} scriptTarget={sftpTargetName}
@@ -579,7 +578,10 @@ export default function App() {
       {splitColumns === 3 && <SplitDivider vertical position={secondBoundary} min={Math.ceil(columnBoundary + 15)} max={85} onChange={setSplitColumnSecond} label={ui("Resize terminal columns 2 and 3", "Terminalspalten 2 und 3 anpassen")}/>}
       {splitRows > 1 && <SplitDivider position={rowBoundary} onChange={setSplitRow} label={ui("Resize terminal rows", "Terminalzeilen vergrößern")}/>}
       </>}
-      {tabs.map(tab => <div key={tab.id} className={`terminal-layer ${splitVisible?.includes(tab.id) ? "split-layer" : ""} ${tab.id === activeTab ? "active-layer" : ""}`} onPointerDown={() => { if (splitVisible) setActiveTab(tab.id); }} style={{ display: activeTab === tab.id || splitVisible?.includes(tab.id) ? "flex" : "none", flexDirection: "column", ...(splitVisible?.includes(tab.id) ? { inset: "auto", top:`${offset(Math.floor(splitVisible.indexOf(tab.id)/splitColumns), splitRows, rowBoundary)}%`,left:`${columnEdges[splitVisible.indexOf(tab.id)%splitColumns]}%`,width:`${columnEdges[splitVisible.indexOf(tab.id)%splitColumns + 1] - columnEdges[splitVisible.indexOf(tab.id)%splitColumns]}%`,height:`${splitRows === 1 ? 100 : splitVisible.indexOf(tab.id) < splitColumns ? rowBoundary : 100-rowBoundary}%`,padding:"5px" } : {}) }}>{splitVisible?.includes(tab.id)&&<div className="split-pane-heading"><Terminal size={15} aria-hidden="true"/><strong title={tab.title}>{tab.title}</strong><span>{tab.kind === "ssh" ? "SSH" : ui("Local", "Lokal")}</span><button className="icon-button small" aria-label={`${lang==="de"?"Terminal fokussieren":"Focus terminal"}: ${tab.title}`} title={lang==="de"?"Einzeln anzeigen":"Show on its own"} onClick={()=>{setActiveTab(tab.id);setSplit(null);}}>↗</button></div>}<TerminalWindow popup={popouts[tab.id]} title={tab.title} appearanceKey={`${theme}:${lang}:${visible.accent}:${visible.uiScale}`} returnLabel={ui("Return to workspace", "Zurück zum Arbeitsbereich")} onReturn={() => reattachTerminal(tab.id, popouts[tab.id])}><Suspense fallback={<span role="status">{tr("openTerminal")}…</span>}><TerminalPane onWorkingDirectory={path => {
+      {tabs.map(tab => <div key={tab.id} className={`terminal-layer ${splitVisible?.includes(tab.id) ? "split-layer" : ""} ${tab.id === activeTab ? "active-layer" : ""}`} onPointerDown={() => { if (splitVisible) setActiveTab(tab.id); }} style={{ display: activeTab === tab.id || splitVisible?.includes(tab.id) ? "flex" : "none", flexDirection: "column", ...(splitVisible?.includes(tab.id) ? { inset: "auto", top:`${offset(Math.floor(splitVisible.indexOf(tab.id)/splitColumns), splitRows, rowBoundary)}%`,left:`${columnEdges[splitVisible.indexOf(tab.id)%splitColumns]}%`,width:`${columnEdges[splitVisible.indexOf(tab.id)%splitColumns + 1] - columnEdges[splitVisible.indexOf(tab.id)%splitColumns]}%`,height:`${splitRows === 1 ? 100 : splitVisible.indexOf(tab.id) < splitColumns ? rowBoundary : 100-rowBoundary}%`,padding:"5px" } : {}) }}>{splitVisible?.includes(tab.id)&&<div className="split-pane-heading"><Terminal size={15} aria-hidden="true"/><strong title={tab.title}>{tab.title}</strong><span>{tab.kind === "ssh" ? "SSH" : ui("Local", "Lokal")}</span><button className="icon-button small" aria-label={`${lang==="de"?"Terminal fokussieren":"Focus terminal"}: ${tab.title}`} title={lang==="de"?"Einzeln anzeigen":"Show on its own"} onClick={()=>{setActiveTab(tab.id);setSplit(null);}}>↗</button></div>}<TerminalWindow popup={popouts[tab.id]} title={tab.title} appearanceKey={`${theme}:${lang}:${visible.accent}:${visible.uiScale}`} returnLabel={ui("Return to workspace", "Zurück zum Arbeitsbereich")} onReturn={() => reattachTerminal(tab.id, popouts[tab.id])}><Suspense fallback={<span role="status">{tr("openTerminal")}…</span>}><TerminalPane onTerminalProcess={pid => {
+        const id = tab.transportId;
+        if (id) setTerminalProcesses(old => old[id] === pid ? old : { ...old, [id]: pid });
+      }} onWorkingDirectory={path => {
         const id = tab.transportId;
         if (id) setTerminalFolders(old => ({ ...old, [id]: { path } }));
       }} onUserInput={text => { if (macroVisible.current) macroInput.current?.(`${tab.id}:${tab.transportId ?? ""}`, text); }} onInputReady={write => markInput(tab.id, write)} tab={tab} onOpenOutput={text => {
@@ -588,9 +590,9 @@ export default function App() {
       }} active={activeTab === tab.id && !modalOpen} focusOnActivate={!keyboardTabs} fontSize={tab.fontSize ?? visible.fontSize} theme={visible.terminalPalette === "auto" ? theme : visible.terminalPalette} accent={visible.accent} language={lang} onReconnect={() => { const session = tab.temporary ? tab.connection : catalog.sessions.find(s => s.id === tab.sessionId) ?? tab.connection; if (session) setSshTarget({ session, replaces: tab.id, temporary: tab.temporary, useSavedPassword: true }); if (popouts[tab.id]) window.focus(); }}/></Suspense></TerminalWindow></div>)}</div>{visible.sftpLayout === "panel" && filesOpen && activeTransport && <><PaneResizer label={ui("Resize file browser", "Dateibrowser vergrößern")} width={filesWidth}
       constrain={width => Math.max(280, Math.min(window.innerWidth * .6, width))} resize={setFilesWidth}
       direction={visible.sftpSide === "right" ? -1 : 1}/><div className="files-container" style={{ width: filesWidth }}><Suspense fallback={<span>SFTP…</span>}><SftpPane key={activeTransport} id={activeTransport} language={lang} initialPath={activeTerminal?.connection?.sftpStart ?? preferences?.sftpStart ?? "."}
-      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]} refreshRevision={sftpRefreshes[activeTransport] ?? 0}
+      viewState={sftpView(activeTransport)} terminalFolder={terminalFolders[activeTransport]} terminalProcess={terminalProcesses[activeTransport]} refreshRevision={sftpRefreshes[activeTransport] ?? 0}
       onListingSettled={() => setListingsSettled(old => old.includes(activeTransport) ? old : [...old, activeTransport])}
-      defaultFollow={preferences?.sftpFollowTerminal ?? false}
+      defaultFollow={activeTerminal?.connection?.sftpFollow ?? preferences?.sftpFollowTerminal ?? false}
       showHidden={sftpShowHidden} onShowHiddenChange={updateSftpShowHidden}
       conflictPolicy={uploadPolicy} canRememberConflict={!!uploadPolicyKey} onRememberConflict={rememberUploadPolicy}
       scriptButtons={visible.sftpScriptButtons} scriptTarget={sftpTargetName}
@@ -711,10 +713,10 @@ export default function App() {
     {preferencesMode && preferences && <PreferencesDialog mode={preferencesMode === "setup" ? "setup" : "settings"} profiles={profiles} initial={preferences} shortcuts={shortcuts} version={version}
       offeredUpdate={preferencesMode === "updates" ? offeredUpdate : undefined}
       sftpSession={activeTransport ? {
-        id: activeTransport, name: sftpTargetName, folder: terminalFolders[activeTransport]?.path, follow: sftpView(activeTransport).follow,
+        name: sftpTargetName,
         startOverride: activeTerminal?.connection?.sftpStart,
         loadedPath: sftpView(activeTransport).listing?.path,
-        setup: () => sendSftpShellCommand(activeTransport, bashFolderSetupCommand), uploadPolicy,
+        uploadPolicy,
         resetUploadPolicy: () => rememberUploadPolicy("ask"),
       } : undefined}
       onSave={applyPreferences} onPreview={setPreview} onClose={() => { setPreview(null); setPreferencesMode(null); }}/ >}

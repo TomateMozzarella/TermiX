@@ -63,44 +63,19 @@ test("SFTP retries busy listings, remembers its folder and follows shell reports
   await expect(page.getByRole("menuitem", {name: "Run script", exact: true})).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await expect(files.getByText("Options", {exact: true})).toHaveCount(0);
-  await page.getByRole("button", {name: "Settings", exact: true}).click();
-  await settings.getByRole("tab", {name: "Files", exact: true}).click();
-  const setup = settings.getByRole("button", {name: "Enable for this Bash session"});
-  const setupWrites = () => page.evaluate(() => (window as any).testCalls
-    .filter((call: any) => call.command === "write_terminal"
-      && new TextDecoder().decode(Uint8Array.from(call.args.data)).includes("__termix_report_folder")));
-  await expect.poll(setupWrites).toHaveLength(0);
-  await setup.scrollIntoViewIfNeeded();
-  await preview(page, "TermiX-SFTP-settings");
-  await setup.click();
-  const setupDialog = page.getByRole("dialog", {name: "Confirm changes"});
-  await expect(setupDialog).toContainText("test@example.test");
-  await setupDialog.getByRole("button", {name: "Cancel", exact: true}).last().click();
-  await expect.poll(setupWrites).toHaveLength(0);
-  await setup.click();
-  await setupDialog.getByRole("button", {name: "Confirm", exact: true}).click();
-  await expect.poll(setupWrites).toHaveLength(1);
+  const follow = files.getByRole("button", {name: "Follow terminal folder", exact: true});
+  await expect(follow).toHaveAttribute("aria-pressed", "true");
   await page.evaluate(() => { (window as any).terminalOutput = "\x1b]7;file://example.test/srv\x07"; });
-  await expect(settings.getByText("Reported terminal folder", {exact: false})).toContainText("/srv");
-  await expect(setup).toHaveCount(0);
-  await settings.getByRole("button", {name: "Save changes", exact: true}).click();
   await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv");
-
-  await page.getByRole("button", {name: "Settings", exact: true}).click();
-  await settings.getByRole("tab", {name: "Files", exact: true}).click();
-  await settings.getByLabel("Follow the terminal folder in this session").selectOption("off");
-  await settings.getByRole("button", {name: "Save changes", exact: true}).click();
+  await follow.click();
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
   await page.evaluate(() => { (window as any).terminalOutput = "\x1b]7;file://example.test/srv/project\x07"; });
-  await page.getByRole("button", {name: "Settings", exact: true}).click();
-  await settings.getByRole("tab", {name: "Files", exact: true}).click();
-  await expect(settings.getByLabel("Follow the terminal folder in this session")).toHaveValue("off");
-  await settings.getByLabel("Follow the terminal folder in this session").selectOption("default");
-  await expect(settings.getByText("Reported terminal folder", {exact: false})).toContainText("/srv/project");
+  await page.getByRole("button", {name: "Commands", exact: true}).click();
+  await page.getByRole("button", {name: "SFTP", exact: true}).click();
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
   await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv");
-  await settings.getByRole("button", {name: "Save changes", exact: true}).click();
+  await follow.click();
   await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv/project");
-  await expect.poll(setupWrites).toHaveLength(1);
 
   await page.evaluate(() => {
     (window as any).sftpFailure = "sftp_failed";
@@ -124,6 +99,37 @@ test("SFTP retries busy listings, remembers its folder and follows shell reports
   });
   await expect(files.getByRole("textbox", {name: "Remote directory"})).toHaveValue("/srv/project");
   await expect(files.getByRole("alert")).toHaveCount(0);
+});
+
+test("saved SSH profiles follow the login shell without sending terminal input", async ({page}) => {
+  await mockDesktop(page, true, false, true);
+  await page.addInitScript(() => {
+    const mock = window as any;
+    mock.hostStatus = "known";
+    mock.savedSessions = [{id: "ssh", name: "Observer", host: "example.test", port: 22, username: "test", kind: "ssh", group: "", sftpFollow: true}];
+    mock.sshTerminalOutput = "\x1b]777;termix-cwd-pid=4242\x07";
+    mock.processDirectory = "/home/test";
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Edit session: Observer"}).click();
+  await expect(page.getByLabel("Follow terminal folder")).toHaveValue("on");
+  await page.getByRole("button", {name: "Save session", exact: true}).click();
+  await page.getByRole("button", {name: "Open session: Observer"}).click();
+  await page.getByRole("button", {name: "Connect", exact: true}).click();
+  const files = page.getByRole("region", {name: "Files", exact: true});
+  const path = files.getByRole("textbox", {name: "Remote directory"});
+  const follow = files.getByRole("button", {name: "Follow terminal folder", exact: true});
+  await expect(follow).toHaveAttribute("aria-pressed", "true");
+  await expect(path).toHaveValue("/home/test");
+  await page.evaluate(() => { (window as any).processDirectory = "/home/test/project"; });
+  await expect(path).toHaveValue("/home/test/project");
+  await follow.click();
+  await page.evaluate(() => { (window as any).processDirectory = "/home/test/other"; });
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+  await expect(path).toHaveValue("/home/test/project");
+  await follow.click();
+  await expect(path).toHaveValue("/home/test/other");
+  expect(await page.evaluate(() => (window as any).testCalls.some((call: any) => call.command === "write_terminal"))).toBe(false);
 });
 
 test("terminal selection copies via Ctrl+C and the context menu", async ({page}) => {

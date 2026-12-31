@@ -69,6 +69,7 @@ export type ModelsSession = {
   shellProfile?: string;
   fontSize?: number;
   sftpStart?: string;
+  sftpFollow?: boolean;
 };
 
 export type ModelsSessionKind = "ssh" | "local" | "rdp" | "serial";
@@ -317,6 +318,7 @@ export interface Commands {
   sftp_queue: { args: { id: string }; result: SftpQueueSnapshot };
   sftp_resolve_upload_conflict: { args: { id: string; transfer: string; conflict: string; replace: boolean }; result: void };
   sftp_start_delete: { args: { id: string; path: string }; result: string };
+  sftp_terminal_directory: { args: { id: string; pid: number }; result: string };
   sftp_upload: { args: { id: string; directory: string; overwrite: boolean; conflictPolicy?: string | null }; result: string | null };
   sftp_upload_folder: { args: { id: string; directory: string; overwrite: boolean; conflictPolicy?: string | null }; result: string | null };
   ssh_cancel: { args: { ticket: string }; result: void };

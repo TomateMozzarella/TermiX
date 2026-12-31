@@ -795,6 +795,7 @@ select option { background-color: var(--surface); color: var(--fg); }
 
 
 .sftp-heading-actions { display: flex; flex: none; gap: 2px; align-items: center; }
+.sftp-heading-actions .icon-button[aria-pressed="true"] { color: var(--accent-ink); background: var(--surface-alt); }
 
 /* Keep the terminal width stable as scrollback appears. */
 .terminal-window-surface {

@@ -88,6 +88,11 @@ class Files(paramiko.SFTPServerInterface):
         super().__init__(server)
         self.server = server
 
+    def readlink(self, path):
+        if self.server.track_folder and path == "/proc/4242/cwd":
+            return self.server.working_directory
+        return paramiko.SFTP_NO_SUCH_FILE
+
     def local(self, value):
         candidate = (remote_root / value.lstrip('/')).resolve()
         if candidate != remote_root.resolve() and remote_root.resolve() not in candidate.parents:
@@ -167,15 +172,28 @@ class Files(paramiko.SFTPServerInterface):
 
 class Server(paramiko.ServerInterface):
     delay_channel_open = None
+    track_folder = False
+    working_directory = "/"
     def __init__(self): self.direct={}; self.listeners={}
     def get_allowed_auths(self, username): return 'password,publickey'
     def check_auth_password(self, username, password):
         event('password', username)
+        self.track_folder = username == "folder-observer"
         return paramiko.AUTH_SUCCESSFUL if password == 'termix-test-password' else paramiko.AUTH_FAILED
     def check_auth_publickey(self, username, key):
         event('key', username)
         return paramiko.AUTH_SUCCESSFUL if key in (user_key, ed_user_key) else paramiko.AUTH_FAILED
     def check_channel_exec_request(self, channel, command):
+        if self.track_folder and b"termix-cwd-v1" in command:
+            def capability():
+                channel.sendall(b"termix-cwd-v1\n")
+                channel.send_exit_status(0)
+                channel.close()
+            threading.Thread(target=capability, daemon=True).start()
+            return True
+        if self.track_folder and b"termix-cwd-pid=" in command:
+            threading.Thread(target=run_shell, args=(self.transport, channel, self), daemon=True).start()
+            return True
         if command != b"uname -s" and b"TERMIX_MONITOR_V1" not in command: return False
         def metrics():
             channel.sendall(b"Linux\n" if command == b"uname -s" else b"TERMIX_MONITOR_V1\\ncpu 100 70\\nmem 2048 512\\ndisk 4096 1024\\nuptime 120\\nnet 1000 2000\\nssh 3\\nusers 2\\n".replace(b"\\n", b"\n"))
@@ -261,8 +279,10 @@ def connection(sock):
         transport.close()
         for listener in list(server.listeners.values()): listener.close()
 
-def run_shell(transport, channel):
+def run_shell(transport, channel, tracking=None):
     try:
+        if tracking:
+            channel.send(b"\x1b]777;termix-cwd-pid=4242\x07")
         channel.send('SSH fixture ready · ö\r\n> '.encode())
         pending = b''
         while transport.is_active():
@@ -273,6 +293,8 @@ def run_shell(transport, channel):
             while b'\r' in pending or b'\n' in pending:
                 pending = pending.replace(b'\r\n', b'\r').replace(b'\n', b'\r')
                 line, pending = pending.split(b'\r', 1)
+                if tracking and line == b"cd /folder":
+                    tracking.working_directory = "/folder"
                 if line == b'exit':
                     channel.send_exit_status(7)
                     channel.close()

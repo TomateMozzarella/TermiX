@@ -15,14 +15,41 @@ import { errorText, t, type Language } from "./i18n";
 
 export type TerminalWriter = (value: string, requestFocus?: boolean) => Promise<boolean>;
 
-export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, accent, language, onReconnect, onInputReady, onOpenOutput, onUserInput, onWorkingDirectory }: { tab: TerminalTab; active: boolean; focusOnActivate: boolean; fontSize: number; theme: ResolvedTheme; accent: string; language: Language; onReconnect: () => void; onOpenOutput: (text: string) => void; onUserInput?: (text: string) => void; onWorkingDirectory?: (path: string) => void; onInputReady?: (write: TerminalWriter | null) => void }) {
+export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, accent, language, onReconnect, onInputReady, onOpenOutput, onUserInput, onWorkingDirectory, onTerminalProcess }: { tab: TerminalTab; active: boolean; focusOnActivate: boolean; fontSize: number; theme: ResolvedTheme; accent: string; language: Language; onReconnect: () => void; onOpenOutput: (text: string) => void; onUserInput?: (text: string) => void; onWorkingDirectory?: (path: string) => void; onTerminalProcess?: (pid: number) => void; onInputReady?: (write: TerminalWriter | null) => void }) {
   const confirmation = useConfirmation(language);
   const tr = (en: string, de: string) => language === "de" ? de : en;
   const [context, setContext] = useState<{x: number; y: number} | null>(null), [searchOpen, setSearchOpen] = useState(false), [query, setQuery] = useState(""), [found, setFound] = useState(true), [notice, setNotice] = useState(""), [sizeOffset, setSizeOffset] = useState(0);
   const userInput = useRef(onUserInput); userInput.current = onUserInput;
   const workingDirectory = useRef(onWorkingDirectory); workingDirectory.current = onWorkingDirectory;
+  const terminalProcess = useRef(onTerminalProcess); terminalProcess.current = onTerminalProcess;
   const controls = useRef<{ terminal: Terminal; search: SearchAddon }>();
   const pasteBusy = useRef(false), inputReady = useRef(false);
+  const rememberedPaste = useRef<string>();
+  const pasteSession = tab.transportId ?? tab.id;
+  const profile = tab.connection;
+  const pasteKey = tab.sessionId && !tab.temporary && (tab.kind !== "ssh" || tab.hostFingerprint && profile)
+    ? "termix-multiline-paste:" + JSON.stringify([
+      tab.sessionId, tab.kind, profile?.host, profile?.port, profile?.username, tab.hostFingerprint,
+    ])
+    : undefined;
+
+  function terminalStorage() {
+    try { return host.current?.ownerDocument.defaultView?.localStorage; } catch { return undefined; }
+  }
+
+  function rememberMultilinePaste(storage: Storage | undefined, remember: boolean) {
+    rememberedPaste.current = remember ? pasteSession : undefined;
+    if (!pasteKey) return;
+    try {
+      if (remember) storage?.setItem(pasteKey, "allow");
+      else storage?.removeItem(pasteKey);
+    } catch { /* Storage is optional for the current terminal. */ }
+  }
+
+  function allowsMultilinePaste(storage: Storage | undefined) {
+    if (rememberedPaste.current === pasteSession) return true;
+    try { return !!pasteKey && storage?.getItem(pasteKey) === "allow"; } catch { return false; }
+  }
   const [ended, setEnded] = useState(false);
   const visual = useRef({ theme, accent, language }); visual.current = { theme, accent, language };
   const host = useRef<HTMLDivElement>(null);
@@ -53,6 +80,16 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
       if (folder) workingDirectory.current?.(folder);
       return true;
     });
+    let processReported = false;
+    const processHandler = terminal.parser.registerOscHandler(777, value => {
+      const pid = /^termix-cwd-pid=([1-9][0-9]{0,9})$/.exec(value)?.[1];
+      if (!pid) return false;
+      if (tab.transportId && !processReported && Number(pid) <= 0xffffffff) {
+        processReported = true;
+        terminalProcess.current?.(Number(pid));
+      }
+      return true;
+    });
     setEnded(false);
     let alive = true;
     const api = terminalApi(tab.kind);
@@ -80,7 +117,7 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
       inputReady.current = false; onInputReady?.(null); alive = false; controls.current = undefined; focus.current = () => {};
       appearance.current = () => {};
       element.removeEventListener("termix-terminal-moved", moved);
-      observer.disconnect(); folderHandler.dispose(); input.dispose(); resized.dispose(); connection.dispose(); terminal.dispose();
+      observer.disconnect(); folderHandler.dispose(); processHandler.dispose(); input.dispose(); resized.dispose(); connection.dispose(); terminal.dispose();
     };
   }, [tab.id, tab.kind, tab.profile, tab.transportId]);
   useEffect(() => { if (active) focus.current(focusOnActivate); }, [active, focusOnActivate]);
@@ -126,8 +163,15 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
       if (controls.current?.terminal !== terminal || !inputReady.current) return;
       const value = await clipboardApi.read();
       if (!value) { setNotice(tr("The clipboard contains no text.", "Die Zwischenablage enthält keinen Text.")); return; }
-      if (/[\r\n]/.test(value) && !await confirmation.confirm(
+      if (/[\r\n]/.test(value) && !allowsMultilinePaste(storage) && !await confirmation.confirm(
         tr("Paste multiple lines into ", "Mehrere Zeilen einfügen in ") + tab.title + "?", owner,
+        {
+          title: tr("Paste multiple lines?", "Mehrere Zeilen einfügen?"),
+          allow: tr("Paste", "Einfügen"),
+          label: pasteKey ? tr("Remember for this profile", "Für dieses Profil merken")
+            : tr("Remember for this terminal", "Für dieses Terminal merken"),
+          remember: () => rememberMultilinePaste(storage, true),
+        },
       )) return;
       if (controls.current?.terminal === terminal && inputReady.current) {
         terminal.focus();
@@ -205,7 +249,7 @@ export function TerminalPane({ tab, active, focusOnActivate, fontSize, theme, ac
       </div>
       {!found && <span className="terminal-search-status" role="status">{tr("No match", "Kein Treffer")}</span>}
     </form>}
-    {notice && <button className="terminal-notice terminal-toast" role="status" onClick={() => setNotice("")}>{notice}</button>}{context && <ContextMenu {...context} owner={host.current?.ownerDocument} onClose={() => setContext(null)} items={[{label: tr("Clipboard", "Zwischenablage"), heading:true}, {icon: Copy, label: tr("Copy", "Kopieren"), action: () => void copy()}, {icon: CopyCheck, label: tr("Copy all", "Alles kopieren"), action: () => void copy(true)}, {icon: ClipboardPaste, label: tr("Paste", "Einfügen"), action: () => void paste(), disabled: ended}, {icon: ScanText, label: tr("Select all", "Alles auswählen"), action: () => controls.current?.terminal.selectAll()}, {label: tr("Search", "Suche"), heading:true}, {icon: Search, label: tr("Find", "Suchen"), shortcut: "Ctrl+F", action: openSearch}, {label: tr("Appearance", "Darstellung"), heading:true}, {icon: ZoomIn, label: tr("Increase font size", "Schrift vergrößern"), action: () => setSizeOffset(v => Math.min(32 - fontSize, v + 1))}, {icon: ZoomOut, label: tr("Decrease font size", "Schrift verkleinern"), action: () => setSizeOffset(v => Math.max(11 - fontSize, v - 1))}, {icon: RotateCcw, label: tr("Reset font size", "Schrift zurücksetzen"), action: () => setSizeOffset(0)}, {label: tr("History", "Verlauf"), heading:true}, {icon: FileText, label: tr("Open output in editor", "Ausgabe im Editor öffnen"), action: () => {
+    {notice && <button className="terminal-notice terminal-toast" role="status" onClick={() => setNotice("")}>{notice}</button>}{context && <ContextMenu {...context} owner={host.current?.ownerDocument} onClose={() => setContext(null)} items={[{label: tr("Clipboard", "Zwischenablage"), heading:true}, {icon: Copy, label: tr("Copy", "Kopieren"), action: () => void copy()}, {icon: CopyCheck, label: tr("Copy all", "Alles kopieren"), action: () => void copy(true)}, {icon: ClipboardPaste, label: tr("Paste", "Einfügen"), action: () => void paste(), disabled: ended}, ...(allowsMultilinePaste(terminalStorage()) ? [{label: tr("Ask before pasting multiple lines", "Vor mehrzeiligem Einfügen fragen"), action: () => rememberMultilinePaste(terminalStorage(), false)}] : []), {icon: ScanText, label: tr("Select all", "Alles auswählen"), action: () => controls.current?.terminal.selectAll()}, {label: tr("Search", "Suche"), heading:true}, {icon: Search, label: tr("Find", "Suchen"), shortcut: "Ctrl+F", action: openSearch}, {label: tr("Appearance", "Darstellung"), heading:true}, {icon: ZoomIn, label: tr("Increase font size", "Schrift vergrößern"), action: () => setSizeOffset(v => Math.min(32 - fontSize, v + 1))}, {icon: ZoomOut, label: tr("Decrease font size", "Schrift verkleinern"), action: () => setSizeOffset(v => Math.max(11 - fontSize, v - 1))}, {icon: RotateCcw, label: tr("Reset font size", "Schrift zurücksetzen"), action: () => setSizeOffset(0)}, {label: tr("History", "Verlauf"), heading:true}, {icon: FileText, label: tr("Open output in editor", "Ausgabe im Editor öffnen"), action: () => {
     const terminal = controls.current?.terminal;
     if (terminal) onOpenOutput(scrollback(terminal));
   }}, {icon: Eraser, label: tr("Clear scrollback", "Scrollback leeren"), action: async () => { if (await confirmation.confirm(tr("Clear this terminal's visible scrollback?", "Sichtbaren Scrollback dieses Terminals leeren?"), host.current?.ownerDocument)) controls.current?.terminal.clear(); }}]}/>} {tab.kind === "ssh" && (ended || !tab.transportId) && <div className="terminal-reconnect"><button className="btn secondary" onClick={onReconnect} aria-keyshortcuts="R">{t(language, "reconnect")} <kbd aria-hidden="true">R</kbd></button></div>}<div ref={host} className="terminal-host" onPasteCapture={event => { event.preventDefault(); event.stopPropagation(); }} onKeyDownCapture={e => {

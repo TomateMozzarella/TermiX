@@ -44,7 +44,7 @@ fn session(name: &str, host: &str, port: u16, username: &str, group: &str) -> Op
         id: uuid::Uuid::new_v4().to_string(), name: name.into(), kind: SessionKind::Ssh,
         host: address.host, port: address.port, username: username.into(), group: group.into(),
         auth_method: Some("agent".into()), key_path: None, favorite: false, last_used: None,
-        shell_profile: None, font_size: None, sftp_start: None,
+        shell_profile: None, font_size: None, sftp_start: None, sftp_follow: None,
     })
 }
 

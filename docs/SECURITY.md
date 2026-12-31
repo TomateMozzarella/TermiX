@@ -29,6 +29,8 @@ This is a test-build security design, not a claim of production readiness or a c
 - An explicitly started tunnel uses a separate SSH connection to the terminal's connected address. Rust compares its host key with the key already approved for the active terminal before authenticating. Unsaved passwords and key passphrases are kept in zeroizing Rust memory for the active terminal so it can authenticate requested tunnels. Closing the terminal clears those credentials. Stored-password tunnels read the password from Credential Manager when requested.
 - The OS credential vault does not protect against malware or another program running as the same user. Remote shells may independently save command history; TermiX's in-memory scrollback policy does not govern that history.
 
+Multiline paste asks for confirmation by default. A user can remember approval for a saved profile or for the current unsaved terminal. SSH approvals are scoped to the endpoint, account and verified host key. The terminal context menu can restore the prompt. Clipboard access consent remains separate.
+
 ## Lifetime and resource limits
 - Connections, authentication work and pending trust tickets are bounded. DNS/connect/handshake operations have deadlines/timeouts. No arbitrary local SSH command line is constructed.
 - Non-blocking channel I/O is serialized per transport; input is ordered/bounded, output is pulled at the renderer's pace, resize is coalesced. Closing a tab/window shuts down its socket. Reconnect repeats server verification.
