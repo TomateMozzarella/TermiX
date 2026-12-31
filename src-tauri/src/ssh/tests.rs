@@ -35,7 +35,7 @@ fn finished_file_operation(terminal: &SshTerminal) -> crate::sftp::Progress {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let progress = crate::sftp::progress(terminal).unwrap().unwrap();
-        if !matches!(progress.state, TransferState::Running | "paused") {
+        if !matches!(progress.state, TransferState::Running | TransferState::Paused) {
             return progress;
         }
         assert!(Instant::now() < deadline, "file operation stalled");

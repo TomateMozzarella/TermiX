@@ -461,6 +461,8 @@ fn bridge(t: &Tunnel, mut tcp: TcpStream, mut channel: ssh2::Channel) {
 }
 #[cfg(test)]
 mod tests {
+    use super::Direction;
+
     #[test]
     fn forwarding_is_explicit_and_loopback_bound() {
         let mut c = super::Config {
