@@ -17,22 +17,22 @@ Choose the newest published version on [GitHub Releases](https://github.com/Toma
 | **Portable ZIP** | Extract and run TermiX without setup. Keep the adjacent data folder when updating. |
 | **MSI** | Install through Windows Installer. |
 
-WebView2 Runtime is required. Release pages include checksums and a build receipt. Windows may warn about unsigned downloads. Install v0.16.1 manually once. Subsequent releases with verified GitHub build provenance can be installed from **Settings → Updates** using **Update and restart**. MSI and portable installations use the GitHub downloads. [Preview the Updates settings](docs/media/updates-settings.png).
+WebView2 Runtime is required. Release pages include checksums and a build receipt. Windows may warn about unsigned downloads. The installed EXE supports verified in-app upgrades starting with v0.16.1. Install newer releases from **Settings → Updates** using **Update and restart**. MSI and portable installations use the GitHub downloads. [Preview the Updates settings](docs/media/updates-settings.png).
 
-[What's new in v0.16.1](docs/releases/v0.16.1.md) · [Release history](docs/releases)
+[What's new in v0.17.0](docs/releases/v0.17.0.md) · [Release history](docs/releases)
 
 ## Workspace tour
 
 ![TermiX demo showing terminal search, SFTP browsing and finding text in the integrated editor](docs/media/walkthrough.gif)
 
-*Captured from TermiX v0.16.1 with a simulated SSH session.*
+*Captured from TermiX v0.17.0 with a simulated SSH session.*
 
 | Tool | What you can do |
 | --- | --- |
 | **Terminals** | Open PowerShell, CMD or SSH. Find output with Ctrl+F or open the terminal menu with a right-click. Arrange up to six panes, detach live terminals or send a confirmed command to selected panes. |
-| **Sessions** | Connect with a saved password after host-key verification, organize connections in folders, import compatible OpenSSH, PuTTY and MobaXterm entries, or launch saved RDP sessions in Windows Remote Desktop. |
-| **SFTP** | Open SFTP automatically after SSH sign-in (configurable under Settings → Files), set a starting folder per connection and optionally [follow the terminal folder](docs/SFTP.md). Browse local and remote files with an optional details table, upload folders, queue transfers, resume verified partial downloads and compare files in the integrated editor. |
-| **Editor** | Search with regular expressions, preview replacements across open editable server files and compare files. Review local files in read-only tabs and explicitly save each changed remote file. |
+| **Sessions** | Connect with a saved password after host-key verification, organize connections in folders, import compatible OpenSSH, PuTTY and MobaXterm entries, or launch saved RDP sessions in Windows Remote Desktop. Review unused credentials and trusted keys under Settings → SSH maintenance. |
+| **SFTP** | Open SFTP automatically after SSH sign-in (configurable under Settings → Files), set a starting folder and [follow the terminal folder](docs/SFTP.md) per SSH profile. Browse local and remote files with an optional details table, upload folders, queue transfers, resume verified partial downloads and compare files in the integrated editor. |
+| **Editor** | Search with regular expressions, preview replacements across open editable server files and compare files. Use the editor context menu to navigate or edit, and middle-click a document tab to close it. Review local files in read-only tabs and explicitly save each changed remote file. |
 | **Commands and tunnels** | Record terminal input as an editable macro, import or export saved commands, and manage local and remote SSH forwards. |
 | **Monitoring** | View available read-only metrics from Linux, FreeBSD, macOS or Windows SSH hosts. |
 

@@ -1,8 +1,12 @@
 # TermiX – Product Roadmap and Project Handoff
 
-Last reviewed: 2026-12-27
+Last reviewed: 2026-12-31
 
-## Current published baseline: v0.16.1
+## Current published baseline: v0.17.0
+
+[v0.17.0](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.17.0) passed the [Windows build and upgrade](https://github.com/TomateMozzarella/TermiX/actions/runs/53017346584) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/53019624160). The verified EXE upgrade from v0.16.1 restarts TermiX and retains the catalog, workspace, preferences and known hosts.
+
+## Previous published baseline: v0.16.1
 
 [v0.16.1](https://github.com/TomateMozzarella/TermiX/releases/tag/v0.16.1) passed the [Windows build and upgrade](https://github.com/TomateMozzarella/TermiX/actions/runs/52798458598) and [publication checks](https://github.com/TomateMozzarella/TermiX/actions/runs/52802896204). The EXE supports one-click updates for later releases with verified GitHub build provenance. Install v0.16.1 manually to enable the flow. MSI and portable users continue to use GitHub downloads.
 
@@ -65,12 +69,13 @@ See [Windows in-app updates](UPDATES.md) for workflow and recovery details.
 
 - Evaluated Inno Setup and kept NSIS for v0.16. A future installer migration requires its own existing-install, profile preservation and signed-update restart tests.
 
-## Proposed v0.17.0 — Session data and workspace maintenance
+## v0.17.0 — Session data and workspace maintenance
 
-- Use protocol-specific session types and Rust enums for authentication, transport and operation states, preserving serialized data and import compatibility. Use optional folder references internally, centralize schema validation and keep older session fixtures.
-- Review saved workspace references and give users explicit controls for unused credentials and trusted hosts. Retain any entries shared with live or saved connections, and keep trust decisions visible and deliberate.
-- Organize large React modules by workflow, align Rust state ownership and preserve structured IPC errors across the frontend boundary. Extract Win32 integration behind platform modules where it improves testing or supports a concrete port.
-- Keep the existing JSON store for present requirements. Revisit SQLite if full-text search, connection history or multi-window transactions justify the migration. Linux and macOS desktop delivery are deferred without a target version.
+- SSH authentication, tunnel direction and state, and SFTP transfer state are typed in Rust and exposed in the generated IPC contract. Session validation uses protocol-specific branches and optional folder references. Existing profile JSON and imports preserve their wire format.
+- Settings → SSH maintenance shows saved passwords and trusted host keys. Removal is explicit, rechecks saved profiles and requires active SSH connections to be closed. Windows Credential Manager enumeration and deletion are behind platform code.
+- Workspace snapshots and the SSH maintenance panel have their own frontend modules. IPC failures retain their code and detail. The Windows upgrade test covers both saved profiles and their workspace references.
+- The editor has a TermiX context menu and middle-click closes document tabs with the usual unsaved-changes confirmation. Folder following can be set per SSH profile, and multiline paste can remember approval for each profile.
+- Keep the existing JSON store. Broader React and Win32 refactors can follow when a concrete workflow or port benefits. Linux and macOS desktop delivery remain deferred.
 
 ## Proposed v0.18.0 — SFTP synchronization
 
